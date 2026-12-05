@@ -1,8 +1,8 @@
 #' Draw a tree
 #'
 #' Draws the tree as a diagram with the root at the top. Every node is a box
-#' with its label and its number of observations, tinted with the colour of
-#' its label. An internal node also shows its split. The observations for
+#' with its node number, its label and its number of observations, tinted with
+#' the colour of its label. An internal node also shows its split. The observations for
 #' which the split condition holds go to the left child.
 #'
 #' The size of the text follows the size of the plot, so a large tree becomes
@@ -89,7 +89,7 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
        border = ifelse(marked, "#dc3c3d", "#191919"), lwd = ifelse(marked, 3, 1))
 
   # The lines of text of every node. An internal node has a third line with its split.
-  labelText <- as.character(nodes$label)
+  labelText <- paste0(nodes$node, ": ", nodes$label)
   sizeText <- paste("n =", nodes$n)
   ruleText <- splitText(x)
   labelY <- py + ifelse(internal, lineStep, lineStep / 2)
