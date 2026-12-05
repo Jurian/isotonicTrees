@@ -6,7 +6,7 @@
 \usage{
 \method{plot}{isotonicTree}(
   x,
-  type = c("tree", "partition"),
+  type = c("tree", "partition", "pruning"),
   X = NULL,
   y = NULL,
   violations = TRUE,
@@ -18,7 +18,8 @@
 \item{x}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
 
 \item{type}{\code{"tree"} draws the diagram, \code{"partition"} draws the leaves as
-rectangles over the data.}
+rectangles over the data, \code{"pruning"} draws the cross-validated error
+along the pruning sequence.}
 
 \item{X, y}{The data for \code{type = "partition"}: a data frame that holds the
 two features of the tree and the factor with the class labels.}
@@ -57,6 +58,14 @@ A tree on exactly two numeric features can also be drawn as a partition of
 the scatterplot of its data, with \code{type = "partition"}. The tree does not
 store the data it was grown on, so \code{X} and \code{y} have to be passed. That plot
 is made by \code{\link[=plotPartition]{plotPartition()}}.
+
+A tree whose size was selected by cross-validation (\code{\link[=isotonicTree]{isotonicTree()}} with
+\code{prune = "cv"}, or \code{\link[=selectTree]{selectTree()}}) can be drawn as its selection, with
+\code{type = "pruning"}: the cross-validated error of every step of the pruning
+sequence with bars of one standard error, the training error of the ICT
+version of every step, and the selected step. The lower axis gives the
+number of leaves of the pruned tree of each step, the upper axis the number
+of leaves after ICT.
 }
 \examples{
 volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))

@@ -40,3 +40,15 @@ test_that("the title says what kind of tree it is", {
                    paste0("Isotonic classification tree: ", nrow(pruned$nodes), " nodes, ", sum(pruned$nodes$leaf),
                           " leaves"))
 })
+
+test_that("a tree selected by cross-validation is drawn with its pruning sequence", {
+  set.seed(22)
+  selected <- isotonicTree(boston.X, boston.y, minLeafSize = 20)
+  set.seed(22)
+  oneSE <- isotonicTree(cpus.X, cpus.y, minLeafSize = 10, se = 1)
+  drawQuietly({
+    expect_identical(plot(selected, type = "pruning"), selected)
+    expect_no_error(plot(oneSE, type = "pruning", main = "cpus"))
+    expect_error(plot(ict(rooms.tree), type = "pruning"), "not selected by cross-validation")
+  })
+})

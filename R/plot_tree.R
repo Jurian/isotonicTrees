@@ -16,9 +16,18 @@
 #' store the data it was grown on, so `X` and `y` have to be passed. That plot
 #' is made by [plotPartition()].
 #'
+#' A tree whose size was selected by cross-validation ([isotonicTree()] with
+#' `prune = "cv"`, or [selectTree()]) can be drawn as its selection, with
+#' `type = "pruning"`: the cross-validated error of every step of the pruning
+#' sequence with bars of one standard error, the training error of the ICT
+#' version of every step, and the selected step. The lower axis gives the
+#' number of leaves of the pruned tree of each step, the upper axis the number
+#' of leaves after ICT.
+#'
 #' @param x A tree returned by [classificationTree()].
 #' @param type `"tree"` draws the diagram, `"partition"` draws the leaves as
-#'   rectangles over the data.
+#'   rectangles over the data, `"pruning"` draws the cross-validated error
+#'   along the pruning sequence.
 #' @param X,y The data for `type = "partition"`: a data frame that holds the
 #'   two features of the tree and the factor with the class labels.
 #' @param violations Whether to mark the leaves that take part in a pair that
@@ -33,7 +42,7 @@
 #' @param ... Further arguments for [plotPartition()] when
 #'   `type = "partition"`, such as `corners`. Not used for the diagram.
 #' @return The tree, invisibly.
-#' @importFrom graphics segments
+#' @importFrom graphics abline axis lines mtext segments title
 #' @importFrom grDevices col2rgb rgb
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
@@ -43,7 +52,7 @@
 #' plot(tree)
 #' plot(tree, type = "partition", X = data, y = data$volume)
 #' @export
-plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NULL, violations = TRUE,
+plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = NULL, y = NULL, violations = TRUE,
                               main = NULL, ...) {
 
   type <- match.arg(type)
@@ -53,6 +62,13 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
       stop("The partition is drawn over the data: plot(tree, type = \"partition\", X = X, y = y).")
     }
     plotPartition(x, X, y, violations = violations, main = main, ...)
+    return(invisible(x))
+  }
+  if (type == "pruning") {
+    if (is.null(x$control$prune)) {
+      stop("The tree was not selected by cross-validation, so it has no pruning results to draw.", call. = FALSE)
+    }
+    plotPruning(x, if (is.null(main)) "Pruning sequence" else main)
     return(invisible(x))
   }
   if (is.null(main)) main <- treeTitle(x)
@@ -256,4 +272,69 @@ classColours <- function(nClasses) {
 tint <- function(colours, share = 0.3) {
   channels <- col2rgb(colours)
   rgb(t(255 - share * (255 - channels)), maxColorValue = 255)
+}
+
+# Draws the cross-validated error and the training error of every step of the
+# pruning sequence of a tree selected by cross-validation, with the selected
+# step marked.
+plotPruning <- function(tree, main) {
+  selection <- tree$control$prune
+  table <- selection$table
+  cvColour <- "#257de0"
+  trainColour <- "#f47230"
+  textColour <- "#191919"
+  quietColour <- "#666666"
+
+  lower <- table$cvError - table$cvSE
+  upper <- table$cvError + table$cvSE
+  limits <- range(0, upper, table$error)
+
+  old <- par(mar = c(4.5, 4.5, 5, 9), xpd = FALSE)
+  on.exit(par(old))
+  plot(NA, xlim = range(table$leaves) + c(-0.5, 0.5), ylim = limits, xlab = "Leaves before ICT",
+       ylab = "Mean absolute error", main = "", axes = FALSE, col.lab = quietColour)
+  title(main, line = 3.2)
+  axis(1, at = table$leaves, col = quietColour, col.axis = quietColour, las = 1)
+  axis(2, col = quietColour, col.axis = quietColour, las = 1)
+  axis(3, at = table$leaves, labels = table$ictLeaves, col = quietColour, col.axis = quietColour, las = 1)
+  mtext("Leaves after ICT", side = 3, line = 2, col = quietColour, cex = 0.9)
+  abline(h = pretty(limits), col = "#eeeeee")
+
+  # With the one-standard-error rule, the threshold that the selected step meets
+  if (selection$se > 0) {
+    best <- min(table$cvError)
+    bestRow <- max(which(table$cvError == best))
+    abline(h = best + selection$se * table$cvSE[bestRow], col = quietColour, lty = 3)
+  }
+
+  segments(table$leaves, lower, table$leaves, upper, col = cvColour, lwd = 1.5)
+  lines(table$leaves, table$error, col = trainColour, lwd = 2, lty = 2)
+  points(table$leaves, table$error, pch = 22, bg = "#ffffff", col = trainColour, cex = 1.3, lwd = 2)
+  lines(table$leaves, table$cvError, col = cvColour, lwd = 2)
+  points(table$leaves, table$cvError, pch = 21, bg = cvColour, col = "#ffffff", cex = 1.5, lwd = 1.5)
+
+  chosen <- which(table$selected)
+  points(table$leaves[chosen], table$cvError[chosen], pch = 21, col = textColour, cex = 2.8, lwd = 2)
+  text(table$leaves[chosen], upper[chosen], "selected", pos = 3, offset = 0.6, col = textColour, cex = 0.85)
+
+  entries <- c("cross-validated", "training (after ICT)")
+  pch <- c(21, 22)
+  ltys <- c(1, 2)
+  colours <- c(cvColour, trainColour)
+  backgrounds <- c(cvColour, "#ffffff")
+  if (selection$se > 0) {
+    entries <- c(entries, paste(selection$se, "SE threshold"))
+    pch <- c(pch, NA)
+    ltys <- c(ltys, 3)
+    colours <- c(colours, quietColour)
+    backgrounds <- c(backgrounds, NA)
+  }
+  recordGraphics(
+    legend(par("usr")[2] + 0.5 * strwidth("M"), par("usr")[4], legend = entries, pch = pch, lty = ltys,
+           col = colours, pt.bg = backgrounds, lwd = 2, bty = "n", cex = 0.85, text.col = quietColour, xpd = NA),
+    list(entries = entries, pch = pch, ltys = ltys, colours = colours, backgrounds = backgrounds,
+         quietColour = quietColour),
+    getNamespace("graphics")
+  )
+  invisible(tree)
 }
