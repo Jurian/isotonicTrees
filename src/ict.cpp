@@ -23,24 +23,6 @@
 #include "ict.h"
 #include "relabel.h"
 
-/**
- * @brief The smallest median of a class distribution.
- *
- * @param counts The number of observations of every class.
- * @return The first class, counted from 1, whose cumulative count reaches
- *   half of the total.
- */
-static int smallestMedian(const std::vector<double> &counts) {
-  double total = 0.0;
-  for (const double count : counts) total += count;
-
-  double cumulative = 0.0;
-  for (size_t c = 0; c < counts.size(); c++) {
-    cumulative += counts[c];
-    if (2 * cumulative >= total) return static_cast<int>(c + 1);
-  }
-  return static_cast<int>(counts.size());
-}
 
 // [[Rcpp::export]]
 Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver) {

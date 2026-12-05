@@ -166,3 +166,29 @@ drawQuietly <- function(expression) {
   on.exit(grDevices::dev.off())
   invisible(expression)
 }
+
+# The pairs of an order on leaves, sorted, as a data frame of integers
+sortPairs <- function(pairs) {
+  pairs <- pairs[order(pairs$lower, pairs$upper), , drop = FALSE]
+  data.frame(lower = as.integer(pairs$lower), upper = as.integer(pairs$upper))
+}
+
+# The order on the leaves, computed from scratch from the bounds of the leaves.
+# Only for trees on numeric features.
+orderFromBounds <- function(tree) {
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  both <- expand.grid(a = seq_len(nrow(leaves)), b = seq_len(nrow(leaves)))
+  both <- both[both$a != both$b, ]
+  ordered <- rep(any(tree$monotone), nrow(both))
+  for (feature in names(tree$features)) {
+    lower <- leaves[[paste0(feature, "_min")]]
+    upper <- leaves[[paste0(feature, "_max")]]
+    startsBelow <- lower[both$a] < upper[both$b]
+    if (tree$monotone[[feature]]) {
+      ordered <- ordered & startsBelow
+    } else {
+      ordered <- ordered & startsBelow & lower[both$b] < upper[both$a]
+    }
+  }
+  sortPairs(data.frame(lower = leaves$node[both$a[ordered]], upper = leaves$node[both$b[ordered]]))
+}

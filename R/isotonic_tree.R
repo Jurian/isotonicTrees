@@ -149,16 +149,7 @@ ict <- function(tree, solver = "maxflow") {
   result <- ictLoop(tree, if (is.function(solver)) solver else NULL)
   nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
 
-  # A node that became a leaf loses its split
-  pruned <- result$leaf & !nodes$leaf
-  nodes$leaf <- result$leaf
-  for (column in intersect(c("left", "right", "splitVar", "splitValue", "splitLevels"), names(nodes))) {
-    nodes[[column]][pruned] <- NA
-  }
-  if (!is.null(nodes$splitCodes)) {
-    nodes$splitCodes[pruned] <- list(NULL)
-  }
-
+  nodes <- makeLeaves(nodes, result$leaf & !nodes$leaf)
   nodes <- nodes[result$kept, ]
   row.names(nodes) <- NULL
 
@@ -168,6 +159,19 @@ ict <- function(tree, solver = "maxflow") {
   tree$control$solver <- if (is.function(solver)) "custom" else solver
   tree$control$ict <- list(rounds = result$rounds, merged = result$merged)
   tree
+}
+
+# Turns the rows of a node table marked by becomesLeaf into leaves: they lose
+# their children and their split.
+makeLeaves <- function(nodes, becomesLeaf) {
+  nodes$leaf[becomesLeaf] <- TRUE
+  for (column in intersect(c("left", "right", "splitVar", "splitValue", "splitLevels"), names(nodes))) {
+    nodes[[column]][becomesLeaf] <- NA
+  }
+  if (!is.null(nodes$splitCodes)) {
+    nodes$splitCodes[becomesLeaf] <- list(NULL)
+  }
+  nodes
 }
 
 # Adds the column grownLabel after label, holding the labels from growing.

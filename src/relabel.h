@@ -18,6 +18,19 @@
 #include <Rcpp.h>
 
 /**
+ * @brief The smallest median of a class distribution.
+ *
+ * Used for the label of a node from its own class counts, as when a tree is
+ * grown, when ICT prunes a node, and for the risk of a node in the pruning
+ * sequence.
+ *
+ * @param counts The number of observations of every class.
+ * @return The first class, counted from 1, whose cumulative count reaches
+ *   half of the total.
+ */
+int smallestMedian(const std::vector<double> &counts);
+
+/**
  * @brief Read the class counts of every node from a node table.
  *
  * @param nodes The node table of a tree object, with one column `n_<class>`

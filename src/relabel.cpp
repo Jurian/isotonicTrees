@@ -58,6 +58,18 @@ static std::vector<double> callSolver(
   return std::vector<double>(fitted.begin(), fitted.end());
 }
 
+int smallestMedian(const std::vector<double> &counts) {
+  double total = 0.0;
+  for (const double count : counts) total += count;
+
+  double cumulative = 0.0;
+  for (size_t c = 0; c < counts.size(); c++) {
+    cumulative += counts[c];
+    if (2 * cumulative >= total) return static_cast<int>(c + 1);
+  }
+  return static_cast<int>(counts.size());
+}
+
 std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const Rcpp::CharacterVector &classes) {
 
   std::vector<Rcpp::NumericVector> counts;
