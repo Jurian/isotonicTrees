@@ -1,0 +1,183 @@
+#' Draw a tree
+#'
+#' Draws the tree as a diagram with the root at the top. Every node is a box
+#' with its label and its number of observations, tinted with the colour of
+#' its label. An internal node also shows its split. The observations for
+#' which the split condition holds go to the left child.
+#'
+#' The size of the text follows the size of the plot, so a large tree becomes
+#' readable when the plot is enlarged.
+#'
+#' @param x A tree returned by [classificationTree()].
+#' @param violations Whether to mark the leaves that take part in a pair that
+#'   violates monotonicity with a red border. See [monotoneViolations()].
+#' @param main The title of the plot.
+#' @param ... Not used.
+#' @return The tree, invisibly.
+#' @seealso [plotPartition()] for a tree on two numeric features.
+#' @importFrom graphics segments
+#' @importFrom grDevices col2rgb rgb
+#' @export
+plot.isotonicTree <- function(x, violations = TRUE, main = "Classification tree", ...) {
+
+  nodes <- x$nodes
+  layout <- treeLayout(nodes)
+  px <- layout$x
+  py <- -layout$depth
+  internal <- !nodes$leaf
+  nLeaves <- sum(nodes$leaf)
+
+  # A leaf is one unit wide. The centres of an internal node and any other
+  # node on its level lie at least 1.5 units apart, so its box can be wider.
+  halfWidth <- ifelse(internal, 0.9, 0.45)
+  halfHeight <- ifelse(internal, 0.36, 0.26)
+  lineStep <- 0.2
+
+  colours <- classColours(length(x$classes))
+  fill <- tint(colours)[as.integer(nodes$label)]
+
+  marked <- rep(FALSE, nrow(nodes))
+  if (violations) {
+    pairs <- monotoneViolations(x)
+    marked <- nodes$node %in% c(pairs$lower, pairs$upper)
+  }
+
+  old <- par(mar = c(1, 1, 3, 9), xpd = NA)
+  on.exit(par(old))
+
+  plot(NA, xlim = c(0.5, nLeaves + 0.5), ylim = c(min(py) - 0.6, 0.6), xaxs = "i", yaxs = "i",
+       axes = FALSE, xlab = "", ylab = "", main = main)
+
+  # Branches: down from the parent, across to the child and down to it
+  child <- which(!is.na(nodes$parent))
+  parent <- match(nodes$parent[child], nodes$node)
+  bend <- py[parent] - 0.5
+  if (length(child) > 0) {
+    segments(px[parent], py[parent], px[parent], bend, col = "#666666")
+    segments(px[parent], bend, px[child], bend, col = "#666666")
+    segments(px[child], bend, px[child], py[child], col = "#666666")
+  }
+
+  rect(px - halfWidth, py - halfHeight, px + halfWidth, py + halfHeight, col = fill,
+       border = ifelse(marked, "#dc3c3d", "#191919"), lwd = ifelse(marked, 3, 1))
+
+  # The lines of text of every node. An internal node has a third line with its split.
+  labelText <- as.character(nodes$label)
+  sizeText <- paste("n =", nodes$n)
+  ruleText <- splitText(x)
+  labelY <- py + ifelse(internal, lineStep, lineStep / 2)
+  sizeY <- py - ifelse(internal, 0, lineStep / 2)
+  ruleY <- py - lineStep
+
+  root <- which(is.na(nodes$parent))
+  rootChildren <- match(c(nodes$left[root], nodes$right[root]), nodes$node)
+
+  entries <- x$classes
+  entryBg <- tint(colours)
+  entryCol <- rep("#191919", length(entries))
+  entryLwd <- rep(1, length(entries))
+  if (any(marked)) {
+    entries <- c(entries, "in a violating pair")
+    entryBg <- c(entryBg, "#ffffff")
+    entryCol <- c(entryCol, "#dc3c3d")
+    entryLwd <- c(entryLwd, 3)
+  }
+
+  # The text has to fit its box, and the size of a box on the device changes
+  # with the size of the plot. The code is therefore recorded and runs again
+  # on every redraw, as for the legend, which is laid out in axis units.
+  recordGraphics(
+    {
+      texts <- c(labelText, sizeText, ruleText[internal])
+      room <- 1.84 * c(halfWidth, halfWidth, halfWidth[internal])
+      fitWidth <- min(room / strwidth(texts, cex = 1, font = 2))
+      fitHeight <- 0.8 * lineStep / abs(strheight("Mg", cex = 1))
+      cex <- min(1, fitWidth, fitHeight)
+
+      text(px, labelY, labelText, cex = cex, font = 2, col = "#191919")
+      text(px, sizeY, sizeText, cex = cex, col = "#191919")
+      # The split of every internal node. Its condition holds on the left branch.
+      if (any(internal)) {
+        text(px[internal], ruleY[internal], ruleText[internal], cex = cex, col = "#191919")
+        text(px[rootChildren], py[root] - 0.5, c("yes", "no"), pos = c(2, 4), offset = 0.3, cex = max(cex, 0.6),
+             col = "#666666")
+      }
+
+      legend(nLeaves + 0.5 + 1.5 * strwidth("M"), 0.6, legend = entries, pch = 22, pt.bg = entryBg,
+             col = entryCol, pt.lwd = entryLwd, pt.cex = 1.6, bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
+    },
+    list(px = px, py = py, internal = internal, halfWidth = halfWidth, lineStep = lineStep, labelText = labelText,
+         sizeText = sizeText, ruleText = ruleText, labelY = labelY, sizeY = sizeY, ruleY = ruleY, root = root,
+         rootChildren = rootChildren, nLeaves = nLeaves, entries = entries, entryBg = entryBg, entryCol = entryCol,
+         entryLwd = entryLwd),
+    getNamespace("graphics")
+  )
+
+  invisible(x)
+}
+
+# The position of every node in the diagram: the leaves from left to right at
+# 1, 2, 3 and so on, every internal node halfway between its two children,
+# and the depth of every node, with the root at depth 0.
+treeLayout <- function(nodes) {
+  leftRow <- match(nodes$left, nodes$node)
+  rightRow <- match(nodes$right, nodes$node)
+  position <- numeric(nrow(nodes))
+  depth <- integer(nrow(nodes))
+  placed <- 0
+
+  place <- function(row, level) {
+    depth[row] <<- level
+    if (nodes$leaf[row]) {
+      placed <<- placed + 1
+      position[row] <<- placed
+    } else {
+      place(leftRow[row], level + 1L)
+      place(rightRow[row], level + 1L)
+      position[row] <<- (position[leftRow[row]] + position[rightRow[row]]) / 2
+    }
+  }
+  place(which(is.na(nodes$parent)), 0L)
+
+  list(x = position, depth = depth)
+}
+
+# The split of every internal node as text, in the form of the condition that
+# sends an observation to the left child. Leaves get NA.
+splitText <- function(tree) {
+  nodes <- tree$nodes
+  rule <- rep(NA_character_, nrow(nodes))
+
+  for (row in which(!nodes$leaf)) {
+    feature <- nodes$splitVar[row]
+    info <- tree$features[[feature]]
+    value <- nodes$splitValue[row]
+
+    rule[row] <- if (!is.na(nodes$splitLevels[row])) {
+      paste0(feature, " in {", nodes$splitLevels[row], "}")
+    } else if (info$type == "factor") {
+      # An ordered factor is split between two neighbouring levels
+      paste0(feature, " <= ", info$levels[floor(value)])
+    } else if (info$type == "logical") {
+      paste0(feature, " is FALSE")
+    } else {
+      paste0(feature, " < ", format(value, digits = 4))
+    }
+  }
+
+  rule
+}
+
+# The colours of the classes, in the order of the classes. The palette is
+# repeated when there are more classes than colours.
+classColours <- function(nClasses) {
+  palette <- c("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
+  rep_len(palette, nClasses)
+}
+
+# Lighter versions of colours, for filling an area that carries text. `share`
+# is the share of the colour that is kept, the rest is white.
+tint <- function(colours, share = 0.3) {
+  channels <- col2rgb(colours)
+  rgb(t(255 - share * (255 - channels)), maxColorValue = 255)
+}

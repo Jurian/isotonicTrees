@@ -122,6 +122,15 @@ rooms.tree <- classificationTree(X = rooms.X, y = boston.y, monotoneCols = c(TRU
 cat("Boston, rm and lstat:", sum(rooms.tree$nodes$leaf), "leaves,", nrow(monotoneViolations(rooms.tree)), "violating pairs\n")
 plotPartition(rooms.tree, rooms.X, boston.y, corners = TRUE, violations = TRUE, main = "Boston: rooms and flipped lstat")
 
+# --- tree diagrams ------------------------------------------------------------
+
+plot(iris.tree, main = "iris")
+plot(credit.tree, main = "credit")
+plot(unordered.tree, main = "Unordered factor")
+plot(ordered.tree, main = "Factor treated as ordered")
+plot(rooms.tree, main = "Boston: rooms and flipped lstat")
+plot(boston.tree, main = "Boston: all features")
+
 # --- prediction ---------------------------------------------------------------
 
 # Predicting the training data must reproduce what the grower recorded: every
