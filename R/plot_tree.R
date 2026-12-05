@@ -193,7 +193,7 @@ splitText <- function(tree) {
 
     rule[row] <- if (!is.na(nodes$splitLevels[row])) {
       paste0(feature, " in {", nodes$splitLevels[row], "}")
-    } else if (info$type == "factor") {
+    } else if (info$type %in% c("factor", "ordered")) {
       # An ordered factor is split between two neighbouring levels
       paste0(feature, " <= ", info$levels[floor(value)])
     } else if (info$type == "logical") {

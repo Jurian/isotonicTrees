@@ -274,3 +274,151 @@ for (repetition in 1:200) {
 }
 cat("Largest difference between the exact and the quadratic solver:", largestDifference, "\n")
 stopifnot(largestDifference < 1e-8)
+
+# --- relabelling --------------------------------------------------------------
+
+# The absolute error of a tree on its training data, from the class counts of
+# its leaves: every observation of class j in a leaf with label c costs |j - c|
+absoluteError <- function(tree) {
+  nodes <- tree$nodes[tree$nodes$leaf, ]
+  counts <- as.matrix(nodes[paste0("n_", tree$classes)])
+  sum(counts * abs(outer(as.integer(nodes$label), seq_along(tree$classes), "-")))
+}
+
+# The example of sections 2 and 4.2 of the ICT paper, built by hand: four
+# leaves t4 to t7 in a total order, with t5 labelled 3 and t6 labelled 2
+paper.classes <- c("1", "2", "3")
+paper.counts <- rbind(c(50, 50, 50), c(40, 20, 20), c(10, 30, 30),
+                      c(35, 15, 5), c(5, 5, 15), c(10, 20, 5), c(0, 10, 25))
+paper.tree <- structure(list(
+  nodes = data.frame(
+    node = 1:7, parent = c(NA, 1L, 1L, 2L, 2L, 3L, 3L), left = c(2L, 4L, 6L, NA, NA, NA, NA),
+    right = c(3L, 5L, 7L, NA, NA, NA, NA), leaf = c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE),
+    n = as.integer(rowSums(paper.counts)),
+    label = factor(c("2", "1", "2", "1", "3", "2", "3"), levels = paper.classes),
+    n_1 = paper.counts[, 1], n_2 = paper.counts[, 2], n_3 = paper.counts[, 3]
+  ),
+  leafOrder = data.frame(lower = 4:6, upper = 5:7),
+  monotone = c(X1 = TRUE, X2 = TRUE),
+  classes = paper.classes,
+  features = list(X1 = list(type = "numeric", levels = NULL), X2 = list(type = "numeric", levels = NULL)),
+  control = list(minLeafSize = 1L)
+), class = "isotonicTree")
+
+paper.relabelled <- relabel(paper.tree)
+print(paper.relabelled)
+stopifnot(
+  nrow(monotoneViolations(paper.tree)) == 1,
+  nrow(monotoneViolations(paper.relabelled)) == 0,
+  identical(as.character(paper.relabelled$nodes$label[4:7]), c("1", "2", "2", "3")),
+  identical(paper.relabelled$nodes$grownLabel, paper.tree$nodes$label),
+  absoluteError(paper.tree) == 65,
+  absoluteError(paper.relabelled) == 70,
+  isTRUE(paper.relabelled$control$relabelled)
+)
+
+# Relabelling twice changes nothing, and a monotone tree keeps its labels
+stopifnot(
+  identical(relabel(paper.relabelled), paper.relabelled),
+  identical(relabel(iris.tree)$nodes$label, iris.tree$nodes$label)
+)
+
+# The benchmark trees become monotone, at a small cost in training error
+for (name in c("boston", "cpus", "rooms")) {
+  grown <- get(paste0(name, ".tree"))
+  relabelled <- relabel(grown)
+  changed <- sum(relabelled$nodes$label != relabelled$nodes$grownLabel)
+  cat(name, ": ", changed, " leaves relabelled, absolute error ", absoluteError(grown), " -> ",
+      absoluteError(relabelled), "\n", sep = "")
+  stopifnot(
+    nrow(monotoneViolations(relabelled)) == 0,
+    absoluteError(relabelled) >= absoluteError(grown),
+    identical(relabelled$nodes$label[!relabelled$nodes$leaf], grown$nodes$label[!grown$nodes$leaf])
+  )
+}
+
+# Predictions follow the new labels
+rooms.relabelled <- relabel(rooms.tree)
+checkPredictions(rooms.relabelled, rooms.X, boston.y)
+stopifnot(any(predict(rooms.relabelled, rooms.X) != predict(rooms.tree, rooms.X)))
+
+# Optimality: on small trees, no monotone labelling of the leaves has a lower
+# absolute error than the relabelling. Every labelling is tried.
+bestMonotoneError <- function(tree) {
+  nodes <- tree$nodes
+  leaves <- nodes$node[nodes$leaf]
+  counts <- as.matrix(nodes[nodes$leaf, paste0("n_", tree$classes)])
+  k <- length(tree$classes)
+  labellings <- as.matrix(expand.grid(rep(list(seq_len(k)), length(leaves))))
+  lower <- match(tree$leafOrder$lower, leaves)
+  upper <- match(tree$leafOrder$upper, leaves)
+  monotone <- rowSums(labellings[, lower, drop = FALSE] > labellings[, upper, drop = FALSE]) == 0
+  costs <- abs(outer(seq_len(k), seq_len(k), "-"))
+  errors <- apply(labellings[monotone, , drop = FALSE], 1, function(labels) sum(counts * costs[labels, ]))
+  min(errors)
+}
+
+set.seed(13)
+withViolations <- 0
+for (repetition in 1:40) {
+  # Noisy labels in four classes, so that most trees violate monotonicity.
+  # Every second tree is monotone in one feature only.
+  n <- 100
+  small.X <- data.frame(a = runif(n), b = runif(n))
+  small.y <- cut(small.X$a + small.X$b + rnorm(n, sd = 1.5), 4, labels = c("c1", "c2", "c3", "c4"))
+  small.monotone <- if (repetition %% 2 == 0) c(TRUE, TRUE) else c(TRUE, FALSE)
+  small.tree <- classificationTree(small.X, small.y, small.monotone, minLeafSize = 12)
+  if (sum(small.tree$nodes$leaf) > 8) next
+  withViolations <- withViolations + (nrow(monotoneViolations(small.tree)) > 0)
+  stopifnot(abs(absoluteError(relabel(small.tree)) - bestMonotoneError(small.tree)) < 1e-9)
+}
+cat("Optimality checked on 40 small trees,", withViolations, "of them with violations\n")
+stopifnot(withViolations >= 20)
+
+# --- isotonicTree(): growing and relabelling in one call ---------------------
+
+stopifnot(
+  identical(isotonicTree(boston.X, boston.y, minLeafSize = 20),
+            relabel(classificationTree(boston.X, boston.y, rep(TRUE, ncol(boston.X)), 20))),
+  identical(isotonicTree(boston.X, boston.y, monotone = c("rm", "lstat"), minLeafSize = 20),
+            isotonicTree(boston.X, boston.y, monotone = names(boston.X) %in% c("rm", "lstat"), minLeafSize = 20))
+)
+
+# The messages and warnings about plain factors
+conditionsOf <- function(expression) {
+  caught <- character(0)
+  withCallingHandlers(
+    expression,
+    message = function(m) { caught <<- c(caught, "message"); invokeRestart("muffleMessage") },
+    warning = function(w) { caught <<- c(caught, "warning"); invokeRestart("muffleWarning") }
+  )
+  caught
+}
+
+credit.ordered <- credit.X
+credit.ordered$married <- factor(credit.ordered$married, levels = c("no", "yes"), ordered = TRUE)
+credit.ordered$house <- factor(credit.ordered$house, levels = c("no", "yes"), ordered = TRUE)
+
+stopifnot(
+  # Default: the plain factors are left out of the constraint, with a message
+  identical(conditionsOf(isotonicTree(credit.X, credit.y, minLeafSize = 2)), "message"),
+  # A plain factor marked monotone explicitly gives a warning
+  identical(conditionsOf(isotonicTree(credit.X, credit.y, monotone = c("age", "married"), minLeafSize = 2)),
+            "warning"),
+  # Ordered factors are monotone without a word
+  identical(conditionsOf(isotonicTree(credit.ordered, credit.y, minLeafSize = 2)), character(0)),
+  fails(isotonicTree(credit.X, credit.y, monotone = "salary"))
+)
+
+quiet.tree <- suppressMessages(isotonicTree(credit.X, credit.y, minLeafSize = 2))
+ordered.credit.tree <- isotonicTree(credit.ordered, credit.y, minLeafSize = 2)
+stopifnot(
+  identical(unname(quiet.tree$monotone), c(TRUE, FALSE, FALSE, TRUE)),
+  identical(unname(ordered.credit.tree$monotone), rep(TRUE, 4)),
+  ordered.credit.tree$features$married$type == "ordered",
+  quiet.tree$features$married$type == "factor"
+)
+checkPredictions(ordered.credit.tree, credit.ordered, credit.y)
+print(ordered.credit.tree)
+plot(ordered.credit.tree, main = "Credit with ordered factors")
+cat("Relabelling checks passed\n")

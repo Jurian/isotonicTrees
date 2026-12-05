@@ -176,7 +176,8 @@ Rcpp::List featureInfo(const Rcpp::DataFrame &X) {
     SEXP levels = R_NilValue;
 
     if (Rf_isFactor(column)) {
-      type = "factor";
+      // An ordered factor carries a declared order on its levels
+      type = Rf_inherits(column, "ordered") ? "ordered" : "factor";
       levels = Rf_getAttrib(column, R_LevelsSymbol);
     } else if (TYPEOF(column) == INTSXP) {
       type = "integer";

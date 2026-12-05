@@ -86,8 +86,10 @@ Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
  *
  * @param X The feature data the tree was grown on.
  * @return A list with one element per feature, named after the feature. Every
- *   element is a list with `type` ("numeric", "integer", "logical" or "factor")
- *   and `levels`, the levels of a factor and `NULL` for every other type.
+ *   element is a list with `type` ("numeric", "integer", "logical", "factor"
+ *   or "ordered") and `levels`, the levels of a factor and `NULL` for every
+ *   other type. "ordered" marks a factor of class `ordered`, whose levels
+ *   carry a declared order.
  */
 Rcpp::List featureInfo(const Rcpp::DataFrame &X);
 

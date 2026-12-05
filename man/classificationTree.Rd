@@ -46,8 +46,9 @@ the class counts and \code{gini} holds the Gini index of the node.
 \code{classes} holds the levels of \code{y}, in their order.
 
 \code{features} is a list with one element per feature, named after the
-feature. Every element holds the \code{type} of the feature and the \code{levels}
-of a factor.
+feature. Every element holds the \code{type} of the feature (\code{"numeric"},
+\code{"integer"}, \code{"logical"}, \code{"factor"} or \code{"ordered"}) and the \code{levels} of
+a factor.
 
 \code{control} is a list with the settings the tree was grown with.
 }

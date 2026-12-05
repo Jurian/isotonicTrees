@@ -30,8 +30,10 @@ checkTree <- function(tree) {
 #'
 #' Prints a summary of the tree, followed by the main columns of its node
 #' table: the structure, the size, the split, the label and the class counts of
-#' every node. The complete node table, which also holds the bounds of every
-#' node, is the element `nodes` of the tree.
+#' every node. For a relabelled tree (see [relabel()]) it also reports how many
+#' leaves changed their label and shows the labels from growing. The complete
+#' node table, which also holds the bounds of every node, is the element
+#' `nodes` of the tree.
 #'
 #' @param x A tree returned by [classificationTree()].
 #' @param ... Further arguments, passed on to the print method for data frames.
@@ -44,13 +46,20 @@ print.isotonicTree <- function(x, ...) {
   cat("Classification tree with", nrow(nodes), "nodes and", sum(nodes$leaf), "leaves\n")
   cat("Classes:", paste(x$classes, collapse = " < "), "\n")
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
-  cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n\n")
+  cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n")
+  relabelled <- !is.null(nodes$grownLabel)
+  if (relabelled) {
+    changed <- nodes$leaf & nodes$label != nodes$grownLabel
+    cat("Relabelled leaves:", sum(changed), "of", sum(nodes$leaf), "\n")
+  }
+  cat("\n")
 
   # A split column is shown only when some node uses it
   columns <- c("node", "parent", "leaf", "n", "splitVar")
   if (!all(is.na(nodes$splitValue))) columns <- c(columns, "splitValue")
   if (!all(is.na(nodes$splitLevels))) columns <- c(columns, "splitLevels")
-  columns <- c(columns, "label", paste0("n_", x$classes))
+  columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
+  columns <- intersect(columns, names(nodes))
 
   print(nodes[, columns], row.names = FALSE, ...)
   invisible(x)
@@ -107,7 +116,7 @@ prepareFeature <- function(values, info, feature) {
     stop("Feature '", feature, "' has missing values in newdata.", call. = FALSE)
   }
 
-  if (info$type == "factor") {
+  if (info$type %in% c("factor", "ordered")) {
     if (!is.factor(values) && !is.character(values)) {
       stop("Feature '", feature, "' must be a factor or a character vector.", call. = FALSE)
     }
@@ -117,7 +126,7 @@ prepareFeature <- function(values, info, feature) {
       stop("Feature '", feature, "' has levels the tree was not grown with: ",
            paste(unseen, collapse = ", "), ".", call. = FALSE)
     }
-    return(factor(values, levels = info$levels))
+    return(factor(values, levels = info$levels, ordered = info$type == "ordered"))
   }
 
   if (info$type == "logical") {

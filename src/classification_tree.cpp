@@ -167,8 +167,9 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //'   `classes` holds the levels of `y`, in their order.
 //'
 //'   `features` is a list with one element per feature, named after the
-//'   feature. Every element holds the `type` of the feature and the `levels`
-//'   of a factor.
+//'   feature. Every element holds the `type` of the feature (`"numeric"`,
+//'   `"integer"`, `"logical"`, `"factor"` or `"ordered"`) and the `levels` of
+//'   a factor.
 //'
 //'   `control` is a list with the settings the tree was grown with.
 //' @seealso [print.isotonicTree()] for a compact view of the tree.

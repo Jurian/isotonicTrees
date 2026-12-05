@@ -40,8 +40,9 @@
 #'   `classes` holds the levels of `y`, in their order.
 #'
 #'   `features` is a list with one element per feature, named after the
-#'   feature. Every element holds the `type` of the feature and the `levels`
-#'   of a factor.
+#'   feature. Every element holds the `type` of the feature (`"numeric"`,
+#'   `"integer"`, `"logical"`, `"factor"` or `"ordered"`) and the `levels` of
+#'   a factor.
 #'
 #'   `control` is a list with the settings the tree was grown with.
 #' @seealso [print.isotonicTree()] for a compact view of the tree.
@@ -95,5 +96,9 @@ isotonicRegression <- function(values, weights, pairs) {
 
 predictLeaves <- function(tree, newdata, nRows) {
     .Call(`_isotonicTrees_predictLeaves`, tree, newdata, nRows)
+}
+
+relabelLeaves <- function(tree) {
+    .Call(`_isotonicTrees_relabelLeaves`, tree)
 }
 
