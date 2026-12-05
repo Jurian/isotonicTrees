@@ -17,9 +17,10 @@ plotPartition(
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} that was grown on
 exactly two numeric features.}
 
-\item{X}{The data frame with the two features the tree was grown on.}
+\item{X}{A data frame that holds the two features the tree was grown on.
+Other columns are ignored.}
 
-\item{y}{The factor with the class labels the tree was grown on.}
+\item{y}{The factor with the class labels, one per row of \code{X}.}
 
 \item{corners}{Whether to mark the corner elements of every leaf: a filled
 circle for the minimal element and an open circle for the maximal element.
@@ -37,5 +38,8 @@ The tree, invisibly.
 }
 \description{
 Every leaf of a tree on two features is a rectangle. This function draws the
-observations, the rectangles of the leaves and the label of every leaf.
+observations and the rectangles of the leaves. Every rectangle is tinted
+with the colour of the label of its leaf and carries the node number of the
+leaf. The same plot is drawn by \code{plot(tree, type = "partition", X = X, y = y)},
+see \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}.
 }

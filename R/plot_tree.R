@@ -8,17 +8,41 @@
 #' The size of the text follows the size of the plot, so a large tree becomes
 #' readable when the plot is enlarged.
 #'
+#' A tree on exactly two numeric features can also be drawn as a partition of
+#' the scatterplot of its data, with `type = "partition"`. The tree does not
+#' store the data it was grown on, so `X` and `y` have to be passed. That plot
+#' is made by [plotPartition()].
+#'
 #' @param x A tree returned by [classificationTree()].
-#' @param violations Whether to mark the leaves that take part in a pair that
-#'   violates monotonicity with a red border. See [monotoneViolations()].
+#' @param type `"tree"` draws the diagram, `"partition"` draws the leaves as
+#'   rectangles over the data.
+#' @param X,y The data for `type = "partition"`: a data frame that holds the
+#'   two features of the tree and the factor with the class labels.
+#' @param violations Whether to show the violations of monotonicity. The
+#'   diagram marks the leaves that take part in a violating pair with a red
+#'   border, the partition draws an arrow for every violating pair. See
+#'   [monotoneViolations()].
 #' @param main The title of the plot.
-#' @param ... Not used.
+#' @param ... Further arguments for [plotPartition()] when
+#'   `type = "partition"`, such as `corners`. Not used for the diagram.
 #' @return The tree, invisibly.
-#' @seealso [plotPartition()] for a tree on two numeric features.
 #' @importFrom graphics segments
 #' @importFrom grDevices col2rgb rgb
 #' @export
-plot.isotonicTree <- function(x, violations = TRUE, main = "Classification tree", ...) {
+plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NULL, violations = TRUE,
+                              main = NULL, ...) {
+
+  type <- match.arg(type)
+
+  if (type == "partition") {
+    if (is.null(X) || is.null(y)) {
+      stop("The partition is drawn over the data: plot(tree, type = \"partition\", X = X, y = y).")
+    }
+    if (is.null(main)) main <- "Leaves of the tree"
+    plotPartition(x, X, y, violations = violations, main = main, ...)
+    return(invisible(x))
+  }
+  if (is.null(main)) main <- "Classification tree"
 
   nodes <- x$nodes
   layout <- treeLayout(nodes)

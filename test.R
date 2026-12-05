@@ -204,6 +204,20 @@ stopifnot(
 )
 cat("Prediction checks passed\n")
 
+# --- the partition through plot() ---------------------------------------------
+
+# The data may hold more columns than the two features of the tree
+plot(rooms.tree, type = "partition", X = boston.X, y = boston.y, corners = TRUE,
+     main = "Boston: partition through plot()")
+
+# Without the data, or for a tree on more than two features, there is no partition
+stopifnot(
+  fails(plot(rooms.tree, type = "partition")),
+  fails(plot(iris.tree, type = "partition", X = iris.X, y = iris.y)),
+  fails(plot(unordered.tree, type = "partition", X = levels.X, y = levels.y)),
+  fails(plotPartition(rooms.tree, boston.X[, "rm", drop = FALSE], boston.y))
+)
+
 # --- isotonic regression on a partial order ----------------------------------
 
 # The example of section 4.2 of the ICT paper. Four leaves t4 to t7 in a total

@@ -162,12 +162,16 @@ monotoneViolations <- function(tree) {
 #' Draw a tree on two features as a partition of the scatterplot
 #'
 #' Every leaf of a tree on two features is a rectangle. This function draws the
-#' observations, the rectangles of the leaves and the label of every leaf.
+#' observations and the rectangles of the leaves. Every rectangle is tinted
+#' with the colour of the label of its leaf and carries the node number of the
+#' leaf. The same plot is drawn by `plot(tree, type = "partition", X = X, y = y)`,
+#' see [plot.isotonicTree()].
 #'
 #' @param tree A tree returned by [classificationTree()] that was grown on
 #'   exactly two numeric features.
-#' @param X The data frame with the two features the tree was grown on.
-#' @param y The factor with the class labels the tree was grown on.
+#' @param X A data frame that holds the two features the tree was grown on.
+#'   Other columns are ignored.
+#' @param y The factor with the class labels, one per row of `X`.
 #' @param corners Whether to mark the corner elements of every leaf: a filled
 #'   circle for the minimal element and an open circle for the maximal element.
 #'   Corners that lie at infinity are drawn on the edge of the plot.
@@ -183,11 +187,19 @@ monotoneViolations <- function(tree) {
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = "Leaves of the tree") {
 
   checkTree(tree)
-  if (ncol(X) != 2 || !all(vapply(X, is.numeric, logical(1)))) {
-    stop("plotPartition() needs a tree on exactly two numeric features.")
+  features <- names(tree$features)
+  isNumber <- vapply(tree$features, function(info) info$type %in% c("numeric", "integer"), logical(1))
+  if (length(features) != 2 || !all(isNumber)) {
+    stop("The partition can be drawn only for a tree on exactly two numeric features.")
+  }
+  if (!is.data.frame(X) || !all(features %in% names(X))) {
+    stop("X must be a data frame that holds the features of the tree: ", paste(features, collapse = ", "), ".")
+  }
+  if (!is.factor(y) || length(y) != nrow(X)) {
+    stop("y must be a factor with one element per row of X.")
   }
 
-  features <- names(X)
+  X <- X[features]
   classes <- levels(y)
   colours <- classColours(length(classes))
   symbols <- rep_len(c(15, 16, 17, 18, 4, 3, 8, 1), length(classes))
@@ -201,7 +213,6 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   plot(NA, xlim = limits[[1]], ylim = limits[[2]], xaxs = "i", yaxs = "i",
        xlab = features[1], ylab = features[2], main = main, las = 1, bty = "n",
        col.axis = "#666666", col.lab = "#666666")
-  points(X[[1]], X[[2]], pch = symbols[as.integer(y)], col = colours[as.integer(y)], cex = 0.9)
 
   # The leaves, with bounds at infinity clipped to the plot limits
   leaves <- tree$nodes[tree$nodes$leaf, ]
@@ -210,6 +221,11 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   x1 <- clip(leaves[[paste0(features[1], "_max")]], limits[[1]])
   y0 <- clip(leaves[[paste0(features[2], "_min")]], limits[[2]])
   y1 <- clip(leaves[[paste0(features[2], "_max")]], limits[[2]])
+
+  # Every leaf is tinted with the colour of its label. The observations are
+  # drawn on top of the tint and the borders of the leaves on top of both.
+  rect(x0, y0, x1, y1, col = tint(colours, 0.2)[as.integer(leaves$label)], border = NA)
+  points(X[[1]], X[[2]], pch = symbols[as.integer(y)], col = colours[as.integer(y)], cex = 0.9)
 
   par(xpd = NA)
   rect(x0, y0, x1, y1, border = "#191919", lwd = 1.5)
@@ -230,10 +246,11 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
     points(x1, y1, pch = 21, bg = "#ffffff", col = "#191919", cex = 1.5, lwd = 1.5)
   }
 
-  # Leaf labels in the centre of every leaf, on a thin white halo. The halo is
-  # the label itself drawn in white at small offsets, so it stays as tight
-  # around the text when the plot is resized.
-  labels <- paste0(leaves$node, ": ", leaves$label)
+  # The node number in the centre of every leaf, on a thin white halo. The
+  # tint of the leaf shows its label. The halo is the number itself drawn in
+  # white at small offsets, so it stays as tight around the text when the plot
+  # is resized.
+  labels <- as.character(leaves$node)
   cx <- (x0 + x1) / 2
   cy <- (y0 + y1) / 2
   dx <- strwidth("o", cex = 0.85) * 0.18

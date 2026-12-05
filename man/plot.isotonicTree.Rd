@@ -4,17 +4,34 @@
 \alias{plot.isotonicTree}
 \title{Draw a tree}
 \usage{
-\method{plot}{isotonicTree}(x, violations = TRUE, main = "Classification tree", ...)
+\method{plot}{isotonicTree}(
+  x,
+  type = c("tree", "partition"),
+  X = NULL,
+  y = NULL,
+  violations = TRUE,
+  main = NULL,
+  ...
+)
 }
 \arguments{
 \item{x}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
 
-\item{violations}{Whether to mark the leaves that take part in a pair that
-violates monotonicity with a red border. See \code{\link[=monotoneViolations]{monotoneViolations()}}.}
+\item{type}{\code{"tree"} draws the diagram, \code{"partition"} draws the leaves as
+rectangles over the data.}
+
+\item{X, y}{The data for \code{type = "partition"}: a data frame that holds the
+two features of the tree and the factor with the class labels.}
+
+\item{violations}{Whether to show the violations of monotonicity. The
+diagram marks the leaves that take part in a violating pair with a red
+border, the partition draws an arrow for every violating pair. See
+\code{\link[=monotoneViolations]{monotoneViolations()}}.}
 
 \item{main}{The title of the plot.}
 
-\item{...}{Not used.}
+\item{...}{Further arguments for \code{\link[=plotPartition]{plotPartition()}} when
+\code{type = "partition"}, such as \code{corners}. Not used for the diagram.}
 }
 \value{
 The tree, invisibly.
@@ -28,7 +45,9 @@ which the split condition holds go to the left child.
 \details{
 The size of the text follows the size of the plot, so a large tree becomes
 readable when the plot is enlarged.
-}
-\seealso{
-\code{\link[=plotPartition]{plotPartition()}} for a tree on two numeric features.
+
+A tree on exactly two numeric features can also be drawn as a partition of
+the scatterplot of its data, with \code{type = "partition"}. The tree does not
+store the data it was grown on, so \code{X} and \code{y} have to be passed. That plot
+is made by \code{\link[=plotPartition]{plotPartition()}}.
 }
