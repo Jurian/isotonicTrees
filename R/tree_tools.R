@@ -348,12 +348,21 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   recordGraphics(
     {
       left <- limits[[1]][2] + 1.5 * strwidth("M")
-      legend(left, limits[[2]][2], legend = entries, pch = entryPch, col = entryCol, pt.bg = entryBg,
-             bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
+      classLegend <- legend(left, limits[[2]][2], legend = entries, pch = entryPch, col = entryCol, pt.bg = entryBg,
+                            bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
+      # The hatching entry follows the last entry of the first legend as its
+      # next line, with its text aligned to the text above. legend() places
+      # a fill box differently from a symbol, so the entry is laid out once
+      # without drawing to measure where its text would go.
       if (anyViolation) {
-        legend(left, limits[[2]][1] + 0.25 * diff(limits[[2]]), legend = "violations (count)",
-               fill = "#dc3c3d", density = 35, angle = 45, border = "#191919", bty = "n", cex = 0.85,
-               text.col = "#666666", xpd = NA)
+        texts <- classLegend$text
+        lineStep <- if (length(texts$y) > 1) texts$y[1] - texts$y[2] else strheight("M", cex = 0.85) * 1.5
+        topToText <- classLegend$rect$top - texts$y[1]
+        top <- texts$y[length(texts$y)] - lineStep + topToText
+        hatch <- list(legend = "violations (count)", fill = "#dc3c3d", density = 35, angle = 45,
+                      border = "#191919", bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
+        trial <- do.call(legend, c(list(left, top, plot = FALSE), hatch))
+        do.call(legend, c(list(left - (trial$text$x - texts$x[1]), top), hatch))
       }
     },
     list(limits = limits, entries = entries, entryPch = entryPch, entryCol = entryCol, entryBg = entryBg,
