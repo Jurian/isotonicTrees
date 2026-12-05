@@ -641,3 +641,19 @@ stopifnot(withMerges >= 10, withRounds >= 1)
 
 print(isotonicTree(rooms.X, boston.y, minLeafSize = 20))
 cat("ICT checks passed\n")
+
+# --- titles -------------------------------------------------------------------
+
+stopifnot(
+  treeTitle(credit.tree) == "Classification tree",
+  treeTitle(iris.tree) == "Classification tree, monotone",
+  treeTitle(rooms.tree) == "Classification tree, not monotone",
+  treeTitle(relabel(rooms.tree)) == "Relabelled classification tree",
+  treeTitle(ict(rooms.tree)) == "Isotonic classification tree",
+  treeTitle(isotonicTree(rooms.X, boston.y, minLeafSize = 20)) == "Isotonic classification tree",
+  partitionTitle(ict(rooms.tree)) == "Leaves of the isotonic classification tree",
+  grepl("^Isotonic classification tree: 17 nodes, 9 leaves", capture.output(print(ict(rooms.tree)))[1])
+)
+plot(ict(rooms.tree))
+plot(ict(rooms.tree), type = "partition", X = rooms.X, y = boston.y)
+cat("Title checks passed\n")

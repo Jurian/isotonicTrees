@@ -27,7 +27,9 @@
 #'   shows the number on its corner. The partition hatches the leaf in red and
 #'   shows the number in brackets. See [monotoneViolations()] for the pairs
 #'   themselves.
-#' @param main The title of the plot.
+#' @param main The title of the plot. By default it says what kind of tree
+#'   this is: an isotonic classification tree after [ict()], a relabelled one
+#'   after [relabel()], and otherwise whether the tree is monotone.
 #' @param ... Further arguments for [plotPartition()] when
 #'   `type = "partition"`, such as `corners`. Not used for the diagram.
 #' @return The tree, invisibly.
@@ -43,11 +45,10 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
     if (is.null(X) || is.null(y)) {
       stop("The partition is drawn over the data: plot(tree, type = \"partition\", X = X, y = y).")
     }
-    if (is.null(main)) main <- "Leaves of the tree"
     plotPartition(x, X, y, violations = violations, main = main, ...)
     return(invisible(x))
   }
-  if (is.null(main)) main <- "Classification tree"
+  if (is.null(main)) main <- treeTitle(x)
 
   nodes <- x$nodes
   layout <- treeLayout(nodes)

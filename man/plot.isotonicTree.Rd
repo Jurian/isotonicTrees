@@ -30,7 +30,9 @@ shows the number on its corner. The partition hatches the leaf in red and
 shows the number in brackets. See \code{\link[=monotoneViolations]{monotoneViolations()}} for the pairs
 themselves.}
 
-\item{main}{The title of the plot.}
+\item{main}{The title of the plot. By default it says what kind of tree
+this is: an isotonic classification tree after \code{\link[=ict]{ict()}}, a relabelled one
+after \code{\link[=relabel]{relabel()}}, and otherwise whether the tree is monotone.}
 
 \item{...}{Further arguments for \code{\link[=plotPartition]{plotPartition()}} when
 \code{type = "partition"}, such as \code{corners}. Not used for the diagram.}

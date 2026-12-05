@@ -26,6 +26,28 @@ checkTree <- function(tree) {
   invisible(tree)
 }
 
+# A title that says what kind of tree this is: isotonic after ict(),
+# relabelled after relabel(), and otherwise whether the grown tree is
+# monotone. A tree without monotone features is a plain classification tree.
+treeTitle <- function(tree) {
+  if (!is.null(tree$control$ict)) {
+    return("Isotonic classification tree")
+  }
+  if (isTRUE(tree$control$relabelled)) {
+    return("Relabelled classification tree")
+  }
+  if (!any(tree$monotone)) {
+    return("Classification tree")
+  }
+  if (nrow(monotoneViolations(tree)) > 0) "Classification tree, not monotone" else "Classification tree, monotone"
+}
+
+# The title of a partition plot, built from the title of the tree
+partitionTitle <- function(tree) {
+  title <- treeTitle(tree)
+  paste("Leaves of the", paste0(tolower(substring(title, 1, 1)), substring(title, 2)))
+}
+
 #' Print a tree
 #'
 #' Prints a summary of the tree, followed by the main columns of its node
@@ -43,7 +65,7 @@ print.isotonicTree <- function(x, ...) {
   nodes <- x$nodes
   monotone <- names(x$monotone)[x$monotone]
 
-  cat("Classification tree with", nrow(nodes), "nodes and", sum(nodes$leaf), "leaves\n")
+  cat(treeTitle(x), ": ", nrow(nodes), " nodes, ", sum(nodes$leaf), " leaves\n", sep = "")
   cat("Classes:", paste(x$classes, collapse = " < "), "\n")
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
   cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n")
@@ -201,12 +223,13 @@ violationCounts <- function(tree) {
 #'   violates monotonicity. Such a leaf is hatched in red, and the number of
 #'   violating pairs it takes part in follows its node number in brackets. See
 #'   [monotoneViolations()] for the pairs themselves.
-#' @param main The title of the plot.
+#' @param main The title of the plot. By default it says what kind of tree
+#'   this is, for example "Leaves of the isotonic classification tree".
 #' @return The tree, invisibly.
 #' @importFrom graphics legend par plot points rect strheight strwidth text
 #' @importFrom grDevices recordGraphics
 #' @export
-plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = "Leaves of the tree") {
+plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = NULL) {
 
   checkTree(tree)
   features <- names(tree$features)
@@ -223,6 +246,7 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
 
   X <- X[features]
   classes <- levels(y)
+  if (is.null(main)) main <- partitionTitle(tree)
   colours <- classColours(length(classes))
   symbols <- rep_len(c(15, 16, 17, 18, 4, 3, 8, 1), length(classes))
 

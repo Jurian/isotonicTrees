@@ -4,14 +4,7 @@
 \alias{plotPartition}
 \title{Draw a tree on two features as a partition of the scatterplot}
 \usage{
-plotPartition(
-  tree,
-  X,
-  y,
-  corners = FALSE,
-  violations = FALSE,
-  main = "Leaves of the tree"
-)
+plotPartition(tree, X, y, corners = FALSE, violations = FALSE, main = NULL)
 }
 \arguments{
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} that was grown on
@@ -31,7 +24,8 @@ violates monotonicity. Such a leaf is hatched in red, and the number of
 violating pairs it takes part in follows its node number in brackets. See
 \code{\link[=monotoneViolations]{monotoneViolations()}} for the pairs themselves.}
 
-\item{main}{The title of the plot.}
+\item{main}{The title of the plot. By default it says what kind of tree
+this is, for example "Leaves of the isotonic classification tree".}
 }
 \value{
 The tree, invisibly.
