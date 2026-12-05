@@ -138,7 +138,7 @@ rpartTree <- rpart(quartile ~ ., data = data.frame(features, quartile = quartile
 best <- rpartTree$cptable[which.min(rpartTree$cptable[, "xerror"]), "CP"]
 rpartTree <- prune(rpartTree, cp = best)
 classError(predict(rpartTree, features[-train, ], type = "class"), quartile[-train])
-
+devtools::load_all()
 
 # ---------------------------------------------------------------------------
 # 5. Overige mogelijkheden
@@ -189,12 +189,16 @@ ict(grown, solver = isotonicRegressionQP)
 #   ?selectTree     (cross-validation)
 #   ?plot.isotonicTree
 #
-# Keuzes die het artikel open laat:
+# Keuzes die ik niet in het artikel kon vinden:
 #
-# Bij het relabelen worden de gefitte class probabilities met een half
-# vergeleken met een marge van 1 / (4n). Exacte waarden liggen nooit binnen
-# die marge, dus de labels zijn die van het artikel, terwijl
-# afrondingsfouten van een solver een label niet kunnen laten omslaan.
+# Bij het relabelen krijgt elke leaf de kleinste mediaan van zijn gefitte
+# class distribution (vergelijking 7): de kleinste klasse j waarvoor de
+# gefitte cumulatieve proportie F_j minstens 1/2 is. In de code geldt
+# F_j >= 1/2 - 1/(4n). Een exact gefitte F_j is een breuk met een noemer van
+# hoogstens n, dus als hij onder 1/2 ligt, dan minstens 1/(2n) eronder. De
+# marge verandert dus geen enkel label ten opzichte van het artikel. Hij
+# vangt alleen afrondingsfouten van een solver op, zodat bijvoorbeeld
+# 0.4999999 voor een exacte 1/2 hetzelfde label geeft.
 #
 # De tree size wordt gekozen met cost-complexity pruning en cross-validation
 # (Breiman et al., 1984), met ICT toegepast op elke tree in de folds.
