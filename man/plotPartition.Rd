@@ -26,10 +26,10 @@ Other columns are ignored.}
 circle for the minimal element and an open circle for the maximal element.
 Corners that lie at infinity are drawn on the edge of the plot.}
 
-\item{violations}{Whether to draw an arrow for every pair of leaves that
-violates monotonicity. The arrow runs from the minimal element of the leaf
-with the higher label to the maximal element of the leaf with the lower
-label.}
+\item{violations}{Whether to mark the leaves that take part in a pair that
+violates monotonicity. Such a leaf is hatched in red, and the number of
+violating pairs it takes part in follows its node number in brackets. See
+\code{\link[=monotoneViolations]{monotoneViolations()}} for the pairs themselves.}
 
 \item{main}{The title of the plot.}
 }

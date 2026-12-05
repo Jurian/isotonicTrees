@@ -18,10 +18,12 @@
 #'   rectangles over the data.
 #' @param X,y The data for `type = "partition"`: a data frame that holds the
 #'   two features of the tree and the factor with the class labels.
-#' @param violations Whether to show the violations of monotonicity. The
-#'   diagram marks the leaves that take part in a violating pair with a red
-#'   border, the partition draws an arrow for every violating pair. See
-#'   [monotoneViolations()].
+#' @param violations Whether to mark the leaves that take part in a pair that
+#'   violates monotonicity, together with the number of violating pairs each
+#'   of them takes part in. The diagram gives such a leaf a red border and
+#'   shows the number on its corner. The partition hatches the leaf in red and
+#'   shows the number in brackets. See [monotoneViolations()] for the pairs
+#'   themselves.
 #' @param main The title of the plot.
 #' @param ... Further arguments for [plotPartition()] when
 #'   `type = "partition"`, such as `corners`. Not used for the diagram.
@@ -60,11 +62,12 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
   colours <- classColours(length(x$classes))
   fill <- tint(colours)[as.integer(nodes$label)]
 
-  marked <- rep(FALSE, nrow(nodes))
+  # The number of violating pairs that every node takes part in
+  pairCount <- integer(nrow(nodes))
   if (violations) {
-    pairs <- monotoneViolations(x)
-    marked <- nodes$node %in% c(pairs$lower, pairs$upper)
+    pairCount <- violationCounts(x)
   }
+  marked <- pairCount > 0
 
   old <- par(mar = c(1, 1, 3, 9), xpd = NA)
   on.exit(par(old))
@@ -100,8 +103,13 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
   entryBg <- tint(colours)
   entryCol <- rep("#191919", length(entries))
   entryLwd <- rep(1, length(entries))
+  # A marked leaf carries its number of violating pairs on its upper right corner
+  badgeX <- (px + halfWidth)[marked]
+  badgeY <- (py + halfHeight)[marked]
+  badgeText <- as.character(pairCount[marked])
+
   if (any(marked)) {
-    entries <- c(entries, "in a violating pair")
+    entries <- c(entries, "violations (count)")
     entryBg <- c(entryBg, "#ffffff")
     entryCol <- c(entryCol, "#dc3c3d")
     entryLwd <- c(entryLwd, 3)
@@ -120,6 +128,11 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
 
       text(px, labelY, labelText, cex = cex, font = 2, col = "#191919")
       text(px, sizeY, sizeText, cex = cex, col = "#191919")
+      if (length(badgeText) > 0) {
+        points(badgeX, badgeY, pch = 21, bg = "#dc3c3d", col = "#ffffff", cex = 3 * max(cex, 0.6))
+        text(badgeX, badgeY, badgeText, cex = 0.85 * max(cex, 0.6), font = 2, col = "#ffffff")
+      }
+
       # The split of every internal node. Its condition holds on the left branch.
       if (any(internal)) {
         text(px[internal], ruleY[internal], ruleText[internal], cex = cex, col = "#191919")
@@ -132,7 +145,8 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
     },
     list(px = px, py = py, internal = internal, halfWidth = halfWidth, lineStep = lineStep, labelText = labelText,
          sizeText = sizeText, ruleText = ruleText, labelY = labelY, sizeY = sizeY, ruleY = ruleY, root = root,
-         rootChildren = rootChildren, nLeaves = nLeaves, entries = entries, entryBg = entryBg, entryCol = entryCol,
+         rootChildren = rootChildren, nLeaves = nLeaves, badgeX = badgeX, badgeY = badgeY, badgeText = badgeText,
+         entries = entries, entryBg = entryBg, entryCol = entryCol,
          entryLwd = entryLwd),
     getNamespace("graphics")
   )

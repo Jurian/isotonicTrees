@@ -159,6 +159,13 @@ monotoneViolations <- function(tree) {
   )
 }
 
+# The number of violating pairs that every node of the tree takes part in, in
+# the order of the node table. Only leaves can have a number above zero.
+violationCounts <- function(tree) {
+  pairs <- monotoneViolations(tree)
+  tabulate(match(c(pairs$lower, pairs$upper), tree$nodes$node), nbins = nrow(tree$nodes))
+}
+
 #' Draw a tree on two features as a partition of the scatterplot
 #'
 #' Every leaf of a tree on two features is a rectangle. This function draws the
@@ -175,13 +182,13 @@ monotoneViolations <- function(tree) {
 #' @param corners Whether to mark the corner elements of every leaf: a filled
 #'   circle for the minimal element and an open circle for the maximal element.
 #'   Corners that lie at infinity are drawn on the edge of the plot.
-#' @param violations Whether to draw an arrow for every pair of leaves that
-#'   violates monotonicity. The arrow runs from the minimal element of the leaf
-#'   with the higher label to the maximal element of the leaf with the lower
-#'   label.
+#' @param violations Whether to mark the leaves that take part in a pair that
+#'   violates monotonicity. Such a leaf is hatched in red, and the number of
+#'   violating pairs it takes part in follows its node number in brackets. See
+#'   [monotoneViolations()] for the pairs themselves.
 #' @param main The title of the plot.
 #' @return The tree, invisibly.
-#' @importFrom graphics arrows legend par plot points rect strheight strwidth text
+#' @importFrom graphics legend par plot points rect strheight strwidth text
 #' @importFrom grDevices recordGraphics
 #' @export
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = "Leaves of the tree") {
@@ -222,24 +229,25 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   y0 <- clip(leaves[[paste0(features[2], "_min")]], limits[[2]])
   y1 <- clip(leaves[[paste0(features[2], "_max")]], limits[[2]])
 
-  # Every leaf is tinted with the colour of its label. The observations are
-  # drawn on top of the tint and the borders of the leaves on top of both.
+  # The number of violating pairs that every leaf takes part in
+  pairCount <- integer(nrow(leaves))
+  if (violations) {
+    pairCount <- violationCounts(tree)[tree$nodes$leaf]
+  }
+  marked <- pairCount > 0
+  anyViolation <- any(marked)
+
+  # Every leaf is tinted with the colour of its label, and a leaf in a
+  # violating pair is hatched on top of its tint. The observations are drawn
+  # over both and the borders of the leaves over everything.
   rect(x0, y0, x1, y1, col = tint(colours, 0.2)[as.integer(leaves$label)], border = NA)
+  if (anyViolation) {
+    rect(x0[marked], y0[marked], x1[marked], y1[marked], density = 14, angle = 45, col = "#dc3c3d", border = NA)
+  }
   points(X[[1]], X[[2]], pch = symbols[as.integer(y)], col = colours[as.integer(y)], cex = 0.9)
 
   par(xpd = NA)
   rect(x0, y0, x1, y1, border = "#191919", lwd = 1.5)
-
-  anyViolation <- FALSE
-  if (violations) {
-    pairs <- monotoneViolations(tree)
-    from <- match(pairs$lower, leaves$node)
-    to <- match(pairs$upper, leaves$node)
-    anyViolation <- nrow(pairs) > 0
-    if (anyViolation) {
-      arrows(x0[from], y0[from], x1[to], y1[to], col = "#dc3c3d", lwd = 2, length = 0.12)
-    }
-  }
 
   if (corners) {
     points(x0, y0, pch = 21, bg = "#191919", col = "#ffffff", cex = 1.5)
@@ -247,10 +255,11 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   }
 
   # The node number in the centre of every leaf, on a thin white halo. The
-  # tint of the leaf shows its label. The halo is the number itself drawn in
-  # white at small offsets, so it stays as tight around the text when the plot
-  # is resized.
-  labels <- as.character(leaves$node)
+  # tint of the leaf shows its label. A leaf in a violating pair adds its
+  # number of violating pairs in brackets. The halo is the text itself drawn
+  # in white at small offsets, so it stays as tight around the text when the
+  # plot is resized.
+  labels <- ifelse(marked, paste0(leaves$node, " (", pairCount, ")"), leaves$node)
   cx <- (x0 + x1) / 2
   cy <- (y0 + y1) / 2
   dx <- strwidth("o", cex = 0.85) * 0.18
@@ -280,8 +289,9 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
       legend(left, limits[[2]][2], legend = entries, pch = entryPch, col = entryCol, pt.bg = entryBg,
              bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
       if (anyViolation) {
-        legend(left, limits[[2]][1] + 0.25 * diff(limits[[2]]), legend = "violating pair", lty = 1, lwd = 2,
-               col = "#dc3c3d", bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
+        legend(left, limits[[2]][1] + 0.25 * diff(limits[[2]]), legend = "violations (count)",
+               fill = "#dc3c3d", density = 35, angle = 45, border = "#191919", bty = "n", cex = 0.85,
+               text.col = "#666666", xpd = NA)
       }
     },
     list(limits = limits, entries = entries, entryPch = entryPch, entryCol = entryCol, entryBg = entryBg,

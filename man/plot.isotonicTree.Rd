@@ -23,10 +23,12 @@ rectangles over the data.}
 \item{X, y}{The data for \code{type = "partition"}: a data frame that holds the
 two features of the tree and the factor with the class labels.}
 
-\item{violations}{Whether to show the violations of monotonicity. The
-diagram marks the leaves that take part in a violating pair with a red
-border, the partition draws an arrow for every violating pair. See
-\code{\link[=monotoneViolations]{monotoneViolations()}}.}
+\item{violations}{Whether to mark the leaves that take part in a pair that
+violates monotonicity, together with the number of violating pairs each
+of them takes part in. The diagram gives such a leaf a red border and
+shows the number on its corner. The partition hatches the leaf in red and
+shows the number in brackets. See \code{\link[=monotoneViolations]{monotoneViolations()}} for the pairs
+themselves.}
 
 \item{main}{The title of the plot.}
 
