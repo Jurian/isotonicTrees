@@ -1,0 +1,18 @@
+# isotonicTrees
+
+  <!-- badges: start -->
+  [![R-CMD-check](https://github.com/Jurian/isotonicTrees/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Jurian/isotonicTrees/actions/workflows/R-CMD-check.yaml)
+  <!-- badges: end -->
+
+This package implements the isotonic classification tree (ICT) algorithm of
+van de Kamp, Feelders and Barile (2009),
+[doi:10.1007/978-3-642-03915-7_35](https://doi.org/10.1007/978-3-642-03915-7_35).
+The algorithm grows a classification tree for ordered class labels and then
+relabels its leaves so that the predicted label never decreases when a
+monotone feature increases.
+
+The package is work in progress. It currently grows the classification tree;
+the isotonic relabeling and pruning of the leaves are still to be added.
+
+I thank [Ad Feelders](https://orcid.org/0000-0003-4525-1949) for explaining
+the algorithm to me.

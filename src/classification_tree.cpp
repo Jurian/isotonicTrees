@@ -1,0 +1,216 @@
+#include "classification_tree.h"
+
+static ClassificationEnv* env;
+
+std::vector<size_t> ClassificationEnv::classCounts(const std::deque<size_t> &bucket) const {
+  std::vector<size_t> counts(this->nClasses, 0);
+
+  for (size_t row : bucket) {
+    counts[this->y[row] - 1]++;  // Subtract 1 because y is 1-indexed
+  }
+
+  return counts;
+}
+
+double ClassificationEnv::computeCost(const std::deque<size_t> &bucket) const {
+  const size_t n = bucket.size();
+
+  if (n == 0) {
+    return 0.0; // Gini index is 0 if there are no elements
+  }
+
+  const std::vector<size_t> counts = this->classCounts(bucket);
+
+  // Calculate Gini index
+  double giniSum = std::accumulate(counts.begin(), counts.end(), 0.0, [n](double acc, size_t count) {
+    double proportion = count / static_cast<double>(n);
+    return acc + proportion * proportion;
+  });
+
+  return 1.0 - giniSum;
+}
+
+std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::deque<size_t> &bucket) const {
+  const size_t n = bucket.size();
+
+  const std::vector<size_t> counts = this->classCounts(bucket);
+  const size_t maxCount = *std::max_element(counts.begin(), counts.end());
+
+  // Calculate re-substitution error
+  double resubError = 1.0 - (maxCount / static_cast<double>(n));
+
+  // Return the results in a map
+  return {{"gini", this->computeCost(bucket)}, {"resub", resubError}};
+}
+
+
+ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket)
+  : Node(parent, featureSpaces, bucket) {
+
+  this->classCounts = env->classCounts(bucket);
+
+  std::map<std::string, double> stats = env->calculateNodeStats(bucket);
+  this->giniIndex = stats["gini"];
+  this->resubstitution = stats["resub"];
+
+  // Allocate to the smallest median: the first class whose cumulative count reaches half of the node
+  this->label = this->classCounts.size();
+  size_t cumulative = 0;
+  for (size_t i = 0; i < this->classCounts.size(); i++) {
+    cumulative += this->classCounts[i];
+    if (2 * cumulative >= this->size) {
+      this->label = i + 1;
+      break;
+    }
+  }
+}
+
+void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex) {
+
+  // Every node created so far is owned by the tree, so an interrupt here frees them all
+  Rcpp::checkUserInterrupt();
+
+  std::optional<SplitPoint> bestSplit;
+
+  // A node is split only when both children can reach the minimum leaf size
+  if (subIndex.size() >= env->minLeafSize * 2) {
+    bestSplit = findBestSplit(env, subIndex);
+  }
+
+  if (!bestSplit.has_value()) {
+    tree->setLeaf(parent);
+
+    if (env->verbose) {
+      Rcpp::Rcout << "Leaf of size " << parent->size << std::endl;
+      printFeatureSpace(parent, env->X.names());
+      Rcpp::Rcout << std::endl;
+    }
+    return;
+  }
+
+  parent->setSplit(*bestSplit);
+
+  std::vector<FeatureSpace> leftDomains;
+  std::vector<FeatureSpace> rightDomains;
+  childFeatureSpaces(parent, *bestSplit, env->X, leftDomains, rightDomains);
+
+  Node* nodeLeft = new ClassificationNode(parent, leftDomains, bestSplit->bucket1);
+  tree->addLeftNode(parent, nodeLeft);
+  buildClassificationTree(tree, nodeLeft, bestSplit->bucket1);
+
+  Node* nodeRight = new ClassificationNode(parent, rightDomains, bestSplit->bucket2);
+  tree->addRightNode(parent, nodeRight);
+  buildClassificationTree(tree, nodeRight, bestSplit->bucket2);
+}
+
+//' Grow a classification tree
+//'
+//' Grows a binary classification tree with the Gini index as split criterion.
+//' A node is split only when the split lowers its Gini index and both children
+//' hold at least `minLeafSize` observations.
+//'
+//' @param X A data frame with one column per feature. Missing values are not
+//'   supported.
+//' @param y A factor with the class labels, one per row of `X`. The order of
+//'   its levels is the order of the classes.
+//' @param monotoneCols A logical vector with one element per column of `X`.
+//'   `TRUE` marks a feature that is assumed to have an increasing relation
+//'   with the class label.
+//' @param minLeafSize The minimum number of observations in a leaf.
+//' @param verbose Whether the splits and leaves are printed while the tree is
+//'   grown.
+//' @return A data frame with one row per node, in the order in which the nodes
+//'   were created. The columns `node`, `parent`, `left` and `right` give the
+//'   structure of the tree, `leaf` marks the leaves and `n` is the number of
+//'   observations in the node. `splitVar` names the feature an internal node
+//'   is split on. `splitValue` is the split value for an ordered feature, where
+//'   smaller values go to the left child. `splitLevels` lists the levels that
+//'   go to the left child for an unordered factor. For every feature there is a
+//'   `<feature>_min` and a `<feature>_max` column with the bounds of the node.
+//'   `label` is the class allocated to the node, which is the smallest median
+//'   of its class distribution. The `n_<class>` columns hold the class counts
+//'   and `gini` holds the Gini index of the node. The data frame carries two
+//'   attributes: `leafOrder`, the order on the leaves that [leafOrder()]
+//'   returns, and `monotone`, the value of `monotoneCols` by feature name.
+//' @export
+// [[Rcpp::export]]
+Rcpp::List classificationTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &y,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t &minLeafSize,
+    const bool verbose = false) {
+
+  if (!Rf_isFactor(y)) {
+    Rcpp::stop("y must be a factor.");
+  }
+  if (y.length() != X.nrow()) {
+    Rcpp::stop("y must have one element per row of X.");
+  }
+  if (monotoneCols.length() != X.ncol()) {
+    Rcpp::stop("monotoneCols must have one element per column of X.");
+  }
+  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(y)))) {
+    Rcpp::stop("y must not contain missing values.");
+  }
+  if (minLeafSize < 1) {
+    Rcpp::stop("minLeafSize must be at least 1.");
+  }
+
+  const Rcpp::CharacterVector classes = y.attr("levels");
+  const size_t nClasses = classes.length();
+  const size_t nFeatures = X.ncol();
+
+  ClassificationEnv localEnv(X, y, monotoneCols, minLeafSize, nClasses, verbose);
+  env = &localEnv;
+
+  std::vector<FeatureSpace> featureSpaces(nFeatures);
+  std::deque<size_t> subIndex(X.nrow());
+  std::iota(subIndex.begin(), subIndex.end(), 0);
+
+  // The tree owns its nodes and frees them when it goes out of scope
+  Tree tree(new ClassificationNode(nullptr, featureSpaces, subIndex));
+
+  buildClassificationTree(&tree, tree.nodes[0], subIndex);
+
+  // Columns shared by all tree types, followed by the classification columns
+  const size_t nNodes = tree.nodes.size();
+  Rcpp::List columns = nodeColumns(&tree, X);
+
+  Rcpp::IntegerVector label(nNodes);
+  Rcpp::NumericVector gini(nNodes);
+  std::vector<Rcpp::IntegerVector> counts;
+  for (size_t c = 0; c < nClasses; c++) {
+    counts.push_back(Rcpp::IntegerVector(nNodes));
+  }
+
+  for (size_t k = 0; k < nNodes; k++) {
+    const ClassificationNode* node = static_cast<const ClassificationNode*>(tree.nodes[k]);
+    label[k] = node->label;
+    gini[k] = node->giniIndex;
+    for (size_t c = 0; c < nClasses; c++) {
+      counts[c][k] = node->classCounts[c];
+    }
+  }
+
+  label.attr("levels") = classes;
+  label.attr("class") = "factor";
+
+  columns["label"] = label;
+  for (size_t c = 0; c < nClasses; c++) {
+    columns["n_" + Rcpp::as<std::string>(classes[c])] = counts[c];
+  }
+  columns["gini"] = gini;
+
+  Rcpp::List nodes = asDataFrame(columns, nNodes);
+
+  // The order on the leaves and the monotone features travel with the tree
+  Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
+  monotone.names() = X.names();
+  nodes.attr("leafOrder") = leafOrderFrame(&tree, monotoneCols);
+  nodes.attr("monotone") = monotone;
+
+  env = nullptr;
+
+  return nodes;
+}

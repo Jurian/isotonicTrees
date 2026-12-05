@@ -1,0 +1,71 @@
+#ifndef UTILS_H
+#define UTILS_H
+
+#include <vector>        // For std::vector
+#include <algorithm>     // For std::iota, std::stable_sort
+#include <Rcpp.h>        // For Rcpp types and functions like Vector, IntegerVector, NumericVector, CharacterVector, and Rcout
+#include "class_defs.h"  // For Node and FeatureSpace classes
+
+/**
+ * @brief Print the feature space of a node.
+ *
+ * This function prints the feature space of a node, including the minimum and maximum
+ * values for each feature in the node's feature space. If the feature space has
+ * infinite bounds, this is also indicated in the output.
+ *
+ * @param node A pointer to the Node object whose feature space is to be printed.
+ * @param colNames A CharacterVector containing the names of the columns/features.
+ *
+ * @examples
+ * # Assuming a Node object and column names are available:
+ * printFeatureSpace(node, CharacterVector::create("feature1", "feature2"));
+ */
+void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames);
+
+/**
+ * @brief Derive the feature spaces of the two children of a node from its split.
+ *
+ * Both children inherit the feature space of the parent. A split on an ordered
+ * column moves the upper bound of the first child and the lower bound of the
+ * second child to the split value. A split on an unordered factor divides the
+ * levels that can occur between the two children.
+ *
+ * @param parent The node that is split.
+ * @param split The split that was chosen for the node.
+ * @param X The feature data. It supplies the number of levels of factor columns.
+ * @param left Receives the feature space of the first child.
+ * @param right Receives the feature space of the second child.
+ */
+void childFeatureSpaces(
+    const Node* parent,
+    const SplitPoint &split,
+    const Rcpp::DataFrame &X,
+    std::vector<FeatureSpace> &left,
+    std::vector<FeatureSpace> &right);
+
+/**
+ * @brief Describe the nodes of a tree as a list of columns, one element per node.
+ *
+ * The columns hold what every tree type has in common: the node and its
+ * relatives, its size, its split and the bounds of its feature space. A tree
+ * type adds its own columns and turns the list into a data frame with
+ * asDataFrame().
+ *
+ * @param tree The tree to describe.
+ * @param X The feature data the tree was grown on. It supplies the column names and factor levels.
+ * @return A named list of equally long vectors.
+ */
+Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X);
+
+/**
+ * @brief Turn a named list of equally long vectors into a data frame.
+ *
+ * The column names are kept exactly as they are.
+ *
+ * @param columns The columns of the data frame.
+ * @param nRows The number of rows.
+ * @return The same list with the attributes of a data frame.
+ */
+Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
+
+#endif // UTILS_H

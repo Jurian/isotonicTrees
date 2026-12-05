@@ -1,0 +1,18 @@
+citHeader("The method implemented in isotonicTrees is described in:")
+
+bibentry(
+  bibtype   = "InProceedings",
+  title     = "Isotonic Classification Trees",
+  author    = c(
+    person("Rémon", "van de Kamp"),
+    person("Ad", "Feelders"),
+    person("Nicola", "Barile")
+  ),
+  booktitle = "Advances in Intelligent Data Analysis VIII",
+  series    = "Lecture Notes in Computer Science",
+  volume    = "5772",
+  pages     = "405--416",
+  year      = "2009",
+  publisher = "Springer",
+  doi       = "10.1007/978-3-642-03915-7_35"
+)

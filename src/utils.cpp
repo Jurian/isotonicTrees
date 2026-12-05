@@ -1,0 +1,144 @@
+#include "utils.h"
+
+
+void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames) {
+  for (int i = 0; i < colNames.length(); i++) {
+
+    FeatureSpace space = node->featureSpaces[i];
+
+    Rcpp::Rcout << colNames[i] << "\t";
+
+    Rcpp::Rcout << "min: ";
+    if (space.isInfLeft) Rcpp::Rcout << "-INF, ";
+    else Rcpp::Rcout << space.min << ", ";
+    Rcpp::Rcout << "max: ";
+    if (space.isInfRight) Rcpp::Rcout << "INF" << std::endl;
+    else Rcpp::Rcout << space.max << std::endl;
+  }
+}
+
+void childFeatureSpaces(
+    const Node* parent,
+    const SplitPoint &split,
+    const Rcpp::DataFrame &X,
+    std::vector<FeatureSpace> &left,
+    std::vector<FeatureSpace> &right) {
+
+  // Both children start from the corner elements of the parent node
+  left = parent->featureSpaces;
+  right = parent->featureSpaces;
+
+  const size_t i = split.colIndex;
+
+  if (split.type != SplitPoint::Type::FACTOR) {
+    // Ordered column: rows below the split value go to the first child
+    left[i].max = split.splitValue;
+    left[i].isInfRight = false;
+
+    right[i].min = split.splitValue;
+    right[i].isInfLeft = false;
+    return;
+  }
+
+  // Unordered factor: divide the levels that can occur in the parent
+  const Rcpp::IntegerVector column = X[i];
+  const Rcpp::CharacterVector levels = column.attr("levels");
+  const size_t nLevels = levels.length();
+
+  std::vector<bool> goesLeft(nLevels, false);
+  for (size_t level : split.factorValues) {
+    goesLeft[level] = true;
+  }
+
+  const std::vector<bool> &parentLevels = parent->featureSpaces[i].levels;
+  left[i].levels.assign(nLevels, false);
+  right[i].levels.assign(nLevels, false);
+
+  for (size_t level = 0; level < nLevels; level++) {
+    const bool inParent = parentLevels.empty() || parentLevels[level];
+    left[i].levels[level] = inParent && goesLeft[level];
+    right[i].levels[level] = inParent && !goesLeft[level];
+  }
+}
+
+Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
+
+  const size_t n = tree->nodes.size();
+  const size_t nFeatures = X.ncol();
+  const Rcpp::CharacterVector colNames = X.names();
+
+  Rcpp::IntegerVector node(n), parent(n), left(n), right(n), size(n);
+  Rcpp::LogicalVector leaf(n);
+  Rcpp::CharacterVector splitVar(n), splitLevels(n);
+  Rcpp::NumericVector splitValue(n);
+
+  for (size_t k = 0; k < n; k++) {
+    const Node* nd = tree->nodes[k];
+
+    // Node numbers are counted from 1 on the R side
+    node[k] = nd->id + 1;
+    parent[k] = nd->parent == nullptr ? NA_INTEGER : static_cast<int>(nd->parent->id + 1);
+    leaf[k] = nd->isLeaf;
+    size[k] = nd->size;
+
+    splitVar[k] = NA_STRING;
+    splitLevels[k] = NA_STRING;
+    splitValue[k] = NA_REAL;
+    left[k] = NA_INTEGER;
+    right[k] = NA_INTEGER;
+
+    if (!nd->isLeaf) {
+      left[k] = nd->child1->id + 1;
+      right[k] = nd->child2->id + 1;
+      splitVar[k] = colNames[nd->splitCol];
+
+      if (nd->splitType == SplitPoint::Type::FACTOR) {
+        // An unordered factor has no split value. List the levels that go to the left child.
+        const Rcpp::IntegerVector column = X[nd->splitCol];
+        const Rcpp::CharacterVector levels = column.attr("levels");
+        std::string joined;
+        for (size_t j = 0; j < nd->splitLevels.size(); j++) {
+          if (j > 0) joined += ",";
+          joined += Rcpp::as<std::string>(levels[nd->splitLevels[j]]);
+        }
+        splitLevels[k] = joined;
+      } else {
+        splitValue[k] = nd->splitValue;
+      }
+    }
+  }
+
+  Rcpp::List columns;
+  columns["node"] = node;
+  columns["parent"] = parent;
+  columns["left"] = left;
+  columns["right"] = right;
+  columns["leaf"] = leaf;
+  columns["n"] = size;
+  columns["splitVar"] = splitVar;
+  columns["splitValue"] = splitValue;
+  columns["splitLevels"] = splitLevels;
+
+  // The corner elements of every node: one lower and one upper bound per feature
+  for (size_t i = 0; i < nFeatures; i++) {
+    Rcpp::NumericVector lower(n), upper(n);
+
+    for (size_t k = 0; k < n; k++) {
+      const FeatureSpace &space = tree->nodes[k]->featureSpaces[i];
+      lower[k] = space.isInfLeft ? R_NegInf : space.min;
+      upper[k] = space.isInfRight ? R_PosInf : space.max;
+    }
+
+    const std::string name = Rcpp::as<std::string>(colNames[i]);
+    columns[name + "_min"] = lower;
+    columns[name + "_max"] = upper;
+  }
+
+  return columns;
+}
+
+Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows) {
+  columns.attr("class") = "data.frame";
+  columns.attr("row.names") = Rcpp::IntegerVector::create(NA_INTEGER, -static_cast<int>(nRows));
+  return columns;
+}

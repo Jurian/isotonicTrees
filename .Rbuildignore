@@ -1,2 +1,6 @@
 ^isotonicTrees\.Rproj$
 ^\.Rproj\.user$
+^\.github$
+^LICENSE\.md$
+^test\.R$
+^Isotonic_Classification_Trees\.pdf$

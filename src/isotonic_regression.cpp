@@ -1,0 +1,369 @@
+#include "isotonic_regression.h"
+
+#include <Rcpp.h>     // For the exported function and the interrupt points
+#include <algorithm>  // For std::fill, std::min and std::minmax_element
+#include <limits>     // For std::numeric_limits
+#include <queue>      // For std::queue
+
+namespace {
+
+const double INFINITE_CAPACITY = std::numeric_limits<double>::infinity();
+
+/**
+ * A flow network that computes a maximum flow with Dinic's algorithm.
+ *
+ * Every edge is stored together with its reverse edge at the next position, so
+ * that the reverse of edge e is edge e ^ 1. The search for augmenting paths
+ * uses an explicit stack, because the constraints can form long chains.
+ */
+class FlowNetwork {
+public:
+  explicit FlowNetwork(size_t nNodes) : adjacency(nNodes), level(nNodes), nextEdge(nNodes) {}
+
+  void addEdge(size_t from, size_t to, double capacity) {
+    adjacency[from].push_back(target.size());
+    target.push_back(to);
+    residual.push_back(capacity);
+
+    adjacency[to].push_back(target.size());
+    target.push_back(from);
+    residual.push_back(0.0);
+  }
+
+  // Capacities up to the tolerance count as used up
+  double maxFlow(size_t source, size_t sink, double tolerance) {
+    double total = 0.0;
+
+    while (assignLevels(source, sink, tolerance)) {
+      Rcpp::checkUserInterrupt();
+      std::fill(nextEdge.begin(), nextEdge.end(), 0);
+
+      double pushed = augment(source, sink, tolerance);
+      while (pushed > 0.0) {
+        total += pushed;
+        pushed = augment(source, sink, tolerance);
+      }
+    }
+
+    return total;
+  }
+
+  // The nodes that can still be reached from the source after a maximum flow.
+  // They form the source side of a minimum cut.
+  std::vector<bool> reachable(size_t source, double tolerance) const {
+    std::vector<bool> reached(adjacency.size(), false);
+    std::queue<size_t> queue;
+    reached[source] = true;
+    queue.push(source);
+
+    while (!queue.empty()) {
+      const size_t node = queue.front();
+      queue.pop();
+      for (size_t edge : adjacency[node]) {
+        if (residual[edge] > tolerance && !reached[target[edge]]) {
+          reached[target[edge]] = true;
+          queue.push(target[edge]);
+        }
+      }
+    }
+
+    return reached;
+  }
+
+private:
+  std::vector<std::vector<size_t>> adjacency;  // The edges that leave every node
+  std::vector<size_t> target;                  // The node every edge leads to
+  std::vector<double> residual;                // The capacity every edge has left
+  std::vector<int> level;                      // The distance of every node from the source
+  std::vector<size_t> nextEdge;                // The first edge of every node that is still worth trying
+
+  // Breadth-first search for the distance of every node from the source
+  bool assignLevels(size_t source, size_t sink, double tolerance) {
+    std::fill(level.begin(), level.end(), -1);
+    std::queue<size_t> queue;
+    level[source] = 0;
+    queue.push(source);
+
+    while (!queue.empty()) {
+      const size_t node = queue.front();
+      queue.pop();
+      for (size_t edge : adjacency[node]) {
+        if (residual[edge] > tolerance && level[target[edge]] < 0) {
+          level[target[edge]] = level[node] + 1;
+          queue.push(target[edge]);
+        }
+      }
+    }
+
+    return level[sink] >= 0;
+  }
+
+  // Send flow along one path from the source to the sink that moves one level
+  // further at every step. Returns the amount sent, or 0 when no path is left.
+  double augment(size_t source, size_t sink, double tolerance) {
+    std::vector<size_t> path;
+    size_t node = source;
+
+    while (node != sink) {
+      bool advanced = false;
+
+      while (nextEdge[node] < adjacency[node].size()) {
+        const size_t edge = adjacency[node][nextEdge[node]];
+        if (residual[edge] > tolerance && level[target[edge]] == level[node] + 1) {
+          path.push_back(edge);
+          node = target[edge];
+          advanced = true;
+          break;
+        }
+        nextEdge[node]++;
+      }
+
+      if (!advanced) {
+        if (node == source) return 0.0;
+
+        // Dead end: step back and skip the edge that led here
+        const size_t edge = path.back();
+        path.pop_back();
+        node = target[edge ^ 1];
+        nextEdge[node]++;
+      }
+    }
+
+    // The first edge of a path leaves the source and has a finite capacity
+    double amount = INFINITE_CAPACITY;
+    for (size_t edge : path) amount = std::min(amount, residual[edge]);
+    for (size_t edge : path) {
+      residual[edge] -= amount;
+      residual[edge ^ 1] += amount;
+    }
+
+    return amount;
+  }
+};
+
+} // namespace
+
+std::vector<double> solveIsotonicRegression(
+    const std::vector<double> &values,
+    const std::vector<double> &weights,
+    const std::vector<std::pair<size_t, size_t>> &pairs) {
+
+  const size_t n = values.size();
+  std::vector<double> fitted(n, 0.0);
+  if (n == 0) return fitted;
+
+  // For every element, the elements that must get a fitted value at least as large
+  std::vector<std::vector<size_t>> successors(n);
+  for (const std::pair<size_t, size_t> &pair : pairs) {
+    if (pair.first != pair.second) successors[pair.first].push_back(pair.second);
+  }
+
+  // The elements start in one block. A block is either finished, in which case
+  // all its elements get the weighted mean, or split into a lower and an upper part.
+  std::vector<size_t> blockOf(n, 0);  // The block every element belongs to
+  std::vector<size_t> position(n);    // The position of every element within its block
+  size_t nBlocks = 1;
+
+  std::vector<std::vector<size_t>> pending(1);
+  pending[0].resize(n);
+  for (size_t i = 0; i < n; i++) pending[0][i] = i;
+
+  while (!pending.empty()) {
+    Rcpp::checkUserInterrupt();
+
+    const std::vector<size_t> block = std::move(pending.back());
+    pending.pop_back();
+    const size_t size = block.size();
+
+    double lowest = values[block[0]], highest = values[block[0]];
+    double weightSum = 0.0, valueSum = 0.0;
+    for (size_t i : block) {
+      lowest = std::min(lowest, values[i]);
+      highest = std::max(highest, values[i]);
+      weightSum += weights[i];
+      valueSum += weights[i] * values[i];
+    }
+
+    // Equal values need no pooling, and are returned exactly as they came in
+    if (lowest == highest) {
+      for (size_t i : block) fitted[i] = lowest;
+      continue;
+    }
+
+    const double mean = valueSum / weightSum;
+
+    // The surplus of an element is its weighted distance above the mean. The
+    // upper part with the largest total surplus is the source side of a minimum
+    // cut: elements with a surplus hang on the source, elements with a deficit
+    // on the sink, and an edge a -> b of infinite capacity keeps b in the upper
+    // part whenever a is in it.
+    const size_t source = size, sink = size + 1;
+    FlowNetwork network(size + 2);
+    double totalSurplus = 0.0;
+
+    for (size_t j = 0; j < size; j++) {
+      const size_t i = block[j];
+      position[i] = j;
+
+      const double surplus = weights[i] * (values[i] - mean);
+      if (surplus > 0.0) {
+        network.addEdge(source, j, surplus);
+        totalSurplus += surplus;
+      } else if (surplus < 0.0) {
+        network.addEdge(j, sink, -surplus);
+      }
+    }
+
+    for (size_t j = 0; j < size; j++) {
+      const size_t i = block[j];
+      for (size_t successor : successors[i]) {
+        if (blockOf[successor] == blockOf[i]) {
+          network.addEdge(j, position[successor], INFINITE_CAPACITY);
+        }
+      }
+    }
+
+    // Rounding makes a surplus of zero come out as a tiny number
+    const double tolerance = 1e-12 * totalSurplus;
+    const double flow = network.maxFlow(source, sink, tolerance);
+    const std::vector<bool> inUpper = network.reachable(source, tolerance);
+
+    size_t upperSize = 0;
+    for (size_t j = 0; j < size; j++) {
+      if (inUpper[j]) upperSize++;
+    }
+
+    // No part of the block can rise above the mean: the block is finished
+    if (totalSurplus - flow <= 1e-10 * totalSurplus || upperSize == 0 || upperSize == size) {
+      for (size_t i : block) fitted[i] = mean;
+      continue;
+    }
+
+    // The lower part keeps the number of the block, the upper part gets a new one.
+    // The constraints between the two parts hold from here on, since the lower
+    // part stays at or below the mean and the upper part at or above it.
+    std::vector<size_t> lower, upper;
+    const size_t upperBlock = nBlocks++;
+    for (size_t j = 0; j < size; j++) {
+      const size_t i = block[j];
+      if (inUpper[j]) {
+        blockOf[i] = upperBlock;
+        upper.push_back(i);
+      } else {
+        lower.push_back(i);
+      }
+    }
+
+    pending.push_back(std::move(lower));
+    pending.push_back(std::move(upper));
+  }
+
+  return fitted;
+}
+
+// Read the pairs from R, where the positions are counted from 1
+static std::vector<std::pair<size_t, size_t>> readPairs(const Rcpp::RObject &pairs, const size_t n) {
+
+  std::vector<std::pair<size_t, size_t>> result;
+  if (pairs.isNULL()) return result;
+
+  Rcpp::IntegerVector lower, upper;
+
+  if (Rf_isMatrix(pairs) && (TYPEOF(pairs) == INTSXP || TYPEOF(pairs) == REALSXP)) {
+    const Rcpp::IntegerMatrix matrix = Rcpp::as<Rcpp::IntegerMatrix>(pairs);
+    if (matrix.ncol() != 2) Rcpp::stop("pairs must have two columns.");
+    lower = matrix(Rcpp::_, 0);
+    upper = matrix(Rcpp::_, 1);
+  } else if (Rf_inherits(pairs, "data.frame")) {
+    const Rcpp::List columns(pairs);
+    if (columns.size() != 2) Rcpp::stop("pairs must have two columns.");
+    lower = Rcpp::as<Rcpp::IntegerVector>(columns[0]);
+    upper = Rcpp::as<Rcpp::IntegerVector>(columns[1]);
+  } else {
+    Rcpp::stop("pairs must be a matrix or a data frame with two columns.");
+  }
+
+  result.reserve(lower.length());
+  for (R_xlen_t k = 0; k < lower.length(); k++) {
+    const int a = lower[k], b = upper[k];
+    if (a == NA_INTEGER || b == NA_INTEGER || a < 1 || b < 1 || static_cast<size_t>(a) > n || static_cast<size_t>(b) > n) {
+      Rcpp::stop("pairs must hold positions between 1 and the number of values.");
+    }
+    result.emplace_back(static_cast<size_t>(a - 1), static_cast<size_t>(b - 1));
+  }
+
+  return result;
+}
+
+//' Isotonic regression on a partial order
+//'
+//' Computes the fitted values that are closest to `values` in weighted squared
+//' distance, among all sets of fitted values that respect the order given by
+//' `pairs`. The solution is unique.
+//'
+//' The fitted values `f` minimize `sum(weights * (f - values)^2)` subject to
+//' `f[lower] <= f[upper]` for every row of `pairs`. The method is exact: a
+//' group of elements gets the weighted mean of its values, unless a part of
+//' the group can be split off that lies above that mean without breaking a
+//' constraint. That part is found as a minimum cut in a flow network.
+//'
+//' The antitonic regression, in which the fitted values decrease along the
+//' order, is obtained by passing the two columns of `pairs` in reverse.
+//'
+//' A function with these three arguments and this return value can serve as a
+//' solver. [isotonicRegressionQP()] is a second one.
+//'
+//' @param values A numeric vector with the value of every element.
+//' @param weights A numeric vector with a positive weight for every element,
+//'   or `NULL` to give every element the weight 1.
+//' @param pairs A matrix or data frame with two columns. Every row holds the
+//'   positions in `values` of two elements, of which the first must get a
+//'   fitted value that is at most the fitted value of the second. The pairs
+//'   need not be transitively closed. `NULL` means that there are no
+//'   constraints.
+//' @return A numeric vector with the fitted value of every element. It carries
+//'   the names of `values`.
+//' @examples
+//' # The example of section 4.2 of the ICT paper: four leaves in a total order,
+//' # with the share of the lowest class in every leaf and the leaf sizes
+//' share <- c(35 / 55, 5 / 25, 10 / 35, 0 / 35)
+//' size <- c(55, 25, 35, 35)
+//' order <- cbind(lower = 1:3, upper = 2:4)
+//'
+//' # The share must decrease along the order, so the pairs are reversed.
+//' # The second and third leaf are pooled to 1/4.
+//' isotonicRegression(share, size, order[, 2:1])
+//' @export
+// [[Rcpp::export]]
+Rcpp::NumericVector isotonicRegression(
+    const Rcpp::NumericVector &values,
+    const Rcpp::Nullable<Rcpp::NumericVector> &weights,
+    const Rcpp::RObject &pairs) {
+
+  const size_t n = values.length();
+
+  std::vector<double> weightValues(n, 1.0);
+  if (weights.isNotNull()) {
+    const Rcpp::NumericVector given(weights);
+    if (static_cast<size_t>(given.length()) != n) {
+      Rcpp::stop("weights must have one element per element of values.");
+    }
+    for (size_t i = 0; i < n; i++) {
+      if (!R_FINITE(given[i]) || given[i] <= 0.0) Rcpp::stop("weights must be positive and finite.");
+      weightValues[i] = given[i];
+    }
+  }
+
+  std::vector<double> valueValues(n);
+  for (size_t i = 0; i < n; i++) {
+    if (!R_FINITE(values[i])) Rcpp::stop("values must be finite and must not contain missing values.");
+    valueValues[i] = values[i];
+  }
+
+  const std::vector<double> fitted = solveIsotonicRegression(valueValues, weightValues, readPairs(pairs, n));
+
+  Rcpp::NumericVector result(fitted.begin(), fitted.end());
+  if (values.hasAttribute("names")) result.attr("names") = values.attr("names");
+
+  return result;
+}
