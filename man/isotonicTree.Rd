@@ -80,6 +80,17 @@ all other columns and \code{-} to leave a column out. Transformations such as
 on the original columns of new data. Compute a transformed feature as a
 column of \code{data} instead.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
+tree
+predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
+
+# The same tree from a data frame of features and a factor of labels
+isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3)
+}
 \seealso{
 \code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}
 }

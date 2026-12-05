@@ -30,3 +30,11 @@ number of the leaf it falls in. At a split on an ordered feature, a value
 below the split value goes to the left child and a value equal to the split
 value goes to the right child.
 }
+\examples{
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
+newdata <- data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80))
+predict(tree, newdata)
+predict(tree, newdata, type = "node")
+}

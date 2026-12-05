@@ -58,3 +58,10 @@ the scatterplot of its data, with \code{type = "partition"}. The tree does not
 store the data it was grown on, so \code{X} and \code{y} have to be passed. That plot
 is made by \code{\link[=plotPartition]{plotPartition()}}.
 }
+\examples{
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
+plot(tree)
+plot(tree, type = "partition", X = data, y = data$volume)
+}

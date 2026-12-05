@@ -39,6 +39,16 @@
 #' @return An object of class `isotonicTree`, as described for
 #'   [classificationTree()] and [ict()].
 #' @seealso [predict.isotonicTree()], [plot.isotonicTree()]
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+#' tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
+#' tree
+#' predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
+#'
+#' # The same tree from a data frame of features and a factor of labels
+#' isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3)
 #' @export
 isotonicTree <- function(x, ...) {
   UseMethod("isotonicTree")
@@ -119,6 +129,17 @@ formulaColumns <- function(formula, data) {
 #'   remaining leaves. The element `control` records `relabelled = TRUE`, the
 #'   solver, and `ict`, a list with the number of relabelling `rounds` and the
 #'   number of pruned nodes, `merged`.
+#' @examples
+#' # Noisy labels that increase with a and b on average
+#' set.seed(1)
+#' X <- data.frame(a = runif(200), b = runif(200))
+#' y <- cut(X$a + X$b + rnorm(200, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+#' grown <- classificationTree(X, y, monotoneCols = c(TRUE, TRUE), minLeafSize = 8)
+#' monotoneViolations(grown)
+#'
+#' pruned <- ict(grown)
+#' pruned
+#' monotoneViolations(pruned)
 #' @export
 ict <- function(tree, solver = "maxflow") {
   checkTree(tree)

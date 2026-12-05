@@ -1,0 +1,45 @@
+# Random partial orders: points in the plane, where one point precedes another
+# when it is smaller in both coordinates
+randomOrder <- function(n) {
+  x <- runif(n)
+  y <- runif(n)
+  unname(which(outer(x, x, "<") & outer(y, y, "<"), arr.ind = TRUE))
+}
+
+test_that("the example of section 4.2 of the paper pools t5 and t6", {
+  counts <- rbind(t4 = c(35, 15, 5), t5 = c(5, 5, 15), t6 = c(10, 20, 5), t7 = c(0, 10, 25))
+  n <- rowSums(counts)
+  F1 <- counts[, 1] / n
+  F2 <- (counts[, 1] + counts[, 2]) / n
+  order <- cbind(lower = 1:3, upper = 2:4)
+
+  # The cumulative shares must decrease along the order, so the pairs are reversed
+  expect_equal(unname(isotonicRegression(F1, n, order[, 2:1])), c(35 / 55, 1 / 4, 1 / 4, 0))
+  expect_equal(unname(isotonicRegression(F2, n, order[, 2:1])), c(50 / 55, 2 / 3, 2 / 3, 10 / 35))
+})
+
+test_that("a total order without weights gives the result of stats::isoreg()", {
+  set.seed(11)
+  values <- cumsum(rnorm(200))
+  pairs <- cbind(1:199, 2:200)
+  expect_equal(isotonicRegression(values, NULL, pairs), isoreg(values)$yf)
+  # Values that respect the order already are returned unchanged
+  expect_identical(isotonicRegression(sort(values), NULL, pairs), sort(values))
+})
+
+test_that("the exact solver agrees with quadratic programming on random partial orders", {
+  skip_if_not_installed("quadprog")
+  set.seed(12)
+  largestDifference <- 0
+  for (repetition in 1:200) {
+    n <- sample(2:40, 1)
+    pairs <- randomOrder(n)
+    values <- round(rnorm(n), 1)  # Rounded, so that ties occur
+    weights <- sample(1:20, n, replace = TRUE)
+
+    exact <- isotonicRegression(values, weights, pairs)
+    expect_true(all(exact[pairs[, 1]] <= exact[pairs[, 2]]))
+    largestDifference <- max(largestDifference, abs(exact - isotonicRegressionQP(values, weights, pairs)))
+  }
+  expect_lt(largestDifference, 1e-8)
+})

@@ -36,3 +36,15 @@ it has sibling leaves with the same label. This follows the paper.
 The pruned tree keeps the node numbers of the grown tree, so the numbers
 have gaps where nodes were removed.
 }
+\examples{
+# Noisy labels that increase with a and b on average
+set.seed(1)
+X <- data.frame(a = runif(200), b = runif(200))
+y <- cut(X$a + X$b + rnorm(200, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+grown <- classificationTree(X, y, monotoneCols = c(TRUE, TRUE), minLeafSize = 8)
+monotoneViolations(grown)
+
+pruned <- ict(grown)
+pruned
+monotoneViolations(pruned)
+}

@@ -111,6 +111,13 @@ print.isotonicTree <- function(x, ...) {
 #' @return For `type = "class"` a factor with the classes of the tree as its
 #'   levels, for `type = "node"` an integer vector. Both have one element per
 #'   row of `newdata`.
+#' @examples
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+#' tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
+#' newdata <- data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80))
+#' predict(tree, newdata)
+#' predict(tree, newdata, type = "node")
 #' @export
 predict.isotonicTree <- function(object, newdata, type = c("class", "node"), ...) {
   type <- match.arg(type)
