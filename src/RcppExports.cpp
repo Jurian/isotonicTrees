@@ -25,6 +25,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ictLoop
+Rcpp::List ictLoop(const Rcpp::List& tree, const Rcpp::RObject& solver);
+RcppExport SEXP _isotonicTrees_ictLoop(SEXP treeSEXP, SEXP solverSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type solver(solverSEXP);
+    rcpp_result_gen = Rcpp::wrap(ictLoop(tree, solver));
+    return rcpp_result_gen;
+END_RCPP
+}
 // isotonicRegression
 Rcpp::NumericVector isotonicRegression(const Rcpp::NumericVector& values, const Rcpp::Nullable<Rcpp::NumericVector>& weights, const Rcpp::RObject& pairs);
 RcppExport SEXP _isotonicTrees_isotonicRegression(SEXP valuesSEXP, SEXP weightsSEXP, SEXP pairsSEXP) {
@@ -66,6 +78,7 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 5},
+    {"_isotonicTrees_ictLoop", (DL_FUNC) &_isotonicTrees_ictLoop, 2},
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_relabelLeaves", (DL_FUNC) &_isotonicTrees_relabelLeaves, 2},

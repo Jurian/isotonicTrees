@@ -52,6 +52,12 @@ print.isotonicTree <- function(x, ...) {
     changed <- nodes$leaf & nodes$label != nodes$grownLabel
     cat("Relabelled leaves:", sum(changed), "of", sum(nodes$leaf), "\n")
   }
+  if (!is.null(x$control$ict)) {
+    steps <- x$control$ict
+    cat("ICT: ", steps$rounds, if (steps$rounds == 1) " round, " else " rounds, ",
+        steps$merged, if (steps$merged == 1) " sibling pair merged" else " sibling pairs merged",
+        ", leaves ", sum(nodes$leaf) + steps$merged, " -> ", sum(nodes$leaf), "\n", sep = "")
+  }
   cat("\n")
 
   # A split column is shown only when some node uses it

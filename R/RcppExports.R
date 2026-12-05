@@ -51,6 +51,10 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE)
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose)
 }
 
+ictLoop <- function(tree, solver) {
+    .Call(`_isotonicTrees_ictLoop`, tree, solver)
+}
+
 #' Isotonic regression on a partial order
 #'
 #' Computes the fitted values that are closest to `values` in weighted squared

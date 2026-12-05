@@ -36,7 +36,7 @@ those of the paper, while rounding errors cannot move a share across. A
 tree that is already monotone keeps its labels.
 
 The tree is not pruned. Two sibling leaves can therefore end up with the
-same label.
+same label. \code{\link[=ict]{ict()}} relabels and prunes such leaves.
 
 The antitonic regression is computed by the exact solver of
 \code{\link[=isotonicRegression]{isotonicRegression()}} unless another solver is given. A solver is a

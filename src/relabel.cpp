@@ -2,21 +2,22 @@
 //
 // Relabels the leaves of a finished tree so that it becomes monotone.
 //
-// relabelLeaves() reads the class counts of the leaves and the order on the
-// leaves from the tree object of the R side. The order holds pairs (a, b) in
-// which leaf a precedes leaf b. A monotone tree needs the cumulative class
-// shares to decrease along the order, so the solver, which fits increasing
-// values, receives every pair reversed. The solver runs once per class
-// threshold. A leaf is allocated to the first threshold at which its adjusted
-// share reaches one half.
+// monotoneLabels() works on the class counts of a set of leaves and the order
+// on them. The order holds pairs (a, b) in which leaf a precedes leaf b. A
+// monotone tree needs the cumulative class shares to decrease along the
+// order, so the solver, which fits increasing values, receives every pair
+// reversed. The solver runs once per class threshold. A leaf is allocated to
+// the first threshold at which its adjusted share reaches one half.
 //
 // The solver is the exact solver of isotonic_regression.h, unless the user
 // passes an R function. Such a function is called back through
 // Rcpp::Function with the pairs as a matrix counted from 1, and its result is
 // checked before it is used.
 //
-// The function is called from relabel() in R, which keeps the labels from
-// growing next to the new ones.
+// relabelLeaves() reads the leaves, their class counts and the order on them
+// from the tree object of the R side and calls monotoneLabels(). It is called
+// from relabel() in R, which keeps the labels from growing next to the new
+// ones. The ICT loop in ict.cpp calls monotoneLabels() directly.
 
 #include <cmath>
 #include <string>
@@ -57,27 +58,10 @@ static std::vector<double> callSolver(
   return std::vector<double>(fitted.begin(), fitted.end());
 }
 
-// [[Rcpp::export]]
-Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const Rcpp::CharacterVector &classes) {
 
-  const bool custom = !solver.isNULL();
-  if (custom && !Rf_isFunction(solver)) {
-    Rcpp::stop("solver must be NULL or a function.");
-  }
-
-  const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::List order = tree["leafOrder"];
-  const Rcpp::CharacterVector classes = tree["classes"];
-  const size_t nClasses = classes.length();
-
-  const Rcpp::IntegerVector node = nodes["node"];
-  const Rcpp::LogicalVector leaf = nodes["leaf"];
-  const Rcpp::IntegerVector label = nodes["label"];
-  const int nNodes = node.length();
-
-  // The class counts of every node, one column per class
   std::vector<Rcpp::NumericVector> counts;
-  for (size_t c = 0; c < nClasses; c++) {
+  for (R_xlen_t c = 0; c < classes.length(); c++) {
     const std::string column = "n_" + Rcpp::as<std::string>(classes[c]);
     if (!nodes.containsElementNamed(column.c_str())) {
       Rcpp::stop("The node table lacks the class count column " + column + ".");
@@ -85,27 +69,27 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
     counts.push_back(Rcpp::as<Rcpp::NumericVector>(nodes[column]));
   }
 
-  // The leaves, numbered from 0 in the order of the node table, and the
-  // position of every node number among them
-  std::vector<int> leafRows;
-  int largest = 0;
-  for (int k = 0; k < nNodes; k++) {
-    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-    largest = std::max(largest, static_cast<int>(node[k]));
-    if (leaf[k]) leafRows.push_back(k);
+  return counts;
+}
+
+std::vector<int> monotoneLabels(
+    const std::vector<std::vector<double>> &counts,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const Rcpp::RObject &solver) {
+
+  const bool custom = !solver.isNULL();
+  if (custom && !Rf_isFunction(solver)) {
+    Rcpp::stop("solver must be NULL or a function.");
   }
 
-  const size_t nLeaves = leafRows.size();
-  std::vector<int> positionOf(largest + 1, -1);
-  for (size_t l = 0; l < nLeaves; l++) {
-    positionOf[node[leafRows[l]]] = static_cast<int>(l);
-  }
+  const size_t nLeaves = counts.size();
+  const size_t nClasses = nLeaves > 0 ? counts[0].size() : 0;
 
   // The size of every leaf, which is the weight of its cumulative shares
   std::vector<double> weights(nLeaves, 0.0);
   for (size_t l = 0; l < nLeaves; l++) {
     for (size_t c = 0; c < nClasses; c++) {
-      weights[l] += counts[c][leafRows[l]];
+      weights[l] += counts[l][c];
     }
     if (!(weights[l] > 0)) {
       Rcpp::stop("Every leaf must hold at least one observation.");
@@ -114,17 +98,10 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
 
   // The constraints of the solver: the share of the later leaf is at most
   // that of the earlier leaf, so every pair of the order is reversed
-  const Rcpp::IntegerVector lower = order["lower"];
-  const Rcpp::IntegerVector upper = order["upper"];
   std::vector<std::pair<size_t, size_t>> pairs;
-  pairs.reserve(lower.length());
-
-  for (int p = 0; p < lower.length(); p++) {
-    const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
-    if (!known || positionOf[lower[p]] < 0 || positionOf[upper[p]] < 0) {
-      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
-    }
-    pairs.emplace_back(positionOf[upper[p]], positionOf[lower[p]]);
+  pairs.reserve(order.size());
+  for (const std::pair<size_t, size_t> &pair : order) {
+    pairs.emplace_back(pair.second, pair.first);
   }
 
   // The same constraints for a solver written in R: a matrix counted from 1
@@ -153,7 +130,7 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
 
   std::vector<double> cumulative(nLeaves, 0.0);
   std::vector<double> shares(nLeaves, 0.0);
-  std::vector<int> newLabel(nLeaves, static_cast<int>(nClasses));
+  std::vector<int> labels(nLeaves, static_cast<int>(nClasses));
   std::vector<bool> allocated(nLeaves, false);
 
   // The last threshold is not needed: its cumulative share is 1 in every leaf
@@ -161,7 +138,7 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
     Rcpp::checkUserInterrupt();
 
     for (size_t l = 0; l < nLeaves; l++) {
-      cumulative[l] += counts[c][leafRows[l]];
+      cumulative[l] += counts[l][c];
       shares[l] = cumulative[l] / weights[l];
     }
 
@@ -174,11 +151,68 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
 
     for (size_t l = 0; l < nLeaves; l++) {
       if (!allocated[l] && fitted[l] >= 0.5 - tolerance) {
-        newLabel[l] = static_cast<int>(c + 1);
+        labels[l] = static_cast<int>(c + 1);
         allocated[l] = true;
       }
     }
   }
+
+  return labels;
+}
+
+// [[Rcpp::export]]
+Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::List order = tree["leafOrder"];
+  const Rcpp::CharacterVector classes = tree["classes"];
+  const size_t nClasses = classes.length();
+
+  const Rcpp::IntegerVector node = nodes["node"];
+  const Rcpp::LogicalVector leaf = nodes["leaf"];
+  const Rcpp::IntegerVector label = nodes["label"];
+  const int nNodes = node.length();
+  const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
+
+  // The leaves, numbered from 0 in the order of the node table, and the
+  // position of every node number among them
+  std::vector<int> leafRows;
+  int largest = 0;
+  for (int k = 0; k < nNodes; k++) {
+    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
+    largest = std::max(largest, static_cast<int>(node[k]));
+    if (leaf[k]) leafRows.push_back(k);
+  }
+
+  const size_t nLeaves = leafRows.size();
+  std::vector<int> positionOf(largest + 1, -1);
+  for (size_t l = 0; l < nLeaves; l++) {
+    positionOf[node[leafRows[l]]] = static_cast<int>(l);
+  }
+
+  // The class counts of every leaf
+  std::vector<std::vector<double>> leafCounts(nLeaves, std::vector<double>(nClasses, 0.0));
+  for (size_t l = 0; l < nLeaves; l++) {
+    for (size_t c = 0; c < nClasses; c++) {
+      leafCounts[l][c] = counts[c][leafRows[l]];
+    }
+  }
+
+  // The order on the leaves, as positions among the leaves
+  const Rcpp::IntegerVector lower = order["lower"];
+  const Rcpp::IntegerVector upper = order["upper"];
+  std::vector<std::pair<size_t, size_t>> leafPairs;
+  leafPairs.reserve(lower.length());
+
+  for (R_xlen_t p = 0; p < lower.length(); p++) {
+    const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
+    if (!known || positionOf[lower[p]] < 0 || positionOf[upper[p]] < 0) {
+      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
+    }
+    leafPairs.emplace_back(positionOf[lower[p]], positionOf[upper[p]]);
+  }
+
+  const std::vector<int> newLabel = monotoneLabels(leafCounts, leafPairs, solver);
 
   // Internal nodes keep their label
   Rcpp::IntegerVector result(nNodes);

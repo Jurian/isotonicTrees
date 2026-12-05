@@ -2,9 +2,8 @@
 #'
 #' Grows a classification tree and makes it monotone in the features marked
 #' as monotone, in a single call. The tree is grown by
-#' [classificationTree()] and then relabelled by [relabel()], which gives the
-#' monotone labelling of the leaves with the lowest absolute error on the
-#' training data.
+#' [classificationTree()] and then made monotone by [ict()], which relabels
+#' the leaves and prunes sibling leaves that end up with the same label.
 #'
 #' A feature is monotone when the class label is assumed to increase with it.
 #' With the default `monotone = TRUE` every feature that has an order is
@@ -27,8 +26,7 @@
 #'   grown.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
-#'   [classificationTree()]. The column `grownLabel` of `nodes` holds the
-#'   labels the leaves had before relabelling.
+#'   [classificationTree()] and [ict()].
 #' @seealso [predict.isotonicTree()], [plot.isotonicTree()]
 #' @export
 isotonicTree <- function(X, y, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE) {
@@ -37,7 +35,72 @@ isotonicTree <- function(X, y, monotone = TRUE, minLeafSize = 7, solver = "maxfl
   }
   checkSolver(solver)
   monotoneCols <- monotoneColumns(X, monotone)
-  relabel(classificationTree(X, y, monotoneCols, minLeafSize, verbose), solver = solver)
+  ict(classificationTree(X, y, monotoneCols, minLeafSize, verbose), solver = solver)
+}
+
+#' Make a tree monotone with the ICT algorithm
+#'
+#' Runs the ICT algorithm (Algorithm 1 of van de Kamp, Feelders and Barile,
+#' 2009) on a grown tree. While the tree violates monotonicity, its leaves are
+#' relabelled as by [relabel()], and every internal node whose two children
+#' are leaves with the same label is pruned: the children are removed and the
+#' node becomes a leaf with the smallest median of its own class distribution.
+#' Pruning can create a new violation, so the steps repeat until the tree is
+#' monotone.
+#'
+#' A tree that is monotone when it is passed is returned unchanged, also when
+#' it has sibling leaves with the same label. This follows the paper.
+#'
+#' The pruned tree keeps the node numbers of the grown tree, so the numbers
+#' have gaps where nodes were removed.
+#'
+#' @inheritParams relabel
+#' @return The tree after ICT. The column `label` of `nodes` holds the new
+#'   labels, the column `grownLabel` the labels from growing. A node that
+#'   became a leaf has no split any more. `leafOrder` holds the order on the
+#'   remaining leaves. The element `control` records `relabelled = TRUE`, the
+#'   solver, and `ict`, a list with the number of relabelling `rounds` and the
+#'   number of pruned nodes, `merged`.
+#' @export
+ict <- function(tree, solver = "maxflow") {
+  checkTree(tree)
+  checkSolver(solver)
+  nodes <- withGrownLabel(tree$nodes)
+
+  result <- ictLoop(tree, if (is.function(solver)) solver else NULL)
+  nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
+
+  # A node that became a leaf loses its split
+  pruned <- result$leaf & !nodes$leaf
+  nodes$leaf <- result$leaf
+  for (column in intersect(c("left", "right", "splitVar", "splitValue", "splitLevels"), names(nodes))) {
+    nodes[[column]][pruned] <- NA
+  }
+  if (!is.null(nodes$splitCodes)) {
+    nodes$splitCodes[pruned] <- list(NULL)
+  }
+
+  nodes <- nodes[result$kept, ]
+  row.names(nodes) <- NULL
+
+  tree$nodes <- nodes
+  tree$leafOrder <- data.frame(lower = result$lower, upper = result$upper)
+  tree$control$relabelled <- TRUE
+  tree$control$solver <- if (is.function(solver)) "custom" else solver
+  tree$control$ict <- list(rounds = result$rounds, merged = result$merged)
+  tree
+}
+
+# Adds the column grownLabel after label, holding the labels from growing.
+# A table that has the column already is returned as it is.
+withGrownLabel <- function(nodes) {
+  if (!is.null(nodes$grownLabel)) {
+    return(nodes)
+  }
+  nodes$grownLabel <- nodes$label
+  at <- match("label", names(nodes))
+  others <- setdiff(names(nodes), c(names(nodes)[seq_len(at)], "grownLabel"))
+  nodes[c(names(nodes)[seq_len(at)], "grownLabel", others)]
 }
 
 # Stops unless solver names a built-in solver or is a function.
@@ -102,7 +165,7 @@ monotoneColumns <- function(X, monotone) {
 #' tree that is already monotone keeps its labels.
 #'
 #' The tree is not pruned. Two sibling leaves can therefore end up with the
-#' same label.
+#' same label. [ict()] relabels and prunes such leaves.
 #'
 #' The antitonic regression is computed by the exact solver of
 #' [isotonicRegression()] unless another solver is given. A solver is a
@@ -124,15 +187,8 @@ monotoneColumns <- function(X, monotone) {
 relabel <- function(tree, solver = "maxflow") {
   checkTree(tree)
   checkSolver(solver)
-  nodes <- tree$nodes
-
   # The labels from growing are kept once, also when a tree is relabelled again
-  if (is.null(nodes$grownLabel)) {
-    nodes$grownLabel <- nodes$label
-    at <- match("label", names(nodes))
-    others <- setdiff(names(nodes), c(names(nodes)[seq_len(at)], "grownLabel"))
-    nodes <- nodes[c(names(nodes)[seq_len(at)], "grownLabel", others)]
-  }
+  nodes <- withGrownLabel(tree$nodes)
 
   if (nrow(monotoneViolations(tree)) > 0) {
     codes <- relabelLeaves(tree, if (is.function(solver)) solver else NULL)

@@ -1,19 +1,35 @@
 // relabel.h
 //
 // Relabelling of the leaves of a finished tree, so that the tree becomes
-// monotone (section 4.2 of the ICT paper). relabelLeaves() works on the tree
-// object of the R side, like predictLeaves() in prediction.h, so it needs no
-// Tree or Node objects. It uses the isotonic regression solver of
-// isotonic_regression.h, or a solver written in R that the user supplies.
-// The implementation is in relabel.cpp.
+// monotone (section 4.2 of the ICT paper). monotoneLabels() holds the method
+// itself, on plain vectors, so that the ICT loop in ict.h can use it as well.
+// relabelLeaves() applies it to the tree object of the R side, like
+// predictLeaves() in prediction.h, so it needs no Tree or Node objects. The
+// isotonic regression is computed by the solver of isotonic_regression.h, or
+// by a solver written in R that the user supplies. The implementation is in
+// relabel.cpp.
 
 #ifndef RELABEL_H
 #define RELABEL_H
 
+#include <cstddef>
+#include <utility>
+#include <vector>
 #include <Rcpp.h>
 
 /**
- * @brief Compute the monotone labels of the leaves of a tree.
+ * @brief Read the class counts of every node from a node table.
+ *
+ * @param nodes The node table of a tree object, with one column `n_<class>`
+ *   per class.
+ * @param classes The classes of the tree, in their order.
+ * @return One vector per class, with the count of that class in every node,
+ *   in the order of the node table.
+ */
+std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const Rcpp::CharacterVector &classes);
+
+/**
+ * @brief Compute the monotone labels of a set of leaves.
  *
  * For every class threshold i = 1, ..., k - 1 the cumulative class share
  * F_i(t), the share of the observations in leaf t with a class of at most i,
@@ -21,11 +37,9 @@
  * the leaf sizes as weights. Every leaf is then allocated to the smallest
  * class i whose adjusted share reaches 0.5 (equation 7 of the ICT paper),
  * with a margin of 1 / (4n) for n observations that absorbs rounding without
- * changing any exact result. The resulting labels respect the
- * order on the leaves, and among all labellings that do, they have the lowest
- * absolute error on the training data.
- *
- * Internal nodes keep their label.
+ * changing any exact result. The resulting labels respect the order on the
+ * leaves, and among all labellings that do, they have the lowest absolute
+ * error on the training data.
  *
  * The regression is computed by solveIsotonicRegression() unless an R
  * function is given as solver. That function is called once per class
@@ -33,6 +47,26 @@
  * leaf sizes and a two-column matrix of leaf positions, counted from 1, in
  * which the fitted value of the first column must be at most that of the
  * second. It must return one finite fitted value per leaf.
+ *
+ * @param counts The class counts of every leaf: counts[l][c] is the number of
+ *   observations of class c + 1 in leaf l. Every leaf must hold at least one
+ *   observation.
+ * @param order The order on the leaves as pairs (a, b) of leaf positions,
+ *   counted from 0, in which leaf a precedes leaf b.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @return The label of every leaf as a class code counted from 1.
+ */
+std::vector<int> monotoneLabels(
+    const std::vector<std::vector<double>> &counts,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const Rcpp::RObject &solver);
+
+/**
+ * @brief Compute the monotone labels of the leaves of a tree.
+ *
+ * Applies monotoneLabels() to the leaves of a tree object. Internal nodes keep
+ * their label.
  *
  * @param tree A tree object of class `isotonicTree`. The function uses its
  *   elements `nodes` (the columns `node`, `leaf`, `label` and `n_<class>`),

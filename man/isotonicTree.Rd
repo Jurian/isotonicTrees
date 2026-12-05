@@ -34,15 +34,13 @@ grown.}
 }
 \value{
 An object of class \code{isotonicTree}, as described for
-\code{\link[=classificationTree]{classificationTree()}}. The column \code{grownLabel} of \code{nodes} holds the
-labels the leaves had before relabelling.
+\code{\link[=classificationTree]{classificationTree()}} and \code{\link[=ict]{ict()}}.
 }
 \description{
 Grows a classification tree and makes it monotone in the features marked
 as monotone, in a single call. The tree is grown by
-\code{\link[=classificationTree]{classificationTree()}} and then relabelled by \code{\link[=relabel]{relabel()}}, which gives the
-monotone labelling of the leaves with the lowest absolute error on the
-training data.
+\code{\link[=classificationTree]{classificationTree()}} and then made monotone by \code{\link[=ict]{ict()}}, which relabels
+the leaves and prunes sibling leaves that end up with the same label.
 }
 \details{
 A feature is monotone when the class label is assumed to increase with it.

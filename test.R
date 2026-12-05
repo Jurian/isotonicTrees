@@ -375,11 +375,11 @@ for (repetition in 1:40) {
 cat("Optimality checked on 40 small trees,", withViolations, "of them with violations\n")
 stopifnot(withViolations >= 20)
 
-# --- isotonicTree(): growing and relabelling in one call ---------------------
+# --- isotonicTree(): growing and making monotone in one call -----------------
 
 stopifnot(
   identical(isotonicTree(boston.X, boston.y, minLeafSize = 20),
-            relabel(classificationTree(boston.X, boston.y, rep(TRUE, ncol(boston.X)), 20))),
+            ict(classificationTree(boston.X, boston.y, rep(TRUE, ncol(boston.X)), 20))),
   identical(isotonicTree(boston.X, boston.y, monotone = c("rm", "lstat"), minLeafSize = 20),
             isotonicTree(boston.X, boston.y, monotone = names(boston.X) %in% c("rm", "lstat"), minLeafSize = 20))
 )
@@ -503,3 +503,141 @@ stopifnot(
   !identical(relabel(boston.tree, solver = ignoresOrder)$nodes$label, relabel(boston.tree)$nodes$label)
 )
 cat("Tolerance checks passed\n")
+
+# --- ICT: relabelling and pruning ---------------------------------------------
+
+sortPairs <- function(pairs) {
+  pairs <- pairs[order(pairs$lower, pairs$upper), , drop = FALSE]
+  data.frame(lower = as.integer(pairs$lower), upper = as.integer(pairs$upper))
+}
+
+# The order on the leaves, computed from scratch from the bounds of the leaves.
+# Only for trees on numeric features.
+orderFromBounds <- function(tree) {
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  both <- expand.grid(a = seq_len(nrow(leaves)), b = seq_len(nrow(leaves)))
+  both <- both[both$a != both$b, ]
+  ordered <- rep(any(tree$monotone), nrow(both))
+  for (feature in names(tree$features)) {
+    lower <- leaves[[paste0(feature, "_min")]]
+    upper <- leaves[[paste0(feature, "_max")]]
+    startsBelow <- lower[both$a] < upper[both$b]
+    if (tree$monotone[[feature]]) {
+      ordered <- ordered & startsBelow
+    } else {
+      ordered <- ordered & startsBelow & lower[both$b] < upper[both$a]
+    }
+  }
+  sortPairs(data.frame(lower = leaves$node[both$a[ordered]], upper = leaves$node[both$b[ordered]]))
+}
+
+# The order computed from bounds agrees with the grower's order
+for (name in c("iris", "boston", "cpus", "rooms")) {
+  grown <- get(paste0(name, ".tree"))
+  stopifnot(identical(orderFromBounds(grown), sortPairs(grown$leafOrder)))
+}
+
+# Algorithm 1 of the paper, written out in R. The order is recomputed from the
+# bounds after every prune, and one node is pruned at a time.
+smallestMedianOf <- function(counts) which(2 * cumsum(counts) >= sum(counts))[1]
+referenceICT <- function(tree) {
+  tree$nodes <- withGrownLabel(tree$nodes)
+  repeat {
+    if (nrow(monotoneViolations(tree)) == 0) return(tree)
+    tree <- relabel(tree)
+    repeat {
+      nodes <- tree$nodes
+      leftRow <- match(nodes$left, nodes$node)
+      rightRow <- match(nodes$right, nodes$node)
+      candidates <- which(!nodes$leaf & nodes$leaf[leftRow] & nodes$leaf[rightRow] &
+                            nodes$label[leftRow] == nodes$label[rightRow])
+      if (length(candidates) == 0) break
+      k <- candidates[1]
+      children <- c(leftRow[k], rightRow[k])
+      counts <- unlist(nodes[k, paste0("n_", tree$classes)])
+      nodes$leaf[k] <- TRUE
+      nodes$label[k] <- tree$classes[smallestMedianOf(counts)]
+      nodes[k, c("left", "right", "splitVar", "splitValue", "splitLevels")] <- NA
+      nodes$splitCodes[k] <- list(NULL)
+      nodes <- nodes[-children, ]
+      row.names(nodes) <- NULL
+      tree$nodes <- nodes
+      tree$leafOrder <- orderFromBounds(tree)
+    }
+  }
+}
+
+# Sibling leaves with the same label
+equalSiblings <- function(tree) {
+  nodes <- tree$nodes
+  leftRow <- match(nodes$left, nodes$node)
+  rightRow <- match(nodes$right, nodes$node)
+  sum(!nodes$leaf & nodes$leaf[leftRow] & nodes$leaf[rightRow] & nodes$label[leftRow] == nodes$label[rightRow],
+      na.rm = TRUE)
+}
+
+# Checks ict() on a grown tree against the reference and the invariants
+checkICT <- function(grown, X, y) {
+  result <- ict(grown)
+  reference <- referenceICT(grown)
+  stopifnot(
+    identical(result$nodes, reference$nodes),
+    identical(sortPairs(result$leafOrder), sortPairs(reference$leafOrder)),
+    identical(sortPairs(result$leafOrder), orderFromBounds(result)),
+    nrow(monotoneViolations(result)) == 0,
+    nrow(monotoneViolations(grown)) == 0 || equalSiblings(result) == 0,
+    sum(result$nodes$leaf) == sum(grown$nodes$leaf) - result$control$ict$merged
+  )
+  checkPredictions(result, X, y)
+  result
+}
+
+# The paper example has no sibling leaves with the same label after
+# relabelling, so ICT gives the relabelled tree
+paper.ict <- ict(paper.tree)
+stopifnot(
+  identical(paper.ict$nodes, relabel(paper.tree)$nodes),
+  paper.ict$control$ict$rounds == 1,
+  paper.ict$control$ict$merged == 0
+)
+
+# A tree that is monotone when grown is returned as it is, also when sibling
+# leaves share a label, as in the paper
+iris.ict <- ict(iris.tree)
+stopifnot(
+  identical(iris.ict$nodes$label, iris.tree$nodes$label),
+  identical(iris.ict$nodes$node, iris.tree$nodes$node),
+  equalSiblings(iris.ict) > 0,
+  iris.ict$control$ict$rounds == 0
+)
+
+# The benchmark trees
+for (name in c("boston", "cpus", "rooms")) {
+  grown <- get(paste0(name, ".tree"))
+  X <- get(paste0(name, ".X"))
+  y <- if (name == "cpus") cpus.y else boston.y
+  result <- checkICT(grown, X, y)
+  cat(name, ": leaves ", sum(grown$nodes$leaf), " -> ", sum(result$nodes$leaf), ", ",
+      result$control$ict$rounds, " rounds, absolute error grown ", absoluteError(grown),
+      ", relabelled ", absoluteError(relabel(grown)), ", ICT ", absoluteError(result), "\n", sep = "")
+}
+
+# Random trees with noisy labels, monotone in both or in one feature
+set.seed(15)
+withMerges <- 0
+withRounds <- 0
+for (repetition in 1:40) {
+  n <- 200
+  random.X <- data.frame(a = runif(n), b = runif(n))
+  random.y <- cut(random.X$a + random.X$b + rnorm(n, sd = 1), 4, labels = c("c1", "c2", "c3", "c4"))
+  random.monotone <- if (repetition %% 2 == 0) c(TRUE, TRUE) else c(TRUE, FALSE)
+  random.tree <- classificationTree(random.X, random.y, random.monotone, minLeafSize = 8)
+  result <- checkICT(random.tree, random.X, random.y)
+  withMerges <- withMerges + (result$control$ict$merged > 0)
+  withRounds <- withRounds + (result$control$ict$rounds > 1)
+}
+cat("ICT checked on 40 random trees:", withMerges, "with pruning,", withRounds, "with more than one round\n")
+stopifnot(withMerges >= 10, withRounds >= 1)
+
+print(isotonicTree(rooms.X, boston.y, minLeafSize = 20))
+cat("ICT checks passed\n")
