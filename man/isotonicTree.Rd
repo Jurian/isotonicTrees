@@ -2,27 +2,44 @@
 % Please edit documentation in R/isotonic_tree.R
 \name{isotonicTree}
 \alias{isotonicTree}
+\alias{isotonicTree.default}
+\alias{isotonicTree.formula}
 \title{Grow an isotonic classification tree}
 \usage{
-isotonicTree(
-  X,
+isotonicTree(x, ...)
+
+\method{isotonicTree}{default}(
+  x,
   y,
   monotone = TRUE,
   minLeafSize = 7,
   solver = "maxflow",
-  verbose = FALSE
+  verbose = FALSE,
+  ...
+)
+
+\method{isotonicTree}{formula}(
+  x,
+  data,
+  monotone = TRUE,
+  minLeafSize = 7,
+  solver = "maxflow",
+  verbose = FALSE,
+  ...
 )
 }
 \arguments{
-\item{X}{A data frame with one column per feature. Missing values are not
-supported.}
+\item{x}{A data frame with one column per feature, or a formula as
+described above. Missing values are not supported.}
 
-\item{y}{A factor with the class labels, one per row of \code{X}. The order of
+\item{...}{Not used.}
+
+\item{y}{A factor with the class labels, one per row of \code{x}. The order of
 its levels is the order of the classes.}
 
 \item{monotone}{The monotone features: \code{TRUE} for every feature that has an
-order, a logical vector with one element per column of \code{X}, or the names
-of the monotone features.}
+order, a logical vector with one element per feature, or the names of the
+monotone features.}
 
 \item{minLeafSize}{The minimum number of observations in a leaf.}
 
@@ -31,6 +48,8 @@ exact solver, or a function as described above.}
 
 \item{verbose}{Whether the splits and leaves are printed while the tree is
 grown.}
+
+\item{data}{A data frame that holds the columns of the formula.}
 }
 \value{
 An object of class \code{isotonicTree}, as described for
@@ -51,6 +70,15 @@ alphabetically by default), so it is left out of the constraint, and a
 message names it. A plain factor that is marked monotone explicitly is
 treated as ordered by its levels, with a warning. Convert such a factor
 with \code{\link[=ordered]{ordered()}} to state its order and to silence the warning.
+
+The tree can be specified by a data frame of features and a factor of
+class labels, or by a formula and a data frame, as in
+\code{isotonicTree(class ~ ., data = credit)}. The formula takes the class label
+on its left side and plain column names on its right side, with \code{.} for
+all other columns and \code{-} to leave a column out. Transformations such as
+\code{log(x)} and interactions are not supported, so that \code{\link[=predict]{predict()}} can work
+on the original columns of new data. Compute a transformed feature as a
+column of \code{data} instead.
 }
 \seealso{
 \code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}

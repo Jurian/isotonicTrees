@@ -734,3 +734,42 @@ stopifnot(
   identical(credit.tree$nodes$splitValue[!credit.tree$nodes$leaf][1:2], c(36000, 37))
 )
 cat("Criterion checks passed\n")
+
+# --- formula interface --------------------------------------------------------
+
+# The message of the first error or warning of an expression
+messageOf <- function(expression) {
+  tryCatch({ expression; "" }, error = conditionMessage, warning = conditionMessage)
+}
+
+boston.data <- data.frame(boston.X, quartile = boston.y)
+formula.tree <- isotonicTree(quartile ~ ., data = boston.data, minLeafSize = 20)
+stopifnot(
+  identical(formula.tree, isotonicTree(boston.X, boston.y, minLeafSize = 20)),
+  identical(isotonicTree(quartile ~ rm + lstat, data = boston.data, minLeafSize = 20),
+            isotonicTree(boston.X[c("rm", "lstat")], boston.y, minLeafSize = 20)),
+  identical(isotonicTree(quartile ~ . - crim - zn, data = boston.data, minLeafSize = 20),
+            isotonicTree(boston.X[setdiff(names(boston.X), c("crim", "zn"))], boston.y, minLeafSize = 20)),
+  identical(isotonicTree(quartile ~ rm + lstat + chas, data = boston.data, monotone = c("rm", "lstat"),
+                         minLeafSize = 20)$monotone,
+            c(rm = TRUE, lstat = TRUE, chas = FALSE)),
+  identical(predict(formula.tree, boston.data), predict(formula.tree, boston.X))
+)
+
+# Feature names for monotone in the default interface as well
+stopifnot(identical(isotonicTree(boston.X, boston.y, monotone = "rm", minLeafSize = 20)$monotone,
+                    setNames(names(boston.X) == "rm", names(boston.X))))
+
+# Formulas that are not supported, and other wrong calls
+stopifnot(
+  grepl("Not supported: log(crim)", messageOf(isotonicTree(quartile ~ log(crim) + rm, data = boston.data)), fixed = TRUE),
+  grepl("Not supported: rm:lstat", messageOf(isotonicTree(quartile ~ rm * lstat, data = boston.data)), fixed = TRUE),
+  grepl("left side", messageOf(isotonicTree(~ rm, data = boston.data))),
+  grepl("left side", messageOf(isotonicTree(log(quartile) ~ rm, data = boston.data))),
+  grepl("Not supported: nothere", messageOf(isotonicTree(quartile ~ nothere, data = boston.data))),
+  grepl("data must be a data frame", messageOf(isotonicTree(quartile ~ rm))),
+  grepl("monotone names columns", messageOf(isotonicTree(quartile ~ rm, data = boston.data, monotone = "lstat"))),
+  grepl("x must be a data frame or a formula", messageOf(isotonicTree(as.matrix(boston.X), boston.y))),
+  grepl("minleafsize", messageOf(isotonicTree(quartile ~ rm, data = boston.data, minleafsize = 3)))
+)
+cat("Formula checks passed\n")

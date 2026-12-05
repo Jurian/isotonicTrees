@@ -18,7 +18,8 @@ LinkingTo:
 Imports:
     graphics,
     grDevices,
-    Rcpp (>= 1.0.13)
+    Rcpp (>= 1.0.13),
+    stats
 Suggests:
     quadprog
 Config/roxygen2/version: 8.0.0

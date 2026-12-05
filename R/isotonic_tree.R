@@ -14,28 +14,86 @@
 #' treated as ordered by its levels, with a warning. Convert such a factor
 #' with [ordered()] to state its order and to silence the warning.
 #'
-#' @param X A data frame with one column per feature. Missing values are not
-#'   supported.
-#' @param y A factor with the class labels, one per row of `X`. The order of
+#' The tree can be specified by a data frame of features and a factor of
+#' class labels, or by a formula and a data frame, as in
+#' `isotonicTree(class ~ ., data = credit)`. The formula takes the class label
+#' on its left side and plain column names on its right side, with `.` for
+#' all other columns and `-` to leave a column out. Transformations such as
+#' `log(x)` and interactions are not supported, so that [predict()] can work
+#' on the original columns of new data. Compute a transformed feature as a
+#' column of `data` instead.
+#'
+#' @param x A data frame with one column per feature, or a formula as
+#'   described above. Missing values are not supported.
+#' @param y A factor with the class labels, one per row of `x`. The order of
 #'   its levels is the order of the classes.
+#' @param data A data frame that holds the columns of the formula.
 #' @param monotone The monotone features: `TRUE` for every feature that has an
-#'   order, a logical vector with one element per column of `X`, or the names
-#'   of the monotone features.
+#'   order, a logical vector with one element per feature, or the names of the
+#'   monotone features.
 #' @param minLeafSize The minimum number of observations in a leaf.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
+#' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
 #'   [classificationTree()] and [ict()].
 #' @seealso [predict.isotonicTree()], [plot.isotonicTree()]
 #' @export
-isotonicTree <- function(X, y, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE) {
-  if (!is.data.frame(X)) {
-    stop("X must be a data frame.")
+isotonicTree <- function(x, ...) {
+  UseMethod("isotonicTree")
+}
+
+#' @rdname isotonicTree
+#' @export
+isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE, ...) {
+  chkDots(...)
+  if (!is.data.frame(x)) {
+    stop("x must be a data frame or a formula.", call. = FALSE)
   }
   checkSolver(solver)
-  monotoneCols <- monotoneColumns(X, monotone)
-  ict(classificationTree(X, y, monotoneCols, minLeafSize, verbose), solver = solver)
+  monotoneCols <- monotoneColumns(x, monotone)
+  ict(classificationTree(x, y, monotoneCols, minLeafSize, verbose), solver = solver)
+}
+
+#' @rdname isotonicTree
+#' @importFrom stats terms
+#' @export
+isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE,
+                                 ...) {
+  chkDots(...)
+  if (missing(data) || !is.data.frame(data)) {
+    stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
+  }
+  frame <- formulaColumns(x, data)
+  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, solver = solver,
+                       verbose = verbose)
+}
+
+# Splits data into the features and the class labels that a formula names.
+# Only plain column names are allowed, so that the features of a new data
+# set are found by their names.
+formulaColumns <- function(formula, data) {
+  if (length(formula) != 3) {
+    stop("The formula needs the class label on its left side, as in class ~ .", call. = FALSE)
+  }
+  response <- formula[[2]]
+  if (!is.name(response) || !(as.character(response) %in% names(data))) {
+    stop("The left side of the formula must be the name of a column of data.", call. = FALSE)
+  }
+
+  features <- attr(terms(formula, data = data), "term.labels")
+  unknown <- setdiff(features, names(data))
+  if (length(unknown) > 0) {
+    stop("The right side of the formula may hold only column names of data, '.' and '-'. ",
+         "Not supported: ", paste(unknown, collapse = ", "),
+         ". Compute a transformed feature as a column of data.", call. = FALSE)
+  }
+  if (length(features) == 0) {
+    stop("The formula names no features.", call. = FALSE)
+  }
+
+  list(X = data[features], y = data[[as.character(response)]])
 }
 
 #' Make a tree monotone with the ICT algorithm
