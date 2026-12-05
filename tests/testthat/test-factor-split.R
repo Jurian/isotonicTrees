@@ -107,3 +107,18 @@ test_that("a message warns about an unordered factor with many levels", {
   data <- randomFactorData(n = 150, nLevels = 21, nClasses = 3)
   expect_message(isotonicTree(data$X, data$y, minLeafSize = 40, prune = "none"), "'f' \\(21 levels\\)")
 })
+
+test_that("a factor with 64 or more levels is refused before growing with more than two classes", {
+  wide <- data.frame(f = factor(paste0("l", rep(1:70, 3))))
+  three <- factor(rep(c("a", "b", "c"), 70))
+  two <- factor(rep(c("a", "b"), 105))
+  timing <- system.time(expect_error(classificationTree(wide, three, FALSE, 5), "'f' has 70 levels"))
+  expect_lt(timing[["elapsed"]], 1)
+  expect_error(suppressMessages(isotonicTree(wide, three, prune = "none")), "cannot be done for 64 or more levels")
+  # Two classes take the shortcut, and a monotone factor is split along its order
+  expect_s3_class(classificationTree(wide, two, FALSE, 5), "isotonicTree")
+  expect_s3_class(classificationTree(wide, three, TRUE, 5), "isotonicTree")
+  # Only the levels that occur in the data count
+  narrow <- data.frame(f = factor(paste0("l", rep(1:10, 21)), levels = paste0("l", 1:70)))
+  expect_s3_class(classificationTree(narrow, three, FALSE, 5), "isotonicTree")
+})

@@ -76,8 +76,9 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
  * are tried in Gray-code order, each at the cost of an update of the class
  * counts. The left side of the returned split holds at most half of the
  * present levels, and a level that is absent from the node goes to the right.
- * The search is exact in both cases. It stops with an error for 64 or more
- * present levels with more than two classes.
+ * The search is exact in both cases. With more than two classes it needs
+ * fewer than 64 present levels, which classificationTree() checks before the
+ * tree is grown.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
@@ -331,10 +332,8 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
     // both tried. The subsets of the other levels are visited in Gray-code
     // order: each step moves one level from one side to the other, so the
     // class counts of the left side are updated without a pass over the rows.
-    if (m - 1 >= 63) {
-      Rcpp::stop("An unordered factor with " + std::to_string(m) +
-                 " levels in one node has too many subsets to search. Convert it with ordered() or group its levels.");
-    }
+    // The subsets are counted with a 64-bit number, which classificationTree()
+    // guarantees by refusing a factor with 64 or more levels before growing.
     const uint64_t nSubsets = (static_cast<uint64_t>(1) << (m - 1)) - 1;
 
     size_t leftSize = 0;

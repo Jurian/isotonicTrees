@@ -72,8 +72,9 @@ occur goes to the right child. With two classes the search sorts the levels
 by their share of the first class and tries \eqn{m - 1} subsets. With more
 classes it tries all \eqn{2^{m-1} - 1} subsets, so the time doubles with every
 level: about a second per node at 24 levels. \code{\link[=isotonicTree]{isotonicTree()}} gives a
-message before growing when a factor has more than 20 levels. A factor
-marked monotone is split along the order of its levels.
+message before growing when a factor has more than 20 levels, and a factor
+with 64 or more levels cannot be searched at all and gives an error. A
+factor marked monotone is split along the order of its levels.
 }
 \seealso{
 \code{\link[=print.isotonicTree]{print.isotonicTree()}} for a compact view of the tree.

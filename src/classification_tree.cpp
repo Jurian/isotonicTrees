@@ -159,8 +159,9 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //' by their share of the first class and tries \eqn{m - 1} subsets. With more
 //' classes it tries all \eqn{2^{m-1} - 1} subsets, so the time doubles with every
 //' level: about a second per node at 24 levels. [isotonicTree()] gives a
-//' message before growing when a factor has more than 20 levels. A factor
-//' marked monotone is split along the order of its levels.
+//' message before growing when a factor has more than 20 levels, and a factor
+//' with 64 or more levels cannot be searched at all and gives an error. A
+//' factor marked monotone is split along the order of its levels.
 //'
 //' @param X A data frame with one column per feature. Missing values are not
 //'   supported.
@@ -230,6 +231,33 @@ Rcpp::List classificationTree(
   const Rcpp::CharacterVector classes = y.attr("levels");
   const size_t nClasses = classes.length();
   const size_t nFeatures = X.ncol();
+
+  // With more than two classes, a split on an unordered factor tries every
+  // subset of the levels in the node, counted with a 64-bit number. A node
+  // never holds more levels than the data, so a factor with 64 or more levels
+  // in the data is refused here, before any node is split.
+  if (nClasses > 2) {
+    for (size_t j = 0; j < nFeatures; j++) {
+      if (!Rf_isFactor(X[j]) || monotoneCols[j]) continue;
+      const Rcpp::IntegerVector column = X[j];
+      const Rcpp::CharacterVector levels = column.attr("levels");
+      std::vector<bool> seen(levels.length(), false);
+      size_t present = 0;
+      for (const int code : column) {
+        if (code != NA_INTEGER && !seen[code - 1]) {
+          seen[code - 1] = true;
+          present++;
+        }
+      }
+      if (present >= 64) {
+        const Rcpp::CharacterVector names = X.names();
+        Rcpp::stop("The unordered factor '" + Rcpp::as<std::string>(names[j]) + "' has " + std::to_string(present) +
+                   " levels. With more than two classes a split on it tries every subset of its levels, which " +
+                   "cannot be done for 64 or more levels. Convert it with ordered() if its levels have an order, " +
+                   "or group its levels into fewer.");
+      }
+    }
+  }
 
   ClassificationEnv localEnv(X, y, monotoneCols, minLeafSize, nClasses, verbose);
   env = &localEnv;
