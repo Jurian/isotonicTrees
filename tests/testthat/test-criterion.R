@@ -36,6 +36,7 @@ bestSplitCost <- function(X, y, rows, minLeafSize) {
 }
 
 test_that("the impurity of every node is the Gini index combined with absolute error", {
+  skipWithout("MASS")
   for (tree in list(iris.tree, credit.tree, boston.tree, cpus.tree, rooms.tree)) {
     counts <- as.matrix(tree$nodes[paste0("n_", tree$classes)])
     expect_equal(tree$nodes$gini, unname(apply(counts, 1, paperImpurity)), tolerance = 1e-12)
@@ -43,6 +44,7 @@ test_that("the impurity of every node is the Gini index combined with absolute e
 })
 
 test_that("every split has the lowest cost of all admissible splits of its node", {
+  skipWithout("MASS")
   # And every leaf that could be split has no split that lowers its impurity
   for (benchmark in benchmarks) {
     tree <- benchmark$tree

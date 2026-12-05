@@ -33,6 +33,7 @@ test_that("relabelling twice changes nothing, and a monotone tree keeps its labe
 })
 
 test_that("the benchmark trees become monotone and keep their internal labels", {
+  skipWithout("MASS")
   for (benchmark in benchmarks) {
     grown <- benchmark$tree
     relabelled <- relabel(grown)
@@ -43,6 +44,7 @@ test_that("the benchmark trees become monotone and keep their internal labels", 
 })
 
 test_that("predictions follow the new labels", {
+  skipWithout("MASS")
   relabelled <- relabel(rooms.tree)
   expectConsistentPredictions(relabelled, rooms.X, boston.y)
   expect_true(any(predict(relabelled, rooms.X) != predict(rooms.tree, rooms.X)))

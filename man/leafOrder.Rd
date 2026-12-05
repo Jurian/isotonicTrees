@@ -24,3 +24,11 @@ two leaves must also overlap in every feature that is not monotone.
 A monotone tree gives the first leaf of every pair a label that is at most
 the label of the second leaf.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+X <- trees[c("Girth", "Height")]
+grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+# Every pair of leaves in which the first lies below the second
+leafOrder(grown)
+}

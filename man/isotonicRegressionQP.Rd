@@ -31,3 +31,11 @@ quadratic programming solver of the quadprog package. The result agrees with
 The function has the arguments and the return value of
 \code{\link[=isotonicRegression]{isotonicRegression()}}, and shows what a solver written in R looks like.
 }
+\examples{
+# Three elements in a chain: the first must not exceed the second, and so on
+values <- c(3, 1, 2)
+pairs <- cbind(c(1, 2), c(2, 3))
+if (requireNamespace("quadprog", quietly = TRUE)) {
+  isotonicRegressionQP(values, weights = c(1, 1, 1), pairs = pairs)
+}
+}

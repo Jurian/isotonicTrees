@@ -53,6 +53,7 @@ expectICT <- function(grown, X, y) {
 }
 
 test_that("the order computed from the bounds agrees with the order of the grower", {
+  skipWithout("MASS")
   for (grown in list(iris.tree, boston.tree, cpus.tree, rooms.tree)) {
     expect_identical(orderFromBounds(grown), sortPairs(grown$leafOrder))
   }
@@ -76,6 +77,7 @@ test_that("a tree that is monotone when grown is returned as it is", {
 })
 
 test_that("ICT on the benchmark trees agrees with Algorithm 1 written out in R", {
+  skipWithout("MASS")
   for (benchmark in benchmarks) {
     expectICT(benchmark$tree, benchmark$X, benchmark$y)
   }

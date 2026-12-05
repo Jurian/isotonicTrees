@@ -12,6 +12,13 @@
 #' @param tree A tree returned by [classificationTree()].
 #' @return A data frame with the columns `lower` and `upper`. Each row holds the
 #'   node numbers of a pair of leaves in which `lower` precedes `upper`.
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' X <- trees[c("Girth", "Height")]
+#' grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+#' # Every pair of leaves in which the first lies below the second
+#' leafOrder(grown)
 #' @export
 leafOrder <- function(tree) {
   checkTree(tree)
@@ -198,6 +205,15 @@ prepareFeature <- function(values, info, feature) {
 #' @return A data frame with one row per violating pair. `lower` and `upper`
 #'   are the node numbers, `lowerLabel` and `upperLabel` are the labels of the
 #'   two leaves.
+#' @examples
+#' set.seed(1)
+#' X <- data.frame(a = runif(200), b = runif(200))
+#' y <- cut(X$a + X$b + rnorm(200, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+#' grown <- classificationTree(X, y, monotoneCols = c(TRUE, TRUE), minLeafSize = 8)
+#' monotoneViolations(grown)
+
+#' # After relabelling no pair is left
+#' monotoneViolations(relabel(grown))
 #' @export
 monotoneViolations <- function(tree) {
   order <- leafOrder(tree)
@@ -246,6 +262,12 @@ violationCounts <- function(tree) {
 #' @return The tree, invisibly.
 #' @importFrom graphics legend par plot points rect strheight strwidth text
 #' @importFrom grDevices recordGraphics
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' X <- trees[c("Girth", "Height")]
+#' tree <- isotonicTree(X, volume, minLeafSize = 3, prune = "none")
+#' plotPartition(tree, X, volume, violations = TRUE)
 #' @export
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = NULL) {
 

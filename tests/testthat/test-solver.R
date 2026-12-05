@@ -1,4 +1,5 @@
 test_that("the quadratic programming solver gives the labels of the built-in solver", {
+  skipWithout("MASS")
   skip_if_not_installed("quadprog")
   for (grown in list(paper.tree, boston.tree, cpus.tree, rooms.tree)) {
     exact <- relabel(grown)
@@ -26,6 +27,7 @@ test_that("a solver receives the shares, the leaf sizes and the reversed pairs c
 })
 
 test_that("a solver that returns the wrong thing is refused, and an unknown name too", {
+  skipWithout("MASS")
   expect_error(relabel(paper.tree, solver = function(values, weights, pairs) values[-1]), "one value per leaf")
   expect_error(relabel(paper.tree, solver = function(values, weights, pairs) rep(NA_real_, length(values))),
                "not finite")
@@ -34,6 +36,7 @@ test_that("a solver that returns the wrong thing is refused, and an unknown name
 })
 
 test_that("a solver within 1 / (4n) of the exact answer gives the exact labels", {
+  skipWithout("MASS")
   # Also at a tie: the two leaves of tie.tree pool to a share of exactly 1/2
   expect_identical(as.character(relabel(tie.tree)$nodes$label), c("1", "1", "1"))
 
@@ -51,6 +54,7 @@ test_that("a solver within 1 / (4n) of the exact answer gives the exact labels",
 })
 
 test_that("a solver that misses by far more can change the labels", {
+  skipWithout("MASS")
   # This one ignores the constraints, so the leaves keep the labels from growing
   ignoresOrder <- function(values, weights, pairs) values
   expect_identical(relabel(boston.tree, solver = ignoresOrder)$nodes$label, boston.tree$nodes$label)

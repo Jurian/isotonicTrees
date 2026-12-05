@@ -1,6 +1,17 @@
 # Data sets, grown trees and check functions shared by the test files.
 # testthat runs this file before every test file.
 
+# Whether a suggested package can be used. Setting the environment variable
+# ISOTONICTREES_HIDE_SUGGESTS to a comma-separated list of package names makes
+# the tests behave as if those packages were not installed.
+hasSuggested <- function(package) {
+  hidden <- strsplit(Sys.getenv("ISOTONICTREES_HIDE_SUGGESTS"), ",")[[1]]
+  requireNamespace(package, quietly = TRUE) && !(package %in% hidden)
+}
+skipWithout <- function(package) {
+  testthat::skip_if_not(hasSuggested(package), paste(package, "is not available"))
+}
+
 # --- iris: four numeric features ----------------------------------------------
 
 iris.X <- iris[, 1:4]
@@ -34,7 +45,8 @@ unordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = 
 ordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(TRUE, FALSE), minLeafSize = 5)
 
 # --- monotone benchmark data: Boston Housing and CPU Performance --------------
-# Pre-processing as in section 5.2 of the ICT paper.
+# Pre-processing as in section 5.2 of the ICT paper. The data come from MASS,
+# so the tests that use them are skipped without it.
 
 # A numeric response is cut into four classes of roughly equal size
 fourClasses <- function(response) {
@@ -51,28 +63,30 @@ makeIncreasing <- function(X, response) {
   X
 }
 
-boston.response <- MASS::Boston$medv
-boston.X <- makeIncreasing(MASS::Boston[, names(MASS::Boston) != "medv"], boston.response)
-boston.y <- fourClasses(boston.response)
-boston.tree <- classificationTree(X = boston.X, y = boston.y, monotoneCols = rep(TRUE, ncol(boston.X)), minLeafSize = 20)
+if (hasSuggested("MASS")) {
+  boston.response <- MASS::Boston$medv
+  boston.X <- makeIncreasing(MASS::Boston[, names(MASS::Boston) != "medv"], boston.response)
+  boston.y <- fourClasses(boston.response)
+  boston.tree <- classificationTree(X = boston.X, y = boston.y, monotoneCols = rep(TRUE, ncol(boston.X)), minLeafSize = 20)
 
-# Vendor name, model name and the published estimate are not features
-cpus.response <- MASS::cpus$perf
-cpus.X <- makeIncreasing(MASS::cpus[, c("syct", "mmin", "mmax", "cach", "chmin", "chmax")], cpus.response)
-cpus.y <- fourClasses(cpus.response)
-cpus.tree <- classificationTree(X = cpus.X, y = cpus.y, monotoneCols = rep(TRUE, ncol(cpus.X)), minLeafSize = 10)
+  # Vendor name, model name and the published estimate are not features
+  cpus.response <- MASS::cpus$perf
+  cpus.X <- makeIncreasing(MASS::cpus[, c("syct", "mmin", "mmax", "cach", "chmin", "chmax")], cpus.response)
+  cpus.y <- fourClasses(cpus.response)
+  cpus.tree <- classificationTree(X = cpus.X, y = cpus.y, monotoneCols = rep(TRUE, ncol(cpus.X)), minLeafSize = 10)
 
-# Boston on two features. lstat is flipped, so larger values mean a smaller
-# share of lower-status households.
-rooms.X <- boston.X[, c("rm", "lstat")]
-rooms.tree <- classificationTree(X = rooms.X, y = boston.y, monotoneCols = c(TRUE, TRUE), minLeafSize = 20)
+  # Boston on two features. lstat is flipped, so larger values mean a smaller
+  # share of lower-status households.
+  rooms.X <- boston.X[, c("rm", "lstat")]
+  rooms.tree <- classificationTree(X = rooms.X, y = boston.y, monotoneCols = c(TRUE, TRUE), minLeafSize = 20)
 
-# The benchmark trees with their data
-benchmarks <- list(
-  boston = list(tree = boston.tree, X = boston.X, y = boston.y),
-  cpus = list(tree = cpus.tree, X = cpus.X, y = cpus.y),
-  rooms = list(tree = rooms.tree, X = rooms.X, y = boston.y)
-)
+  # The benchmark trees with their data
+  benchmarks <- list(
+    boston = list(tree = boston.tree, X = boston.X, y = boston.y),
+    cpus = list(tree = cpus.tree, X = cpus.X, y = cpus.y),
+    rooms = list(tree = rooms.tree, X = rooms.X, y = boston.y)
+  )
+}
 
 # --- trees built by hand ------------------------------------------------------
 

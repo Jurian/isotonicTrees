@@ -1,6 +1,7 @@
-boston.data <- data.frame(boston.X, quartile = boston.y)
+if (hasSuggested("MASS")) boston.data <- data.frame(boston.X, quartile = boston.y)
 
 test_that("isotonicTree() grows a tree and runs ICT on it", {
+  skipWithout("MASS")
   expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none"),
                    ict(classificationTree(boston.X, boston.y, rep(TRUE, ncol(boston.X)), 20)))
   expect_identical(isotonicTree(boston.X, boston.y, monotone = c("rm", "lstat"), minLeafSize = 20, prune = "none"),
@@ -28,6 +29,7 @@ test_that("plain factors are left out of the default constraint with a message",
 })
 
 test_that("a formula gives the same tree as the data frame and the factor", {
+  skipWithout("MASS")
   formulaTree <- isotonicTree(quartile ~ ., data = boston.data, minLeafSize = 20, prune = "none")
   expect_identical(formulaTree, isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none"))
   expect_identical(isotonicTree(quartile ~ rm + lstat, data = boston.data, minLeafSize = 20, prune = "none"),
@@ -41,6 +43,7 @@ test_that("a formula gives the same tree as the data frame and the factor", {
 })
 
 test_that("formulas that are not supported, and other wrong calls, are refused", {
+  skipWithout("MASS")
   expect_error(isotonicTree(quartile ~ log(crim) + rm, data = boston.data), "Not supported: log(crim)", fixed = TRUE)
   expect_error(isotonicTree(quartile ~ rm * lstat, data = boston.data), "Not supported: rm:lstat", fixed = TRUE)
   expect_error(isotonicTree(~ rm, data = boston.data), "left side")
@@ -53,6 +56,7 @@ test_that("formulas that are not supported, and other wrong calls, are refused",
 })
 
 test_that("by default the size of the tree is selected by cross-validation", {
+  skipWithout("MASS")
   set.seed(20)
   selected <- isotonicTree(boston.X, boston.y, minLeafSize = 20)
   set.seed(20)

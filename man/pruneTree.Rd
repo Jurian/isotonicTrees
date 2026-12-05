@@ -23,6 +23,15 @@ keep their node numbers, labels and class counts, and a node that became a
 leaf loses its split. The order on the leaves is that of the grown tree,
 with every removed leaf replaced by the leaf it was merged into.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+X <- trees[c("Girth", "Height")]
+grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+sequence <- pruneSequence(grown)
+# The tree of the second step of the sequence
+pruneTree(sequence, sequence$steps$alpha[2])
+}
 \seealso{
 \code{\link[=pruneSequence]{pruneSequence()}}
 }

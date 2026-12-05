@@ -29,6 +29,14 @@
 #'   its number of `leaves` and its `error`, the mean absolute error on the
 #'   training data.
 #' @seealso [pruneTree()], [ict()]
+#' @importFrom stats setNames
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' X <- trees[c("Girth", "Height")]
+#' grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+#' sequence <- pruneSequence(grown)
+#' sequence
 #' @export
 pruneSequence <- function(tree) {
   checkTree(tree)
@@ -57,6 +65,14 @@ pruneSequence <- function(tree) {
 #' @return A tree like those of [classificationTree()], with the complexity of
 #'   its step in `control$alpha`.
 #' @seealso [pruneSequence()]
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' X <- trees[c("Girth", "Height")]
+#' grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+#' sequence <- pruneSequence(grown)
+#' # The tree of the second step of the sequence
+#' pruneTree(sequence, sequence$steps$alpha[2])
 #' @export
 pruneTree <- function(sequence, alpha) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
@@ -170,7 +186,14 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   cross-validated error `cvError`, its standard error `cvSE`, and whether the
 #'   step was `selected`.
 #' @seealso [pruneSequence()], [isotonicTree()]
-#' @importFrom stats sd
+#' @importFrom stats predict sd
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+#' X <- trees[c("Girth", "Height")]
+#' grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+#' set.seed(1)
+#' selectTree(pruneSequence(grown), X, volume, folds = 5)
 #' @export
 selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
   if (!inherits(sequence, "isotonicTreeSequence")) {

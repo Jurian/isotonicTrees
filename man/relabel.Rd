@@ -47,3 +47,13 @@ function with the arguments \code{values}, \code{weights} and \code{pairs} of
 solver that is accurate to within \verb{1 / (4n)} gives the same labels as the
 exact one. A less accurate solver can give a different labelling.
 }
+\examples{
+set.seed(1)
+X <- data.frame(a = runif(200), b = runif(200))
+y <- cut(X$a + X$b + rnorm(200, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+grown <- classificationTree(X, y, monotoneCols = c(TRUE, TRUE), minLeafSize = 8)
+relabelled <- relabel(grown)
+# The leaves whose label changed
+leaves <- relabelled$nodes[relabelled$nodes$leaf, c("node", "grownLabel", "label")]
+leaves[leaves$grownLabel != leaves$label, ]
+}

@@ -1,4 +1,5 @@
 test_that("predicting the training data reproduces the grown trees", {
+  skipWithout("MASS")
   expectConsistentPredictions(iris.tree, iris.X, iris.y)
   expectConsistentPredictions(credit.tree, credit.X, credit.y)
   expectConsistentPredictions(unordered.tree, levels.X, levels.y)

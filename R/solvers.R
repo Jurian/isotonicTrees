@@ -10,6 +10,13 @@
 #' @inheritParams isotonicRegression
 #' @return A numeric vector with the fitted value of every element. It carries
 #'   the names of `values`.
+#' @examples
+#' # Three elements in a chain: the first must not exceed the second, and so on
+#' values <- c(3, 1, 2)
+#' pairs <- cbind(c(1, 2), c(2, 3))
+#' if (requireNamespace("quadprog", quietly = TRUE)) {
+#'   isotonicRegressionQP(values, weights = c(1, 1, 1), pairs = pairs)
+#' }
 #' @export
 isotonicRegressionQP <- function(values, weights, pairs) {
 

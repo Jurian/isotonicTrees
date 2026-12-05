@@ -54,7 +54,7 @@ referenceSequence <- function(tree) {
 # Grown trees with their data: the benchmarks and random trees
 pruningCases <- function() {
   set.seed(16)
-  cases <- benchmarks
+  cases <- if (hasSuggested("MASS")) benchmarks else list()
   for (repetition in 1:20) {
     n <- 150
     X <- data.frame(a = runif(n), b = runif(n))
@@ -105,6 +105,7 @@ test_that("a pruned tree is a consistent tree that ICT can make monotone", {
 })
 
 test_that("pruneTree() takes the last step at or below alpha", {
+  skipWithout("MASS")
   sequence <- pruneSequence(boston.tree)
   steps <- sequence$steps
   between <- (steps$alpha[2] + steps$alpha[3]) / 2
@@ -114,6 +115,7 @@ test_that("pruneTree() takes the last step at or below alpha", {
 })
 
 test_that("wrong input is refused", {
+  skipWithout("MASS")
   expect_error(pruneSequence(ict(rooms.tree)), "grown tree")
   expect_error(pruneSequence(rooms.tree$nodes), "isotonicTree")
   expect_error(pruneTree(rooms.tree, 0), "pruning sequence")
@@ -137,6 +139,7 @@ referenceCV <- function(sequence, X, y, fold) {
 }
 
 test_that("cross-validation agrees with a plain loop over the folds", {
+  skipWithout("MASS")
   for (name in c("boston", "cpus", "rooms")) {
     case <- benchmarks[[name]]
     sequence <- pruneSequence(case$tree)
@@ -164,6 +167,7 @@ test_that("cross-validation agrees with a plain loop over the folds", {
 })
 
 test_that("the one-standard-error rule never selects a larger tree", {
+  skipWithout("MASS")
   for (case in benchmarks) {
     sequence <- pruneSequence(case$tree)
     set.seed(18)
@@ -179,6 +183,7 @@ test_that("the one-standard-error rule never selects a larger tree", {
 })
 
 test_that("a seed makes the selection reproducible", {
+  skipWithout("MASS")
   sequence <- pruneSequence(rooms.tree)
   set.seed(19)
   first <- selectTree(sequence, rooms.X, boston.y)
@@ -187,6 +192,7 @@ test_that("a seed makes the selection reproducible", {
 })
 
 test_that("wrong input to selectTree() is refused", {
+  skipWithout("MASS")
   sequence <- pruneSequence(rooms.tree)
   expect_error(selectTree(rooms.tree, rooms.X, boston.y), "pruning sequence")
   expect_error(selectTree(sequence, rooms.X["rm"], boston.y), "features of the tree")

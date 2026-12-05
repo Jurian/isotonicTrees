@@ -60,6 +60,14 @@ smallest tree is selected.
 The split into parts is random, so the result depends on the state of the
 random number generator. Call \code{\link[=set.seed]{set.seed()}} first for a reproducible result.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+X <- trees[c("Girth", "Height")]
+grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+set.seed(1)
+selectTree(pruneSequence(grown), X, volume, folds = 5)
+}
 \seealso{
 \code{\link[=pruneSequence]{pruneSequence()}}, \code{\link[=isotonicTree]{isotonicTree()}}
 }

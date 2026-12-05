@@ -326,6 +326,15 @@ monotoneColumns <- function(X, monotone) {
 #'   `nodes`. The column `grownLabel` holds the labels from growing. Internal
 #'   nodes keep their labels. The element `control` records
 #'   `relabelled = TRUE` and the solver: `"maxflow"` or `"custom"`.
+#' @examples
+#' set.seed(1)
+#' X <- data.frame(a = runif(200), b = runif(200))
+#' y <- cut(X$a + X$b + rnorm(200, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+#' grown <- classificationTree(X, y, monotoneCols = c(TRUE, TRUE), minLeafSize = 8)
+#' relabelled <- relabel(grown)
+#' # The leaves whose label changed
+#' leaves <- relabelled$nodes[relabelled$nodes$leaf, c("node", "grownLabel", "label")]
+#' leaves[leaves$grownLabel != leaves$label, ]
 #' @export
 relabel <- function(tree, solver = "maxflow") {
   checkTree(tree)

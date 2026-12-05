@@ -76,6 +76,15 @@ message before growing when a factor has more than 20 levels, and a factor
 with 64 or more levels cannot be searched at all and gives an error. A
 factor marked monotone is split along the order of its levels.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+X <- trees[c("Girth", "Height")]
+grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+grown
+# The leaves that break the monotone order
+monotoneViolations(grown)
+}
 \seealso{
 \code{\link[=print.isotonicTree]{print.isotonicTree()}} for a compact view of the tree.
 }

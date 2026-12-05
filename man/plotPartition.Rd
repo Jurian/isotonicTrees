@@ -37,3 +37,10 @@ with the colour of the label of its leaf and carries the node number of the
 leaf. The same plot is drawn by \code{plot(tree, type = "partition", X = X, y = y)},
 see \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+X <- trees[c("Girth", "Height")]
+tree <- isotonicTree(X, volume, minLeafSize = 3, prune = "none")
+plotPartition(tree, X, volume, violations = TRUE)
+}

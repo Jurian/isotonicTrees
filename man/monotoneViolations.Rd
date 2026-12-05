@@ -18,3 +18,12 @@ two leaves.
 Selects the pairs from \code{\link[=leafOrder]{leafOrder()}} in which the first leaf has a higher
 label than the second leaf. A tree is monotone when there are no such pairs.
 }
+\examples{
+set.seed(1)
+X <- data.frame(a = runif(200), b = runif(200))
+y <- cut(X$a + X$b + rnorm(200, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+grown <- classificationTree(X, y, monotoneCols = c(TRUE, TRUE), minLeafSize = 8)
+monotoneViolations(grown)
+# After relabelling no pair is left
+monotoneViolations(relabel(grown))
+}

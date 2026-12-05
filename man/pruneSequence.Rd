@@ -40,6 +40,14 @@ the branches that do not lower the risk.
 \code{\link[=ict]{ict()}} makes that tree monotone, as the paper does for every tree of the
 sequence.
 }
+\examples{
+# The volume of a tree increases with its girth and its height
+volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
+X <- trees[c("Girth", "Height")]
+grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+sequence <- pruneSequence(grown)
+sequence
+}
 \seealso{
 \code{\link[=pruneTree]{pruneTree()}}, \code{\link[=ict]{ict()}}
 }

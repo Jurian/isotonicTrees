@@ -19,6 +19,7 @@ test_that("a bare node table is no tree", {
 })
 
 test_that("the credit tree has the splits of rpart", {
+  skipWithout("rpart")
   # With two classes the criterion of the paper is the ordinary Gini index
   reference <- rpart::rpart(
     class ~ age + married + house + income, data = credit, method = "class", parms = list(split = "gini"),
@@ -43,6 +44,7 @@ test_that("a factor declared monotone is split along its levels", {
 })
 
 test_that("print() summarises the tree", {
+  skipWithout("MASS")
   expect_output(print(iris.tree), "Classification tree, monotone: 11 nodes, 6 leaves")
   expect_output(print(credit.tree), "^Classification tree: ")
   expect_output(print(rooms.tree), "Violating leaf pairs")

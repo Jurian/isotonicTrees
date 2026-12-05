@@ -1,4 +1,5 @@
 test_that("tree diagrams are drawn", {
+  skipWithout("MASS")
   drawQuietly({
     for (tree in list(iris.tree, credit.tree, unordered.tree, ordered.tree, rooms.tree, boston.tree,
                       ict(rooms.tree), relabel(rooms.tree))) {
@@ -9,6 +10,7 @@ test_that("tree diagrams are drawn", {
 })
 
 test_that("a tree on two numeric features is drawn as a partition", {
+  skipWithout("MASS")
   drawQuietly({
     expect_no_error(plotPartition(rooms.tree, rooms.X, boston.y, corners = TRUE, violations = TRUE))
     # The data may hold more columns than the two features of the tree
@@ -18,6 +20,7 @@ test_that("a tree on two numeric features is drawn as a partition", {
 })
 
 test_that("there is no partition without the data or for other trees", {
+  skipWithout("MASS")
   drawQuietly({
     expect_error(plot(rooms.tree, type = "partition"))
     expect_error(plot(iris.tree, type = "partition", X = iris.X, y = iris.y))
@@ -27,6 +30,7 @@ test_that("there is no partition without the data or for other trees", {
 })
 
 test_that("the title says what kind of tree it is", {
+  skipWithout("MASS")
   expect_identical(treeTitle(credit.tree), "Classification tree")
   expect_identical(treeTitle(iris.tree), "Classification tree, monotone")
   expect_identical(treeTitle(rooms.tree), "Classification tree, not monotone")
@@ -42,6 +46,7 @@ test_that("the title says what kind of tree it is", {
 })
 
 test_that("a tree selected by cross-validation is drawn with its pruning sequence", {
+  skipWithout("MASS")
   set.seed(22)
   selected <- isotonicTree(boston.X, boston.y, minLeafSize = 20)
   set.seed(22)
