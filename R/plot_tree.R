@@ -1,8 +1,11 @@
 #' Draw a tree
 #'
-#' Draws the tree as a diagram with the root at the top. Every node is a box
+#' Draws the tree as a diagram with the root at the top. Every leaf is a box
 #' with its node number, its label and its number of observations, tinted with
-#' the colour of its label. An internal node also shows its split. The observations for
+#' the colour of its label. A leaf whose label was changed by [relabel()] or
+#' [ict()] also shows the label it had after growing. An internal node is a
+#' grey box with its node number, its number of observations and its split.
+#' It shows no label, since only the leaves predict. The observations for
 #' which the split condition holds go to the left child.
 #'
 #' The size of the text follows the size of the plot, so a large tree becomes
@@ -53,14 +56,24 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
   internal <- !nodes$leaf
   nLeaves <- sum(nodes$leaf)
 
+  # Leaves whose label differs from the label they had after growing
+  relabelled <- nodes$leaf & !is.null(nodes$grownLabel)
+  if (any(relabelled)) {
+    relabelled <- relabelled & nodes$label != nodes$grownLabel
+  }
+
   # A leaf is one unit wide. The centres of an internal node and any other
   # node on its level lie at least 1.5 units apart, so its box can be wider.
+  # Internal nodes and relabelled leaves have three lines of text, other
+  # leaves two.
+  threeLines <- internal | relabelled
   halfWidth <- ifelse(internal, 0.9, 0.45)
-  halfHeight <- ifelse(internal, 0.36, 0.26)
+  halfHeight <- ifelse(threeLines, 0.36, 0.26)
   lineStep <- 0.2
 
   colours <- classColours(length(x$classes))
-  fill <- tint(colours)[as.integer(nodes$label)]
+  neutral <- "#eeeeee"
+  fill <- ifelse(internal, neutral, tint(colours)[as.integer(nodes$label)])
 
   # The number of violating pairs that every node takes part in
   pairCount <- integer(nrow(nodes))
@@ -88,12 +101,17 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
   rect(px - halfWidth, py - halfHeight, px + halfWidth, py + halfHeight, col = fill,
        border = ifelse(marked, "#dc3c3d", "#191919"), lwd = ifelse(marked, 3, 1))
 
-  # The lines of text of every node. An internal node has a third line with its split.
-  labelText <- paste0(nodes$node, ": ", nodes$label)
+  # The lines of text of every node. The first line holds the node number and,
+  # for a leaf, its label. An internal node has a third line with its split, a
+  # relabelled leaf one with the label it had after growing.
+  labelText <- ifelse(internal, paste("node", nodes$node), paste0(nodes$node, ": ", nodes$label))
   sizeText <- paste("n =", nodes$n)
   ruleText <- splitText(x)
-  labelY <- py + ifelse(internal, lineStep, lineStep / 2)
-  sizeY <- py - ifelse(internal, 0, lineStep / 2)
+  if (any(relabelled)) {
+    ruleText[relabelled] <- paste("was", nodes$grownLabel[relabelled])
+  }
+  labelY <- py + ifelse(threeLines, lineStep, lineStep / 2)
+  sizeY <- py - ifelse(threeLines, 0, lineStep / 2)
   ruleY <- py - lineStep
 
   root <- which(is.na(nodes$parent))
@@ -103,6 +121,12 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
   entryBg <- tint(colours)
   entryCol <- rep("#191919", length(entries))
   entryLwd <- rep(1, length(entries))
+  if (any(internal)) {
+    entries <- c(entries, "split")
+    entryBg <- c(entryBg, neutral)
+    entryCol <- c(entryCol, "#191919")
+    entryLwd <- c(entryLwd, 1)
+  }
   # A marked leaf carries its number of violating pairs on its upper right corner
   badgeX <- (px + halfWidth)[marked]
   badgeY <- (py + halfHeight)[marked]
@@ -120,8 +144,8 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
   # on every redraw, as for the legend, which is laid out in axis units.
   recordGraphics(
     {
-      texts <- c(labelText, sizeText, ruleText[internal])
-      room <- 1.84 * c(halfWidth, halfWidth, halfWidth[internal])
+      texts <- c(labelText, sizeText, ruleText[threeLines])
+      room <- 1.84 * c(halfWidth, halfWidth, halfWidth[threeLines])
       fitWidth <- min(room / strwidth(texts, cex = 1, font = 2))
       fitHeight <- 0.8 * lineStep / abs(strheight("Mg", cex = 1))
       cex <- min(1, fitWidth, fitHeight)
@@ -131,6 +155,11 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
       if (length(badgeText) > 0) {
         points(badgeX, badgeY, pch = 21, bg = "#dc3c3d", col = "#ffffff", cex = 3 * max(cex, 0.6))
         text(badgeX, badgeY, badgeText, cex = 0.85 * max(cex, 0.6), font = 2, col = "#ffffff")
+      }
+
+      # The label after growing of every relabelled leaf
+      if (any(relabelled)) {
+        text(px[relabelled], ruleY[relabelled], ruleText[relabelled], cex = cex, font = 3, col = "#191919")
       }
 
       # The split of every internal node. Its condition holds on the left branch.
@@ -143,7 +172,8 @@ plot.isotonicTree <- function(x, type = c("tree", "partition"), X = NULL, y = NU
       legend(nLeaves + 0.5 + 1.5 * strwidth("M"), 0.6, legend = entries, pch = 22, pt.bg = entryBg,
              col = entryCol, pt.lwd = entryLwd, pt.cex = 1.6, bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
     },
-    list(px = px, py = py, internal = internal, halfWidth = halfWidth, lineStep = lineStep, labelText = labelText,
+    list(px = px, py = py, internal = internal, relabelled = relabelled, threeLines = threeLines,
+         halfWidth = halfWidth, lineStep = lineStep, labelText = labelText,
          sizeText = sizeText, ruleText = ruleText, labelY = labelY, sizeY = sizeY, ruleY = ruleY, root = root,
          rootChildren = rootChildren, nLeaves = nLeaves, badgeX = badgeX, badgeY = badgeY, badgeText = badgeText,
          entries = entries, entryBg = entryBg, entryCol = entryCol,
