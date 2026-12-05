@@ -1,10 +1,18 @@
+// utils.h
+//
+// Declares the helper functions that every tree type shares: deriving the
+// feature spaces of the children of a split node, describing the nodes of a
+// tree as data frame columns, and printing the feature space of a node. The
+// functions work on the structures of class_defs.h. The implementation is in
+// utils.cpp.
+
 #ifndef UTILS_H
 #define UTILS_H
 
-#include <vector>        // For std::vector
-#include <algorithm>     // For std::iota, std::stable_sort
-#include <Rcpp.h>        // For Rcpp types and functions like Vector, IntegerVector, NumericVector, CharacterVector, and Rcout
-#include "class_defs.h"  // For Node and FeatureSpace classes
+#include <vector>
+#include <algorithm>
+#include <Rcpp.h>
+#include "class_defs.h"
 
 /**
  * @brief Print the feature space of a node.

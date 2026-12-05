@@ -1,13 +1,37 @@
+// split_logic.h
+//
+// The search for the best split of a node. All functions are templates on the
+// R type of the response, so the declarations and the definitions are both in
+// this header and split_logic.cpp is empty. A tree type calls findBestSplit()
+// with its own Env, which supplies the cost of a set of rows.
+//
+// The cost of a split is the average of the costs of its two children,
+// weighted by their sizes. A split is a candidate only when both children
+// hold at least the minimum leaf size. findBestSplit() asks splitColumn() for
+// the best candidate of every column, keeps the one with the lowest cost and
+// returns it only when that cost lies below the cost of the node itself.
+//
+// splitColumn() picks the search that matches the column type. A real or
+// integer column is walked in ascending order, using the row order that was
+// computed once per tree, and a split is tried between every two neighbouring
+// rows with different values. A factor that is marked monotone is treated as
+// ordinal and searched like an integer column on its level codes. Any other
+// factor is unordered: every subset of up to half its levels is tried as the
+// left side, so the work grows exponentially with the number of levels. A
+// logical column has a single split, with FALSE on the left.
+//
+// The longer loops call Rcpp::checkUserInterrupt() at regular intervals.
+
 #ifndef SPLIT_LOGIC_H
 #define SPLIT_LOGIC_H
 
-#include <optional>   // For std::optional
-#include <algorithm>  // For std::prev_permutation
-#include <deque>      // For std::deque
-#include <set>        // For std::set
-#include <string>     // For std::string
-#include <vector>     // For std::vector
-#include "class_defs.h" // For SplitPoint and Env classes
+#include <optional>
+#include <algorithm>
+#include <deque>
+#include <set>
+#include <string>
+#include <vector>
+#include "class_defs.h"
 
 /**
  * @brief Splits a column with real values and evaluates the cost of the split.
@@ -18,7 +42,6 @@
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
@@ -32,7 +55,6 @@ std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::dequ
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
@@ -46,7 +68,6 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
@@ -60,7 +81,6 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
@@ -74,22 +94,20 @@ std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::d
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
 std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
 
 /**
- * @brief Determines the best split point for a given column.
+ * @brief Finds the best split of a single column.
  *
- * This function calls the appropriate splitting function based on the column type and finds the best split
- * by evaluating all columns.
+ * This function calls the split function that matches the type of the column: real, integer,
+ * logical, ordinal (a factor marked monotone) or unordered factor.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template<int RTYPE>
@@ -102,7 +120,6 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::deque<si
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
- * @param computeCost A function that computes the cost of a given split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template<int RTYPE>
@@ -130,13 +147,13 @@ std::deque<size_t> sortedSubset(const Env<RTYPE>* env, const std::deque<size_t> 
   const std::vector<size_t> sorted_index = env->sortedColumns.getOrdering(i);
   std::vector<bool> inNode(sorted_index.size(), false);
 
-  for(size_t row : subIndex) {
+  for (size_t row : subIndex) {
     inNode[row] = true;
   }
 
   std::deque<size_t> ordered;
-  for(size_t row : sorted_index) {
-    if(inNode[row]) ordered.push_back(row);
+  for (size_t row : sorted_index) {
+    if (inNode[row]) ordered.push_back(row);
   }
 
   return ordered;
@@ -156,10 +173,10 @@ std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::dequ
   SplitPoint splitPoint(SplitPoint::Type::REAL);
   double v1, v2; // Values at cursors 1 and 2
 
-  for(size_t j = 0; j + 1 < n; j++) {
+  for (size_t j = 0; j + 1 < n; j++) {
 
     // Every candidate split costs a pass over the node, so a large node needs its own interrupt points
-    if((j & 1023) == 0) Rcpp::checkUserInterrupt();
+    if ((j & 1023) == 0) Rcpp::checkUserInterrupt();
 
     v1 = x[ordered[j]];
     v2 = x[ordered[j + 1]];
@@ -167,7 +184,7 @@ std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::dequ
     lower.push_back(upper.front());
     upper.pop_front();
 
-    if(v1 < v2 && lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
+    if (v1 < v2 && lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
 
       double c1 = env->computeCost(lower);
       double c2 = env->computeCost(upper);
@@ -195,20 +212,20 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
   // FALSE orders below TRUE, so the FALSE rows form the lower bucket
   std::deque<size_t> lower, upper;
 
-  for(size_t j = 0; j < n; j++) {
+  for (size_t j = 0; j < n; j++) {
     const size_t row = subIndex[j];
-    if(x[row]) {
+    if (x[row]) {
       upper.push_back(row);
     } else {
       lower.push_back(row);
     }
   }
 
-  if(lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
+  if (lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
 
     double c1 = env->computeCost(lower);
     double c2 = env->computeCost(upper);
-    double cost = (c1 * (lower.size()/(double)n)) + (c2 * (upper.size()/(double)n));
+    double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
 
     // The split value 0.5 lies between FALSE (0) and TRUE (1)
     splitPoint.setSplit(cost, 0.0, 1.0, lower, upper);
@@ -234,7 +251,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
 
   // Subsets of up to half the levels cover every two-way partition, since the
   // complement of a subset forms the other side of the split
-  for(size_t k = 1; k <= nLevels / 2; k++) {
+  for (size_t k = 1; k <= nLevels / 2; k++) {
 
     // Test all combinations of levels
     std::string bitmask(k, 1);
@@ -242,17 +259,17 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
 
     // Loop through each combination
     do {
-      if((combination++ & 255) == 0) Rcpp::checkUserInterrupt();
+      if ((combination++ & 255) == 0) Rcpp::checkUserInterrupt();
 
       std::deque<size_t> bucket1, bucket2;
       std::set<size_t> permutation;
 
-      for(size_t j = 0; j < n; j++) {
+      for (size_t j = 0; j < n; j++) {
         const size_t row = subIndex[j];
         size_t level = x[row] - 1;
 
         // If level of row is in current combination
-        if(bitmask[level]) {
+        if (bitmask[level]) {
           bucket1.push_back(row);
           permutation.insert(level);
         } else {
@@ -260,13 +277,13 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
         }
       }
 
-      if(bucket1.size() >= env->minLeafSize && bucket2.size() >= env->minLeafSize) {
+      if (bucket1.size() >= env->minLeafSize && bucket2.size() >= env->minLeafSize) {
 
         double c1 = env->computeCost(bucket1);
         double c2 = env->computeCost(bucket2);
-        double cost = (c1 * (bucket1.size()/(double)n)) + (c2 * (bucket2.size()/(double)n));
+        double cost = (c1 * (bucket1.size() / static_cast<double>(n))) + (c2 * (bucket2.size() / static_cast<double>(n)));
 
-        if(!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
+        if (!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
           splitPoint.setSplit(cost, std::vector<size_t>(permutation.begin(), permutation.end()), bucket1, bucket2);
           bestSplitPoint = splitPoint;  // Update the bestSplitPoint
         }
@@ -292,10 +309,10 @@ std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::d
   std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the best split point
   SplitPoint splitPoint(SplitPoint::Type::INTEGER);
 
-  for(size_t j = 0; j + 1 < n; j++) {
+  for (size_t j = 0; j + 1 < n; j++) {
 
     // Every candidate split costs a pass over the node, so a large node needs its own interrupt points
-    if((j & 1023) == 0) Rcpp::checkUserInterrupt();
+    if ((j & 1023) == 0) Rcpp::checkUserInterrupt();
 
     v1 = x[ordered[j]];
     v2 = x[ordered[j + 1]];
@@ -303,13 +320,13 @@ std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::d
     lower.push_back(upper.front());
     upper.pop_front();
 
-    if(v1 < v2 && lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
+    if (v1 < v2 && lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
 
       double c1 = env->computeCost(lower);
       double c2 = env->computeCost(upper);
-      double cost = (c1 * (lower.size()/(double)n)) + (c2 * (upper.size()/(double)n));
+      double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
 
-      if(!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
+      if (!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
         splitPoint.setSplit(cost, v1, v2, lower, upper);
         bestSplitPoint = splitPoint;  // Update the bestSplitPoint
       }

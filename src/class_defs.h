@@ -1,7 +1,27 @@
+// class_defs.h
+//
+// The data structures that every tree type shares. This header is the best
+// place to start reading the C++ code, and every other header of the tree
+// code includes it.
+//
+// Env<RTYPE> holds the data and parameters of one call: the features, the
+// response, the minimum leaf size and a SortedColumns object with the row
+// order of every ordered column. It is abstract. A tree type derives from it
+// and supplies the cost of a set of rows, which makes the split search
+// independent of the response type.
+//
+// A Tree owns its Node objects and keeps them in order of creation. Every Node
+// knows its parent and children, the split that divides it and one
+// FeatureSpace per feature, which holds the bounds of that feature within the
+// node. A SplitPoint is a candidate split: its cost, its column, its split
+// value or factor levels, and the rows of the two children.
+//
+// The non-template members are implemented in class_defs.cpp.
+
 #ifndef CLASS_DEFS_H
 #define CLASS_DEFS_H
 
-#include <Rcpp.h>     // For Rcpp types like DataFrame, NumericVector, LogicalVector, IntegerVector, and CharacterVector
+#include <Rcpp.h>
 
 /**
  * @brief Represents the range of a feature for a node in a decision tree.
@@ -67,7 +87,7 @@ public:
   /**
    * @brief Sort indices of a given vector in ascending order.
    *
-   * This template function sorts the indices of the input vector `x` in ascending order
+   * This function sorts the indices of the input vector `x` in ascending order
    * based on the values in `x`. The function uses a stable sort to maintain the relative
    * order of equal elements.
    *
@@ -79,7 +99,7 @@ public:
   /**
    * @brief Sort indices of a given vector in ascending order.
    *
-   * This template function sorts the indices of the input vector `x` in ascending order
+   * This function sorts the indices of the input vector `x` in ascending order
    * based on the values in `x`. The function uses a stable sort to maintain the relative
    * order of equal elements.
    *
@@ -88,6 +108,15 @@ public:
    */
   std::vector<size_t> sort_index(const Rcpp::IntegerVector &x);
 
+  /**
+   * @brief Computes the sorted orderings of the columns of a dataset.
+   *
+   * Real, integer and monotone factor columns are sorted. Unordered factors and
+   * logical columns have no ordering and are skipped.
+   *
+   * @param X The DataFrame representing the feature matrix.
+   * @param monotoneCols Logical vector indicating which columns are monotonic.
+   */
   SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols);
 };
 
@@ -182,7 +211,23 @@ public:
 
   virtual ~Env() = default;
 
+  /**
+   * @brief Computes the cost (impurity) of a set of rows.
+   *
+   * Each tree type supplies its own cost, for example the Gini index for classification trees.
+   * The split search uses this cost to compare candidate splits.
+   *
+   * @param bucket The row indices of the set.
+   * @return The cost of the set.
+   */
   virtual double computeCost(const std::deque<size_t> &bucket) const = 0;
+
+  /**
+   * @brief Computes the statistics that a tree type stores for a node.
+   *
+   * @param bucket The row indices that belong to the node.
+   * @return A map from the name of each statistic to its value.
+   */
   virtual std::map<std::string, double> calculateNodeStats(const std::deque<size_t> &bucket) const = 0;
 };
 

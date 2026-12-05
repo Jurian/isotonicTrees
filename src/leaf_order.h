@@ -1,10 +1,18 @@
+// leaf_order.h
+//
+// Declares the functions that compute the partial order on the leaves of a
+// tree: the test for a single pair of nodes, the list of all ordered pairs of
+// leaves, and the same list as a data frame for R. The functions need only
+// the Node and Tree structures of class_defs.h, so every tree type can use
+// them. The implementation is in leaf_order.cpp.
+
 #ifndef LEAF_ORDER_H
 #define LEAF_ORDER_H
 
-#include <utility>       // For std::pair
-#include <vector>        // For std::vector
-#include <Rcpp.h>        // For Rcpp::LogicalVector and Rcpp::List
-#include "class_defs.h"  // For Node, Tree and FeatureSpace
+#include <utility>
+#include <vector>
+#include <Rcpp.h>
+#include "class_defs.h"
 
 /**
  * @brief Tell whether one node precedes another in the order on the leaves.

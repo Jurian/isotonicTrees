@@ -1,9 +1,31 @@
+// isotonic_regression.cpp
+//
+// Computes the isotonic regression of a set of weighted values on a partial
+// order: the fitted values with the smallest weighted sum of squares among
+// all fitted values that respect the order. The solver is exact and has no
+// knowledge of trees.
+//
+// The file has three parts. FlowNetwork computes a maximum flow with Dinic's
+// algorithm and reports the source side of a minimum cut. It is private to
+// this file.
+//
+// solveIsotonicRegression() is the C++ entry point. It starts with all
+// elements in one block and repeatedly takes a pending block. The block gets
+// the weighted mean of its values when no part of it can rise above that mean
+// without breaking a constraint. Otherwise the part with the largest surplus
+// over the mean is found as a minimum cut, the block is split into a lower
+// and an upper part, and both parts are solved in turn.
+//
+// isotonicRegression() is the function exported to R. It validates the
+// values and weights, reads the pairs from a matrix or data frame, converts
+// their positions from 1-based to 0-based and calls the solver.
+
 #include "isotonic_regression.h"
 
-#include <Rcpp.h>     // For the exported function and the interrupt points
-#include <algorithm>  // For std::fill, std::min and std::minmax_element
-#include <limits>     // For std::numeric_limits
-#include <queue>      // For std::queue
+#include <Rcpp.h>
+#include <algorithm>
+#include <limits>
+#include <queue>
 
 namespace {
 
@@ -21,27 +43,27 @@ public:
   explicit FlowNetwork(size_t nNodes) : adjacency(nNodes), level(nNodes), nextEdge(nNodes) {}
 
   void addEdge(size_t from, size_t to, double capacity) {
-    adjacency[from].push_back(target.size());
-    target.push_back(to);
-    residual.push_back(capacity);
+    this->adjacency[from].push_back(this->target.size());
+    this->target.push_back(to);
+    this->residual.push_back(capacity);
 
-    adjacency[to].push_back(target.size());
-    target.push_back(from);
-    residual.push_back(0.0);
+    this->adjacency[to].push_back(this->target.size());
+    this->target.push_back(from);
+    this->residual.push_back(0.0);
   }
 
   // Capacities up to the tolerance count as used up
   double maxFlow(size_t source, size_t sink, double tolerance) {
     double total = 0.0;
 
-    while (assignLevels(source, sink, tolerance)) {
+    while (this->assignLevels(source, sink, tolerance)) {
       Rcpp::checkUserInterrupt();
-      std::fill(nextEdge.begin(), nextEdge.end(), 0);
+      std::fill(this->nextEdge.begin(), this->nextEdge.end(), 0);
 
-      double pushed = augment(source, sink, tolerance);
+      double pushed = this->augment(source, sink, tolerance);
       while (pushed > 0.0) {
         total += pushed;
-        pushed = augment(source, sink, tolerance);
+        pushed = this->augment(source, sink, tolerance);
       }
     }
 
@@ -51,7 +73,7 @@ public:
   // The nodes that can still be reached from the source after a maximum flow.
   // They form the source side of a minimum cut.
   std::vector<bool> reachable(size_t source, double tolerance) const {
-    std::vector<bool> reached(adjacency.size(), false);
+    std::vector<bool> reached(this->adjacency.size(), false);
     std::queue<size_t> queue;
     reached[source] = true;
     queue.push(source);
@@ -59,10 +81,10 @@ public:
     while (!queue.empty()) {
       const size_t node = queue.front();
       queue.pop();
-      for (size_t edge : adjacency[node]) {
-        if (residual[edge] > tolerance && !reached[target[edge]]) {
-          reached[target[edge]] = true;
-          queue.push(target[edge]);
+      for (size_t edge : this->adjacency[node]) {
+        if (this->residual[edge] > tolerance && !reached[this->target[edge]]) {
+          reached[this->target[edge]] = true;
+          queue.push(this->target[edge]);
         }
       }
     }
@@ -79,23 +101,23 @@ private:
 
   // Breadth-first search for the distance of every node from the source
   bool assignLevels(size_t source, size_t sink, double tolerance) {
-    std::fill(level.begin(), level.end(), -1);
+    std::fill(this->level.begin(), this->level.end(), -1);
     std::queue<size_t> queue;
-    level[source] = 0;
+    this->level[source] = 0;
     queue.push(source);
 
     while (!queue.empty()) {
       const size_t node = queue.front();
       queue.pop();
-      for (size_t edge : adjacency[node]) {
-        if (residual[edge] > tolerance && level[target[edge]] < 0) {
-          level[target[edge]] = level[node] + 1;
-          queue.push(target[edge]);
+      for (size_t edge : this->adjacency[node]) {
+        if (this->residual[edge] > tolerance && this->level[this->target[edge]] < 0) {
+          this->level[this->target[edge]] = this->level[node] + 1;
+          queue.push(this->target[edge]);
         }
       }
     }
 
-    return level[sink] >= 0;
+    return this->level[sink] >= 0;
   }
 
   // Send flow along one path from the source to the sink that moves one level
@@ -107,15 +129,15 @@ private:
     while (node != sink) {
       bool advanced = false;
 
-      while (nextEdge[node] < adjacency[node].size()) {
-        const size_t edge = adjacency[node][nextEdge[node]];
-        if (residual[edge] > tolerance && level[target[edge]] == level[node] + 1) {
+      while (this->nextEdge[node] < this->adjacency[node].size()) {
+        const size_t edge = this->adjacency[node][this->nextEdge[node]];
+        if (this->residual[edge] > tolerance && this->level[this->target[edge]] == this->level[node] + 1) {
           path.push_back(edge);
-          node = target[edge];
+          node = this->target[edge];
           advanced = true;
           break;
         }
-        nextEdge[node]++;
+        this->nextEdge[node]++;
       }
 
       if (!advanced) {
@@ -124,17 +146,17 @@ private:
         // Dead end: step back and skip the edge that led here
         const size_t edge = path.back();
         path.pop_back();
-        node = target[edge ^ 1];
-        nextEdge[node]++;
+        node = this->target[edge ^ 1];
+        this->nextEdge[node]++;
       }
     }
 
     // The first edge of a path leaves the source and has a finite capacity
     double amount = INFINITE_CAPACITY;
-    for (size_t edge : path) amount = std::min(amount, residual[edge]);
+    for (size_t edge : path) amount = std::min(amount, this->residual[edge]);
     for (size_t edge : path) {
-      residual[edge] -= amount;
-      residual[edge ^ 1] += amount;
+      this->residual[edge] -= amount;
+      this->residual[edge ^ 1] += amount;
     }
 
     return amount;

@@ -1,5 +1,16 @@
-#include "utils.h"
+// utils.cpp
+//
+// Helper functions that every tree type shares.
+//
+// childFeatureSpaces() derives the feature spaces of the two children of a
+// node from the split that was chosen for it. nodeColumns() describes the
+// nodes of a finished tree as a named list of columns: structure, size, split
+// and the bounds of every feature, with node numbers counted from 1 for the R
+// side. A tree type adds its own columns to that list and passes it to
+// asDataFrame(), which sets the data frame attributes. printFeatureSpace()
+// prints the bounds of a node for the verbose output.
 
+#include "utils.h"
 
 void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames) {
   for (int i = 0; i < colNames.length(); i++) {

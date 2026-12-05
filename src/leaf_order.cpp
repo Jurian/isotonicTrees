@@ -1,5 +1,19 @@
+// leaf_order.cpp
+//
+// Computes the partial order on the leaves of a tree that follows from the
+// monotonicity constraint. The order is derived from the feature-space bounds
+// of the leaves alone, so it serves every tree type.
+//
+// Leaf a precedes leaf b when a holds points that lie below some points of b.
+// precedes() checks this per feature: in every monotone feature the lower
+// bound of a must lie strictly below the upper bound of b, and in every other
+// feature the two leaves must overlap. leafOrder() compares all pairs of
+// distinct leaves, which is quadratic in the number of leaves, and returns the
+// pairs that are ordered. leafOrderFrame() turns those pairs into a data frame
+// with 1-based node numbers for the R side.
+
 #include "leaf_order.h"
-#include "utils.h"  // For asDataFrame
+#include "utils.h"
 
 // True when the lower bound of a lies strictly below the upper bound of b
 static bool startsBelowEnd(const FeatureSpace &a, const FeatureSpace &b) {

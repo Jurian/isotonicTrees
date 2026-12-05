@@ -1,9 +1,16 @@
+// isotonic_regression.h
+//
+// Declares solveIsotonicRegression(), the C++ entry point of the isotonic
+// regression solver. The interface uses standard library types only, so other
+// C++ code can call the solver with plain vectors. The implementation and the
+// R function isotonicRegression() are in isotonic_regression.cpp.
+
 #ifndef ISOTONIC_REGRESSION_H
 #define ISOTONIC_REGRESSION_H
 
-#include <cstddef>  // For size_t
-#include <utility>  // For std::pair
-#include <vector>   // For std::vector
+#include <cstddef>
+#include <utility>
+#include <vector>
 
 /**
  * @brief Compute the isotonic regression of a set of values on a partial order.

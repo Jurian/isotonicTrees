@@ -1,36 +1,43 @@
+// class_defs.cpp
+//
+// Implements the data structures that every tree type shares. They are
+// declared and documented in class_defs.h.
+//
+// FeatureSpace holds the bounds of one feature within a node. SortedColumns
+// computes the ascending row order of every ordered column once per tree, so
+// that the split search can walk a column without sorting it again. Unordered
+// factors have no such order and are skipped. SplitPoint stores a candidate
+// split together with the rows of its two children. Node stores the place of a
+// node in the tree and the split that divides it. Tree keeps all nodes in
+// order of creation, numbers them and frees them in its destructor, so the
+// tree owns every node that is added to it.
+//
+// Env is a class template, so its constructor is defined in class_defs.h.
+
 #include "class_defs.h"
 
-
-
-
 FeatureSpace::FeatureSpace() : isInfLeft(true), isInfRight(true), min(0), max(0) {}
-
-
-
-
-
-
 
 SortedColumns::SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols) : columnIndex(), columnOrderings() {
   const size_t nFeatures = X.ncol();
 
-  for(size_t i = 0; i < nFeatures; i++) {
+  for (size_t i = 0; i < nFeatures; i++) {
 
-    switch( TYPEOF(X[i]) ) {
+    switch (TYPEOF(X[i])) {
     case REALSXP: {
       Rcpp::NumericVector nv = X[i];
-      columnIndex[i] = columnOrderings.size();
-      columnOrderings.push_back(sort_index(nv));
+      this->columnIndex[i] = this->columnOrderings.size();
+      this->columnOrderings.push_back(this->sort_index(nv));
       break;
     }
     case INTSXP: {
       // Skip non monotone factors
-      if( Rf_isFactor(X[i]) && !monotoneCols[i] ) break;
+      if (Rf_isFactor(X[i]) && !monotoneCols[i]) break;
 
       // Sort both integer and ordinal (factor) columns
       Rcpp::IntegerVector iv = X[i];
-      columnIndex[i] = columnOrderings.size();
-      columnOrderings.push_back(sort_index(iv));
+      this->columnIndex[i] = this->columnOrderings.size();
+      this->columnOrderings.push_back(this->sort_index(iv));
       break;
     }
     }
@@ -38,7 +45,7 @@ SortedColumns::SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector
 }
 
 std::vector<size_t> SortedColumns::getOrdering(const size_t i) const {
-  return columnOrderings.at(columnIndex.at(i));
+  return this->columnOrderings.at(this->columnIndex.at(i));
 }
 
 std::vector<size_t> SortedColumns::sort_index(const Rcpp::NumericVector &x) {
@@ -59,16 +66,7 @@ std::vector<size_t> SortedColumns::sort_index(const Rcpp::IntegerVector &x) {
   return idx;
 }
 
-
-
-
-
-
 // The Env constructor is defined in class_defs.h, since Env is a template.
-
-
-
-
 
 // Definition of SplitPoint constructor with type
 SplitPoint::SplitPoint(Type type) : cost(0), splitValue(0), colIndex(0), leftSize(0), rightSize(0), type(type) {}
@@ -93,9 +91,6 @@ void SplitPoint::setSplit(double cost, double leftValue, double rightValue, std:
   this->bucket2 = std::move(bucket2);
 }
 
-
-
-
 Node::Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket)
   : parent(parent), child1(nullptr), child2(nullptr), isRoot(parent == nullptr), isLeaf(false), size(bucket.size()),
     featureSpaces(std::move(featureSpaces)), id(0), splitCol(0), splitValue(0), splitType(SplitPoint::Type::REAL) {}
@@ -107,17 +102,16 @@ void Node::setSplit(const SplitPoint& splitPoint) {
   this->splitLevels = splitPoint.factorValues;
 }
 
-
-
 // Definition of Tree constructor
 Tree::Tree(Node* root) : root(root), nNodes(1), nLeafs(0) {
+  // The parameter is used here, since the member root points to a const Node
   root->id = 0;
-  nodes.push_back(root);
+  this->nodes.push_back(root);
 }
 
 // Definition of Tree destructor
 Tree::~Tree() {
-  for (Node* node : nodes) {
+  for (Node* node : this->nodes) {
     delete node;
   }
 }
@@ -125,26 +119,22 @@ Tree::~Tree() {
 // Definition of Tree::setLeaf
 void Tree::setLeaf(Node* node) {
   node->isLeaf = true;
-  leaves.push_back(node);
-  nLeafs++;
+  this->leaves.push_back(node);
+  this->nLeafs++;
 }
 
 // Definition of Tree::addLeftNode
 void Tree::addLeftNode(Node* parent, Node* child) {
   parent->child1 = child;
-  child->id = nodes.size();
-  nodes.push_back(child);
-  nNodes++;
+  child->id = this->nodes.size();
+  this->nodes.push_back(child);
+  this->nNodes++;
 }
 
 // Definition of Tree::addRightNode
 void Tree::addRightNode(Node* parent, Node* child) {
   parent->child2 = child;
-  child->id = nodes.size();
-  nodes.push_back(child);
-  nNodes++;
+  child->id = this->nodes.size();
+  this->nodes.push_back(child);
+  this->nNodes++;
 }
-
-
-
-

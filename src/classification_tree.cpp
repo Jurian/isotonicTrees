@@ -1,3 +1,26 @@
+// classification_tree.cpp
+//
+// Grows a binary classification tree with the Gini index as split criterion
+// and returns it to R as a data frame with one row per node.
+//
+// The exported function classificationTree() validates its arguments, wraps
+// the data and parameters in a ClassificationEnv and creates the root node.
+// buildClassificationTree() then splits nodes recursively: it asks
+// findBestSplit() (split_logic.h) for the best improving split, derives the
+// feature spaces of the two children and recurses into them. A node without
+// an improving split becomes a leaf. Every ClassificationNode computes its
+// class counts, its Gini index, its re-substitution error and its label (the
+// smallest median of its class distribution) when it is created.
+//
+// After the tree is grown, the columns shared by all tree types (utils.h) are
+// extended with the label, the class counts and the Gini index. The order on
+// the leaves (leaf_order.h) and the monotone features are attached to the data
+// frame as the attributes `leafOrder` and `monotone`.
+//
+// The file-static pointer `env` gives the node constructor and the recursion
+// access to the data of the current call. classificationTree() sets it at the
+// start of a call and clears it at the end.
+
 #include "classification_tree.h"
 
 static ClassificationEnv* env;

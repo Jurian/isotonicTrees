@@ -1,15 +1,31 @@
+// classification_tree.h
+//
+// Interface of the classification tree. It declares ClassificationEnv, which
+// supplies the Gini index as cost and the class counts of a set of rows,
+// ClassificationNode, which adds the class counts, label and impurity to a
+// node, and the functions that grow the tree. The implementation is in
+// classification_tree.cpp. The header builds on the shared structures in
+// class_defs.h, the split search in split_logic.h, the helpers in utils.h and
+// the order on the leaves in leaf_order.h.
+
 #ifndef CLASSIFICATION_TREE_H
 #define CLASSIFICATION_TREE_H
 
-#include "class_defs.h"    // For class definitions like Node, FeatureSpace, etc.
-#include "split_logic.h"   // For functions related to splitting logic
-#include "utils.h"         // For utility functions like nodeColumns
-#include "leaf_order.h"    // For the order on the leaves
+#include "class_defs.h"
+#include "split_logic.h"
+#include "utils.h"
+#include "leaf_order.h"
 
+/**
+ * @brief Environment for growing a classification tree.
+ *
+ * The ClassificationEnv class holds the data and parameters of a classification tree
+ * and supplies the Gini index as the cost of a set of rows.
+ */
 class ClassificationEnv : public Env<INTSXP> {
 public:
   /**
-   * Count the observations of each class in a given bucket.
+   * @brief Counts the observations of each class in a given bucket.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
    * @return The number of observations per class, in the order of the factor levels.
@@ -17,7 +33,7 @@ public:
   std::vector<size_t> classCounts(const std::deque<size_t> &bucket) const;
 
   /**
-   * Calculate the Gini index for a given bucket.
+   * @brief Calculates the Gini index for a given bucket.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
    * @return The Gini index for the bucket.
@@ -25,7 +41,7 @@ public:
   double computeCost(const std::deque<size_t> &bucket) const override;
 
   /**
-   * Calculate the Gini index and re-substitution error for a given bucket.
+   * @brief Calculates the Gini index and re-substitution error for a given bucket.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
    * @return A map with keys "gini" and "resub" containing the Gini index and re-substitution error, respectively.
@@ -37,17 +53,20 @@ public:
 
 
 /**
- * ClassificationNode is a specialized type of Node used for classification tasks.
+ * @brief Represents a node in a classification tree.
+ *
+ * The ClassificationNode class is a specialized type of Node used for classification tasks.
+ * It adds the class counts, the allocated class and the impurity of the node.
  */
 class ClassificationNode : public Node {
 public:
   /**
-   * The number of observations of each class in this node, in the order of the factor levels.
+   * @brief The number of observations of each class in this node, in the order of the factor levels.
    */
   std::vector<size_t> classCounts;
 
   /**
-   * The class allocated to this node, counted from 1.
+   * @brief The class allocated to this node, counted from 1.
    *
    * This is the smallest median of the class distribution in the node, which
    * minimizes the absolute error for ordered class labels.
@@ -55,17 +74,19 @@ public:
   size_t label;
 
   /**
-   * The Gini index of this node.
+   * @brief The Gini index of this node.
    */
   double giniIndex;
 
   /**
-   * The re-substitution error of this node.
+   * @brief The re-substitution error of this node.
    */
   double resubstitution;
 
   /**
-   * Create a classification node and compute its class counts, label and impurity.
+   * @brief Constructor for classification nodes.
+   *
+   * Initializes a classification node and computes its class counts, label and impurity.
    *
    * @param parent Pointer to the parent node, or a null pointer for the root.
    * @param featureSpaces The feature space of this node.
@@ -75,7 +96,10 @@ public:
 };
 
 /**
- * Build a classification tree recursively.
+ * @brief Builds a classification tree recursively.
+ *
+ * This function searches for the best split of a node, creates the two children
+ * and calls itself on each of them. A node without an improving split becomes a leaf.
  *
  * @param tree Pointer to the Tree object.
  * @param parent Pointer to the node to split.
@@ -85,7 +109,7 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 
 
 /**
- * Grow a classification tree from the given data.
+ * @brief Grows a classification tree from the given data.
  *
  * The tree is grown with the Gini index as split criterion and returned as a
  * data frame with one row per node. The R documentation lives above the
