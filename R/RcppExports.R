@@ -3,9 +3,15 @@
 
 #' Grow a classification tree
 #'
-#' Grows a binary classification tree with the Gini index as split criterion.
-#' A node is split only when the split lowers its Gini index and both children
-#' hold at least `minLeafSize` observations.
+#' Grows a binary classification tree with the split criterion of the ICT
+#' paper: the Gini index combined with absolute error,
+#' \eqn{i(t) = \sum_{j \neq k} |j - k| \hat{P}_j(t) \hat{P}_k(t)}, where
+#' \eqn{\hat{P}_j(t)} is the share of class \eqn{j} in node \eqn{t} and the
+#' classes are numbered in their order. A misclassification between distant
+#' classes therefore counts more than one between neighbouring classes. With
+#' two classes this is the ordinary Gini index. The split with the largest
+#' reduction in impurity is chosen. A node is split only when that split lowers
+#' its impurity and both children hold at least `minLeafSize` observations.
 #'
 #' @param X A data frame with one column per feature. Missing values are not
 #'   supported.
@@ -31,7 +37,8 @@
 #'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 #'   the node. `label` is the class allocated to the node, which is the
 #'   smallest median of its class distribution. The `n_<class>` columns hold
-#'   the class counts and `gini` holds the Gini index of the node.
+#'   the class counts and `gini` holds the impurity of the node under the
+#'   split criterion.
 #'
 #'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
 #'

@@ -652,8 +652,85 @@ stopifnot(
   treeTitle(ict(rooms.tree)) == "Isotonic classification tree",
   treeTitle(isotonicTree(rooms.X, boston.y, minLeafSize = 20)) == "Isotonic classification tree",
   partitionTitle(ict(rooms.tree)) == "Leaves of the isotonic classification tree",
-  grepl("^Isotonic classification tree: 17 nodes, 9 leaves", capture.output(print(ict(rooms.tree)))[1])
+  capture.output(print(ict(rooms.tree)))[1] ==
+    paste0("Isotonic classification tree: ", nrow(ict(rooms.tree)$nodes), " nodes, ", sum(ict(rooms.tree)$nodes$leaf), " leaves")
 )
 plot(ict(rooms.tree))
 plot(ict(rooms.tree), type = "partition", X = rooms.X, y = boston.y)
 cat("Title checks passed\n")
+
+# --- split criterion: the Gini index combined with absolute error ------------
+
+# The impurity of the paper, written out as its double sum
+paperImpurity <- function(counts) {
+  share <- counts / sum(counts)
+  distance <- abs(outer(seq_along(share), seq_along(share), "-"))
+  sum(distance * outer(share, share))
+}
+nodeCounts <- function(tree) as.matrix(tree$nodes[paste0("n_", tree$classes)])
+
+for (name in c("iris", "boston", "cpus", "rooms", "credit")) {
+  grown <- get(paste0(name, ".tree"))
+  stopifnot(isTRUE(all.equal(grown$nodes$gini, apply(nodeCounts(grown), 1, paperImpurity), tolerance = 1e-12)))
+}
+
+# The rows of every node, found by sending the data down the tree. Only for
+# trees on numeric features.
+rowsOfNodes <- function(tree, X) {
+  nodes <- tree$nodes
+  rows <- vector("list", nrow(nodes))
+  rows[[which(is.na(nodes$parent))]] <- seq_len(nrow(X))
+  for (k in seq_len(nrow(nodes))) {
+    if (nodes$leaf[k]) next
+    goLeft <- X[rows[[k]], nodes$splitVar[k]] < nodes$splitValue[k]
+    rows[[match(nodes$left[k], nodes$node)]] <- rows[[k]][goLeft]
+    rows[[match(nodes$right[k], nodes$node)]] <- rows[[k]][!goLeft]
+  }
+  rows
+}
+
+# The lowest cost of any admissible split of a set of rows, by brute force
+bestSplitCost <- function(X, y, rows, minLeafSize) {
+  best <- Inf
+  for (feature in names(X)) {
+    x <- X[rows, feature]
+    for (value in sort(unique(x))[-1]) {
+      left <- x < value
+      if (sum(left) < minLeafSize || sum(!left) < minLeafSize) next
+      cost <- mean(left) * paperImpurity(table(y[rows][left])) + mean(!left) * paperImpurity(table(y[rows][!left]))
+      best <- min(best, cost)
+    }
+  }
+  best
+}
+
+# Every split of the numeric benchmark trees has the lowest cost of all
+# admissible splits of its node, and every leaf that could be split has no
+# split that lowers its impurity
+for (name in c("boston", "cpus", "rooms")) {
+  grown <- get(paste0(name, ".tree"))
+  X <- get(paste0(name, ".X"))
+  y <- if (name == "cpus") cpus.y else boston.y
+  rows <- rowsOfNodes(grown, X)
+  stopifnot(identical(lengths(rows), as.integer(grown$nodes$n)))
+  for (k in seq_len(nrow(grown$nodes))) {
+    minLeafSize <- grown$control$minLeafSize
+    if (length(rows[[k]]) < 2 * minLeafSize) next
+    best <- bestSplitCost(X, y, rows[[k]], minLeafSize)
+    if (grown$nodes$leaf[k]) {
+      stopifnot(!(best < grown$nodes$gini[k] - 1e-12))
+    } else {
+      children <- match(c(grown$nodes$left[k], grown$nodes$right[k]), grown$nodes$node)
+      chosen <- sum(grown$nodes$n[children] * grown$nodes$gini[children]) / grown$nodes$n[k]
+      stopifnot(abs(chosen - best) < 1e-12)
+    }
+  }
+}
+
+# With two classes the criterion is the ordinary Gini index, so the credit
+# tree keeps the splits of rpart: income < 36000, then age < 37
+stopifnot(
+  identical(credit.tree$nodes$splitVar[!credit.tree$nodes$leaf][1:2], c("income", "age")),
+  identical(credit.tree$nodes$splitValue[!credit.tree$nodes$leaf][1:2], c(36000, 37))
+)
+cat("Criterion checks passed\n")

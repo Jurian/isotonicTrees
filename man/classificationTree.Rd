@@ -37,7 +37,8 @@ that go to the left child for an unordered factor, and the list column
 there is a \verb{<feature>_min} and a \verb{<feature>_max} column with the bounds of
 the node. \code{label} is the class allocated to the node, which is the
 smallest median of its class distribution. The \verb{n_<class>} columns hold
-the class counts and \code{gini} holds the Gini index of the node.
+the class counts and \code{gini} holds the impurity of the node under the
+split criterion.
 
 \code{leafOrder} is the order on the leaves that \code{\link[=leafOrder]{leafOrder()}} returns.
 
@@ -53,9 +54,15 @@ a factor.
 \code{control} is a list with the settings the tree was grown with.
 }
 \description{
-Grows a binary classification tree with the Gini index as split criterion.
-A node is split only when the split lowers its Gini index and both children
-hold at least \code{minLeafSize} observations.
+Grows a binary classification tree with the split criterion of the ICT
+paper: the Gini index combined with absolute error,
+\eqn{i(t) = \sum_{j \neq k} |j - k| \hat{P}_j(t) \hat{P}_k(t)}, where
+\eqn{\hat{P}_j(t)} is the share of class \eqn{j} in node \eqn{t} and the
+classes are numbered in their order. A misclassification between distant
+classes therefore counts more than one between neighbouring classes. With
+two classes this is the ordinary Gini index. The split with the largest
+reduction in impurity is chosen. A node is split only when that split lowers
+its impurity and both children hold at least \code{minLeafSize} observations.
 }
 \seealso{
 \code{\link[=print.isotonicTree]{print.isotonicTree()}} for a compact view of the tree.

@@ -1,7 +1,8 @@
 // classification_tree.cpp
 //
-// Grows a binary classification tree with the Gini index as split criterion
-// and returns it to R as an object of class `isotonicTree`.
+// Grows a binary classification tree with the Gini index combined with
+// absolute error as split criterion (section 4.1 of the ICT paper), and
+// returns it to R as an object of class `isotonicTree`.
 //
 // The exported function classificationTree() validates its arguments, wraps
 // the data and parameters in a ClassificationEnv and creates the root node.
@@ -46,13 +47,21 @@ double ClassificationEnv::computeCost(const std::deque<size_t> &bucket) const {
 
   const std::vector<size_t> counts = this->classCounts(bucket);
 
-  // Calculate Gini index
-  double giniSum = std::accumulate(counts.begin(), counts.end(), 0.0, [n](double acc, size_t count) {
-    double proportion = count / static_cast<double>(n);
-    return acc + proportion * proportion;
-  });
+  // The paper defines the impurity as the sum of |j - k| P_j P_k over all
+  // ordered pairs of different classes j and k. The distance |j - k| counts
+  // the thresholds i with min(j, k) <= i < max(j, k), so the sum equals
+  // 2 * sum_i F_i (1 - F_i) over the thresholds i = 1, ..., k - 1, where F_i is
+  // the share of the observations with a class of at most i. That form takes
+  // one pass over the classes.
+  double impurity = 0.0;
+  size_t cumulative = 0;
+  for (size_t c = 0; c + 1 < counts.size(); c++) {
+    cumulative += counts[c];
+    const double share = cumulative / static_cast<double>(n);
+    impurity += share * (1.0 - share);
+  }
 
-  return 1.0 - giniSum;
+  return 2.0 * impurity;
 }
 
 std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::deque<size_t> &bucket) const {
@@ -130,9 +139,15 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 
 //' Grow a classification tree
 //'
-//' Grows a binary classification tree with the Gini index as split criterion.
-//' A node is split only when the split lowers its Gini index and both children
-//' hold at least `minLeafSize` observations.
+//' Grows a binary classification tree with the split criterion of the ICT
+//' paper: the Gini index combined with absolute error,
+//' \eqn{i(t) = \sum_{j \neq k} |j - k| \hat{P}_j(t) \hat{P}_k(t)}, where
+//' \eqn{\hat{P}_j(t)} is the share of class \eqn{j} in node \eqn{t} and the
+//' classes are numbered in their order. A misclassification between distant
+//' classes therefore counts more than one between neighbouring classes. With
+//' two classes this is the ordinary Gini index. The split with the largest
+//' reduction in impurity is chosen. A node is split only when that split lowers
+//' its impurity and both children hold at least `minLeafSize` observations.
 //'
 //' @param X A data frame with one column per feature. Missing values are not
 //'   supported.
@@ -158,7 +173,8 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 //'   the node. `label` is the class allocated to the node, which is the
 //'   smallest median of its class distribution. The `n_<class>` columns hold
-//'   the class counts and `gini` holds the Gini index of the node.
+//'   the class counts and `gini` holds the impurity of the node under the
+//'   split criterion.
 //'
 //'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
 //'

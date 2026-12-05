@@ -1,7 +1,8 @@
 // classification_tree.h
 //
 // Interface of the classification tree. It declares ClassificationEnv, which
-// supplies the Gini index as cost and the class counts of a set of rows,
+// supplies the impurity of the ICT paper (the Gini index combined with
+// absolute error) as cost and the class counts of a set of rows,
 // ClassificationNode, which adds the class counts, label and impurity to a
 // node, and the functions that grow the tree. The implementation is in
 // classification_tree.cpp. The header builds on the shared structures in
@@ -20,7 +21,7 @@
  * @brief Environment for growing a classification tree.
  *
  * The ClassificationEnv class holds the data and parameters of a classification tree
- * and supplies the Gini index as the cost of a set of rows.
+ * and supplies the impurity of the ICT paper as the cost of a set of rows.
  */
 class ClassificationEnv : public Env<INTSXP> {
 public:
@@ -33,18 +34,24 @@ public:
   std::vector<size_t> classCounts(const std::deque<size_t> &bucket) const;
 
   /**
-   * @brief Calculates the Gini index for a given bucket.
+   * @brief Calculates the impurity of a given bucket.
+   *
+   * The impurity is the Gini index combined with absolute error of section
+   * 4.1 of the ICT paper: the sum of |j - k| P_j P_k over all ordered pairs of
+   * different classes j and k, where P_j is the share of class j in the
+   * bucket. It is computed as 2 * sum_i F_i (1 - F_i), with F_i the share of
+   * the classes up to i. With two classes it equals the ordinary Gini index.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
-   * @return The Gini index for the bucket.
+   * @return The impurity of the bucket, 0 for an empty bucket.
    */
   double computeCost(const std::deque<size_t> &bucket) const override;
 
   /**
-   * @brief Calculates the Gini index and re-substitution error for a given bucket.
+   * @brief Calculates the impurity and re-substitution error for a given bucket.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
-   * @return A map with keys "gini" and "resub" containing the Gini index and re-substitution error, respectively.
+   * @return A map with keys "gini" and "resub" containing the impurity of computeCost() and the re-substitution error, respectively.
    */
   std::map<std::string, double> calculateNodeStats(const std::deque<size_t> &bucket) const override;
 
@@ -74,7 +81,7 @@ public:
   size_t label;
 
   /**
-   * @brief The Gini index of this node.
+   * @brief The impurity of this node, as computed by ClassificationEnv::computeCost().
    */
   double giniIndex;
 
@@ -111,7 +118,7 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 /**
  * @brief Grows a classification tree from the given data.
  *
- * The tree is grown with the Gini index as split criterion and returned as an
+ * The tree is grown with the impurity of the ICT paper as split criterion and returned as an
  * object of class `isotonicTree`: a list with the node table, the order on the
  * leaves, the monotone features, the classes, the features and the settings.
  * The R documentation lives above the definition in classification_tree.cpp.

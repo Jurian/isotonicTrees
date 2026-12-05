@@ -214,7 +214,7 @@ public:
   /**
    * @brief Computes the cost (impurity) of a set of rows.
    *
-   * Each tree type supplies its own cost, for example the Gini index for classification trees.
+   * Each tree type supplies its own cost, for example the impurity of the ICT paper for classification trees.
    * The split search uses this cost to compare candidate splits.
    *
    * @param bucket The row indices of the set.
