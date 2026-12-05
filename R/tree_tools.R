@@ -272,17 +272,25 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   # The node number in the centre of every leaf, on a thin white halo. The
   # tint of the leaf shows its label. A leaf in a violating pair adds its
   # number of violating pairs in brackets. The halo is the text itself drawn
-  # in white at small offsets, so it stays as tight around the text when the
-  # plot is resized.
+  # in white at small offsets around it. The offsets are measured in axis
+  # units, which fit only the size the plot has at that moment, so the code is
+  # recorded and runs again on every redraw. Otherwise the white copies drift
+  # apart from the text when the plot is enlarged.
   labels <- ifelse(marked, paste0(leaves$node, " (", pairCount, ")"), leaves$node)
-  cx <- (x0 + x1) / 2
-  cy <- (y0 + y1) / 2
-  dx <- strwidth("o", cex = 0.85) * 0.18
-  dy <- strheight("o", cex = 0.85) * 0.18
-  for (angle in seq(0, 2 * pi, length.out = 9)[-9]) {
-    text(cx + cos(angle) * dx, cy + sin(angle) * dy, labels, cex = 0.85, col = "#ffffff", font = 2)
-  }
-  text(cx, cy, labels, cex = 0.85, col = "#191919", font = 2)
+  recordGraphics(
+    {
+      cx <- (x0 + x1) / 2
+      cy <- (y0 + y1) / 2
+      dx <- strwidth("o", cex = 0.85) * 0.18
+      dy <- strheight("o", cex = 0.85) * 0.18
+      for (angle in seq(0, 2 * pi, length.out = 9)[-9]) {
+        text(cx + cos(angle) * dx, cy + sin(angle) * dy, labels, cex = 0.85, col = "#ffffff", font = 2)
+      }
+      text(cx, cy, labels, cex = 0.85, col = "#191919", font = 2)
+    },
+    list(x0 = x0, x1 = x1, y0 = y0, y1 = y1, labels = labels),
+    getNamespace("graphics")
+  )
 
   entries <- classes
   entryPch <- symbols
