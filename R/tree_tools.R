@@ -14,11 +14,46 @@
 #'   node numbers of a pair of leaves in which `lower` precedes `upper`.
 #' @export
 leafOrder <- function(tree) {
-  order <- attr(tree, "leafOrder")
-  if (is.null(order)) {
-    stop("The tree carries no leaf order. Pass the complete result of classificationTree().")
+  checkTree(tree)
+  tree$leafOrder
+}
+
+# Stops with a clear message when the argument is no tree object.
+checkTree <- function(tree) {
+  if (!inherits(tree, "isotonicTree")) {
+    stop("tree must be an object of class 'isotonicTree', as returned by classificationTree().", call. = FALSE)
   }
-  order
+  invisible(tree)
+}
+
+#' Print a tree
+#'
+#' Prints a summary of the tree, followed by the main columns of its node
+#' table: the structure, the size, the split, the label and the class counts of
+#' every node. The complete node table, which also holds the bounds of every
+#' node, is the element `nodes` of the tree.
+#'
+#' @param x A tree returned by [classificationTree()].
+#' @param ... Further arguments, passed on to the print method for data frames.
+#' @return The tree, invisibly.
+#' @export
+print.isotonicTree <- function(x, ...) {
+  nodes <- x$nodes
+  monotone <- names(x$monotone)[x$monotone]
+
+  cat("Classification tree with", nrow(nodes), "nodes and", sum(nodes$leaf), "leaves\n")
+  cat("Classes:", paste(x$classes, collapse = " < "), "\n")
+  cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
+  cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n\n")
+
+  # A split column is shown only when some node uses it
+  columns <- c("node", "parent", "leaf", "n", "splitVar")
+  if (!all(is.na(nodes$splitValue))) columns <- c(columns, "splitValue")
+  if (!all(is.na(nodes$splitLevels))) columns <- c(columns, "splitLevels")
+  columns <- c(columns, "label", paste0("n_", x$classes))
+
+  print(nodes[, columns], row.names = FALSE, ...)
+  invisible(x)
 }
 
 #' The leaf pairs that violate monotonicity
@@ -33,8 +68,9 @@ leafOrder <- function(tree) {
 #' @export
 monotoneViolations <- function(tree) {
   order <- leafOrder(tree)
-  lowerLabel <- tree$label[match(order$lower, tree$node)]
-  upperLabel <- tree$label[match(order$upper, tree$node)]
+  nodes <- tree$nodes
+  lowerLabel <- nodes$label[match(order$lower, nodes$node)]
+  upperLabel <- nodes$label[match(order$upper, nodes$node)]
   violating <- as.integer(lowerLabel) > as.integer(upperLabel)
 
   data.frame(
@@ -68,6 +104,7 @@ monotoneViolations <- function(tree) {
 #' @export
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = "Leaves of the tree") {
 
+  checkTree(tree)
   if (ncol(X) != 2 || !all(vapply(X, is.numeric, logical(1)))) {
     stop("plotPartition() needs a tree on exactly two numeric features.")
   }
@@ -90,7 +127,7 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   points(X[[1]], X[[2]], pch = symbols[as.integer(y)], col = colours[as.integer(y)], cex = 0.9)
 
   # The leaves, with bounds at infinity clipped to the plot limits
-  leaves <- tree[tree$leaf, ]
+  leaves <- tree$nodes[tree$nodes$leaf, ]
   clip <- function(values, limit) pmin(pmax(values, limit[1]), limit[2])
   x0 <- clip(leaves[[paste0(features[1], "_min")]], limits[[1]])
   x1 <- clip(leaves[[paste0(features[1], "_max")]], limits[[1]])

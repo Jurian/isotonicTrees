@@ -17,19 +17,33 @@
 #' @param minLeafSize The minimum number of observations in a leaf.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
-#' @return A data frame with one row per node, in the order in which the nodes
-#'   were created. The columns `node`, `parent`, `left` and `right` give the
-#'   structure of the tree, `leaf` marks the leaves and `n` is the number of
-#'   observations in the node. `splitVar` names the feature an internal node
-#'   is split on. `splitValue` is the split value for an ordered feature, where
-#'   smaller values go to the left child. `splitLevels` lists the levels that
-#'   go to the left child for an unordered factor. For every feature there is a
-#'   `<feature>_min` and a `<feature>_max` column with the bounds of the node.
-#'   `label` is the class allocated to the node, which is the smallest median
-#'   of its class distribution. The `n_<class>` columns hold the class counts
-#'   and `gini` holds the Gini index of the node. The data frame carries two
-#'   attributes: `leafOrder`, the order on the leaves that [leafOrder()]
-#'   returns, and `monotone`, the value of `monotoneCols` by feature name.
+#' @return An object of class `isotonicTree`, a list with the following
+#'   elements.
+#'
+#'   `nodes` is a data frame with one row per node, in the order in which the
+#'   nodes were created. The columns `node`, `parent`, `left` and `right` give
+#'   the structure of the tree, `leaf` marks the leaves and `n` is the number
+#'   of observations in the node. `splitVar` names the feature an internal
+#'   node is split on. `splitValue` is the split value for an ordered feature,
+#'   where smaller values go to the left child. `splitLevels` lists the levels
+#'   that go to the left child for an unordered factor. For every feature
+#'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
+#'   the node. `label` is the class allocated to the node, which is the
+#'   smallest median of its class distribution. The `n_<class>` columns hold
+#'   the class counts and `gini` holds the Gini index of the node.
+#'
+#'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+#'
+#'   `monotone` is the value of `monotoneCols`, named by feature.
+#'
+#'   `classes` holds the levels of `y`, in their order.
+#'
+#'   `features` is a list with one element per feature, named after the
+#'   feature. Every element holds the `type` of the feature and the `levels`
+#'   of a factor.
+#'
+#'   `control` is a list with the settings the tree was grown with.
+#' @seealso [print.isotonicTree()] for a compact view of the tree.
 #' @export
 classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE) {
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose)

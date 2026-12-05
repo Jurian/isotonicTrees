@@ -111,16 +111,17 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 /**
  * @brief Grows a classification tree from the given data.
  *
- * The tree is grown with the Gini index as split criterion and returned as a
- * data frame with one row per node. The R documentation lives above the
- * definition in classification_tree.cpp.
+ * The tree is grown with the Gini index as split criterion and returned as an
+ * object of class `isotonicTree`: a list with the node table, the order on the
+ * leaves, the monotone features, the classes, the features and the settings.
+ * The R documentation lives above the definition in classification_tree.cpp.
  *
  * @param X A DataFrame containing the feature data. Each column represents a feature.
  * @param y An IntegerVector containing the class labels. The length of this vector should match the number of rows in `X`.
  * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`. A `TRUE` value indicates that the corresponding feature should be constrained to be monotonic.
  * @param minLeafSize The minimum number of samples required in a leaf node.
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
- * @return A data frame with one row per node.
+ * @return A list of class `isotonicTree`.
  */
 Rcpp::List classificationTree(
     const Rcpp::DataFrame &X,

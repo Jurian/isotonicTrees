@@ -2,9 +2,9 @@
 //
 // Declares the helper functions that every tree type shares: deriving the
 // feature spaces of the children of a split node, describing the nodes of a
-// tree as data frame columns, and printing the feature space of a node. The
-// functions work on the structures of class_defs.h. The implementation is in
-// utils.cpp.
+// tree as data frame columns, describing the features of a tree, and printing
+// the feature space of a node. The functions work on the structures of
+// class_defs.h. The implementation is in utils.cpp.
 
 #ifndef UTILS_H
 #define UTILS_H
@@ -75,5 +75,18 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X);
  * @return The same list with the attributes of a data frame.
  */
 Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
+
+/**
+ * @brief Describe the features a tree was grown on.
+ *
+ * The description travels with the tree to the R side, so that the tree knows
+ * the type and the factor levels of every feature without the data.
+ *
+ * @param X The feature data the tree was grown on.
+ * @return A list with one element per feature, named after the feature. Every
+ *   element is a list with `type` ("numeric", "integer", "logical" or "factor")
+ *   and `levels`, the levels of a factor and `NULL` for every other type.
+ */
+Rcpp::List featureInfo(const Rcpp::DataFrame &X);
 
 #endif // UTILS_H

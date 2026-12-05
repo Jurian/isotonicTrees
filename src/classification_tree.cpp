@@ -1,7 +1,7 @@
 // classification_tree.cpp
 //
 // Grows a binary classification tree with the Gini index as split criterion
-// and returns it to R as a data frame with one row per node.
+// and returns it to R as an object of class `isotonicTree`.
 //
 // The exported function classificationTree() validates its arguments, wraps
 // the data and parameters in a ClassificationEnv and creates the root node.
@@ -13,9 +13,11 @@
 // smallest median of its class distribution) when it is created.
 //
 // After the tree is grown, the columns shared by all tree types (utils.h) are
-// extended with the label, the class counts and the Gini index. The order on
-// the leaves (leaf_order.h) and the monotone features are attached to the data
-// frame as the attributes `leafOrder` and `monotone`.
+// extended with the label, the class counts and the Gini index and turned
+// into the node table, a data frame with one row per node. The returned
+// object is a list that holds the node table together with the order on the
+// leaves (leaf_order.h), the monotone features, the classes, a description of
+// the features (utils.h) and the settings of the call.
 //
 // The file-static pointer `env` gives the node constructor and the recursion
 // access to the data of the current call. classificationTree() sets it at the
@@ -142,19 +144,33 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //' @param minLeafSize The minimum number of observations in a leaf.
 //' @param verbose Whether the splits and leaves are printed while the tree is
 //'   grown.
-//' @return A data frame with one row per node, in the order in which the nodes
-//'   were created. The columns `node`, `parent`, `left` and `right` give the
-//'   structure of the tree, `leaf` marks the leaves and `n` is the number of
-//'   observations in the node. `splitVar` names the feature an internal node
-//'   is split on. `splitValue` is the split value for an ordered feature, where
-//'   smaller values go to the left child. `splitLevels` lists the levels that
-//'   go to the left child for an unordered factor. For every feature there is a
-//'   `<feature>_min` and a `<feature>_max` column with the bounds of the node.
-//'   `label` is the class allocated to the node, which is the smallest median
-//'   of its class distribution. The `n_<class>` columns hold the class counts
-//'   and `gini` holds the Gini index of the node. The data frame carries two
-//'   attributes: `leafOrder`, the order on the leaves that [leafOrder()]
-//'   returns, and `monotone`, the value of `monotoneCols` by feature name.
+//' @return An object of class `isotonicTree`, a list with the following
+//'   elements.
+//'
+//'   `nodes` is a data frame with one row per node, in the order in which the
+//'   nodes were created. The columns `node`, `parent`, `left` and `right` give
+//'   the structure of the tree, `leaf` marks the leaves and `n` is the number
+//'   of observations in the node. `splitVar` names the feature an internal
+//'   node is split on. `splitValue` is the split value for an ordered feature,
+//'   where smaller values go to the left child. `splitLevels` lists the levels
+//'   that go to the left child for an unordered factor. For every feature
+//'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
+//'   the node. `label` is the class allocated to the node, which is the
+//'   smallest median of its class distribution. The `n_<class>` columns hold
+//'   the class counts and `gini` holds the Gini index of the node.
+//'
+//'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+//'
+//'   `monotone` is the value of `monotoneCols`, named by feature.
+//'
+//'   `classes` holds the levels of `y`, in their order.
+//'
+//'   `features` is a list with one element per feature, named after the
+//'   feature. Every element holds the `type` of the feature and the `levels`
+//'   of a factor.
+//'
+//'   `control` is a list with the settings the tree was grown with.
+//' @seealso [print.isotonicTree()] for a compact view of the tree.
 //' @export
 // [[Rcpp::export]]
 Rcpp::List classificationTree(
@@ -225,15 +241,20 @@ Rcpp::List classificationTree(
   }
   columns["gini"] = gini;
 
-  Rcpp::List nodes = asDataFrame(columns, nNodes);
-
-  // The order on the leaves and the monotone features travel with the tree
   Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
   monotone.names() = X.names();
-  nodes.attr("leafOrder") = leafOrderFrame(&tree, monotoneCols);
-  nodes.attr("monotone") = monotone;
+
+  // The tree object: the node table and everything needed to interpret it
+  Rcpp::List result;
+  result["nodes"] = asDataFrame(columns, nNodes);
+  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  result["monotone"] = monotone;
+  result["classes"] = classes;
+  result["features"] = featureInfo(X);
+  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize));
+  result.attr("class") = "isotonicTree";
 
   env = nullptr;
 
-  return nodes;
+  return result;
 }

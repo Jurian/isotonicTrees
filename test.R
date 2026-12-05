@@ -10,7 +10,18 @@ iris.X <- iris[, 1:4]
 iris.y <- iris$Species
 
 iris.tree <- classificationTree(X = iris.X, y = iris.y, monotoneCols = rep(TRUE, ncol(iris.X)), minLeafSize = 10)
-print(iris.tree[, c("node", "parent", "leaf", "n", "splitVar", "splitValue", "label")])
+print(iris.tree)
+
+# The tree object carries its classes, features and settings
+stopifnot(
+  inherits(iris.tree, "isotonicTree"),
+  identical(names(iris.tree), c("nodes", "leafOrder", "monotone", "classes", "features", "control")),
+  is.data.frame(iris.tree$nodes),
+  identical(iris.tree$classes, levels(iris.y)),
+  identical(names(iris.tree$features), names(iris.X)),
+  iris.tree$features$Sepal.Length$type == "numeric",
+  iris.tree$control$minLeafSize == 10
+)
 
 # Reference tree with the same criterion (Gini) and the same minimum leaf size.
 # The first two splits should be identical. rpart stops earlier further down.
@@ -34,7 +45,15 @@ credit.X <- credit[, 1:4]
 credit.y <- credit$class
 
 credit.tree <- classificationTree(X = credit.X, y = credit.y, monotoneCols = rep(FALSE, ncol(credit.X)), minLeafSize = 2)
-print(credit.tree[, c("node", "parent", "leaf", "n", "splitVar", "splitValue", "label")])
+print(credit.tree)
+stopifnot(
+  credit.tree$features$married$type == "factor",
+  identical(credit.tree$features$married$levels, levels(credit$married)),
+  is.null(credit.tree$features$age$levels)
+)
+
+# A bare node table is no tree
+stopifnot(inherits(try(leafOrder(credit.tree$nodes), silent = TRUE), "try-error"))
 
 # The two trees should be identical: income < 36000, then age < 37
 credit.rpart <- rpart(
@@ -51,13 +70,13 @@ levels.y <- factor(ifelse(levels.X$f == "b", "lo", "hi"), levels = c("lo", "hi")
 
 # Unordered: one split that sends level b to the left child
 unordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(FALSE, FALSE), minLeafSize = 5)
-print(unordered.tree[, c("node", "parent", "leaf", "n", "splitVar", "splitLevels", "label")])
-stopifnot(sum(unordered.tree$leaf) == 2, unordered.tree$splitLevels[1] == "b")
+print(unordered.tree)
+stopifnot(sum(unordered.tree$nodes$leaf) == 2, unordered.tree$nodes$splitLevels[1] == "b")
 
 # Declared monotone: the factor is treated as ordered (a < b < c), so two splits are needed
 ordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(TRUE, FALSE), minLeafSize = 5)
-print(ordered.tree[, c("node", "parent", "leaf", "n", "splitVar", "splitValue", "label", "f_min", "f_max")])
-stopifnot(sum(ordered.tree$leaf) == 3)
+print(ordered.tree$nodes[, c("node", "parent", "leaf", "n", "splitVar", "splitValue", "label", "f_min", "f_max")])
+stopifnot(sum(ordered.tree$nodes$leaf) == 3)
 
 # --- monotone benchmark data: Boston Housing and CPU Performance --------------
 # Pre-processing as in section 5.2 of the ICT paper.
@@ -82,7 +101,7 @@ boston.X <- makeIncreasing(MASS::Boston[, names(MASS::Boston) != "medv"], boston
 boston.y <- fourClasses(boston.response)
 
 boston.tree <- classificationTree(X = boston.X, y = boston.y, monotoneCols = rep(TRUE, ncol(boston.X)), minLeafSize = 20)
-cat("Boston:", sum(boston.tree$leaf), "leaves,", nrow(leafOrder(boston.tree)), "ordered pairs,",
+cat("Boston:", sum(boston.tree$nodes$leaf), "leaves,", nrow(leafOrder(boston.tree)), "ordered pairs,",
     nrow(monotoneViolations(boston.tree)), "violating pairs\n")
 print(monotoneViolations(boston.tree))
 
@@ -92,7 +111,7 @@ cpus.X <- makeIncreasing(MASS::cpus[, c("syct", "mmin", "mmax", "cach", "chmin",
 cpus.y <- fourClasses(cpus.response)
 
 cpus.tree <- classificationTree(X = cpus.X, y = cpus.y, monotoneCols = rep(TRUE, ncol(cpus.X)), minLeafSize = 10)
-cat("CPU:", sum(cpus.tree$leaf), "leaves,", nrow(leafOrder(cpus.tree)), "ordered pairs,",
+cat("CPU:", sum(cpus.tree$nodes$leaf), "leaves,", nrow(leafOrder(cpus.tree)), "ordered pairs,",
     nrow(monotoneViolations(cpus.tree)), "violating pairs\n")
 print(monotoneViolations(cpus.tree))
 
@@ -100,7 +119,7 @@ print(monotoneViolations(cpus.tree))
 # values on its axis mean a smaller share of lower-status households.
 rooms.X <- boston.X[, c("rm", "lstat")]
 rooms.tree <- classificationTree(X = rooms.X, y = boston.y, monotoneCols = c(TRUE, TRUE), minLeafSize = 20)
-cat("Boston, rm and lstat:", sum(rooms.tree$leaf), "leaves,", nrow(monotoneViolations(rooms.tree)), "violating pairs\n")
+cat("Boston, rm and lstat:", sum(rooms.tree$nodes$leaf), "leaves,", nrow(monotoneViolations(rooms.tree)), "violating pairs\n")
 plotPartition(rooms.tree, rooms.X, boston.y, corners = TRUE, violations = TRUE, main = "Boston: rooms and flipped lstat")
 
 # --- isotonic regression on a partial order ----------------------------------

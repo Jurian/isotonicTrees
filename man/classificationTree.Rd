@@ -23,22 +23,38 @@ with the class label.}
 grown.}
 }
 \value{
-A data frame with one row per node, in the order in which the nodes
-were created. The columns \code{node}, \code{parent}, \code{left} and \code{right} give the
-structure of the tree, \code{leaf} marks the leaves and \code{n} is the number of
-observations in the node. \code{splitVar} names the feature an internal node
-is split on. \code{splitValue} is the split value for an ordered feature, where
-smaller values go to the left child. \code{splitLevels} lists the levels that
-go to the left child for an unordered factor. For every feature there is a
-\verb{<feature>_min} and a \verb{<feature>_max} column with the bounds of the node.
-\code{label} is the class allocated to the node, which is the smallest median
-of its class distribution. The \verb{n_<class>} columns hold the class counts
-and \code{gini} holds the Gini index of the node. The data frame carries two
-attributes: \code{leafOrder}, the order on the leaves that \code{\link[=leafOrder]{leafOrder()}}
-returns, and \code{monotone}, the value of \code{monotoneCols} by feature name.
+An object of class \code{isotonicTree}, a list with the following
+elements.
+
+\code{nodes} is a data frame with one row per node, in the order in which the
+nodes were created. The columns \code{node}, \code{parent}, \code{left} and \code{right} give
+the structure of the tree, \code{leaf} marks the leaves and \code{n} is the number
+of observations in the node. \code{splitVar} names the feature an internal
+node is split on. \code{splitValue} is the split value for an ordered feature,
+where smaller values go to the left child. \code{splitLevels} lists the levels
+that go to the left child for an unordered factor. For every feature
+there is a \verb{<feature>_min} and a \verb{<feature>_max} column with the bounds of
+the node. \code{label} is the class allocated to the node, which is the
+smallest median of its class distribution. The \verb{n_<class>} columns hold
+the class counts and \code{gini} holds the Gini index of the node.
+
+\code{leafOrder} is the order on the leaves that \code{\link[=leafOrder]{leafOrder()}} returns.
+
+\code{monotone} is the value of \code{monotoneCols}, named by feature.
+
+\code{classes} holds the levels of \code{y}, in their order.
+
+\code{features} is a list with one element per feature, named after the
+feature. Every element holds the \code{type} of the feature and the \code{levels}
+of a factor.
+
+\code{control} is a list with the settings the tree was grown with.
 }
 \description{
 Grows a binary classification tree with the Gini index as split criterion.
 A node is split only when the split lowers its Gini index and both children
 hold at least \code{minLeafSize} observations.
+}
+\seealso{
+\code{\link[=print.isotonicTree]{print.isotonicTree()}} for a compact view of the tree.
 }

@@ -7,8 +7,10 @@
 // nodes of a finished tree as a named list of columns: structure, size, split
 // and the bounds of every feature, with node numbers counted from 1 for the R
 // side. A tree type adds its own columns to that list and passes it to
-// asDataFrame(), which sets the data frame attributes. printFeatureSpace()
-// prints the bounds of a node for the verbose output.
+// asDataFrame(), which sets the data frame attributes. featureInfo() describes
+// the type and the factor levels of every feature, so that the tree object on
+// the R side carries them. printFeatureSpace() prints the bounds of a node for
+// the verbose output.
 
 #include "utils.h"
 
@@ -152,4 +154,33 @@ Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows) {
   columns.attr("class") = "data.frame";
   columns.attr("row.names") = Rcpp::IntegerVector::create(NA_INTEGER, -static_cast<int>(nRows));
   return columns;
+}
+
+Rcpp::List featureInfo(const Rcpp::DataFrame &X) {
+
+  const size_t nFeatures = X.ncol();
+  Rcpp::List features(nFeatures);
+
+  for (size_t i = 0; i < nFeatures; i++) {
+    const SEXP column = X[i];
+
+    std::string type;
+    SEXP levels = R_NilValue;
+
+    if (Rf_isFactor(column)) {
+      type = "factor";
+      levels = Rf_getAttrib(column, R_LevelsSymbol);
+    } else if (TYPEOF(column) == INTSXP) {
+      type = "integer";
+    } else if (TYPEOF(column) == LGLSXP) {
+      type = "logical";
+    } else {
+      type = "numeric";
+    }
+
+    features[i] = Rcpp::List::create(Rcpp::Named("type") = type, Rcpp::Named("levels") = levels);
+  }
+
+  features.names() = X.names();
+  return features;
 }
