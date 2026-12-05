@@ -138,7 +138,6 @@ rpartTree <- rpart(quartile ~ ., data = data.frame(features, quartile = quartile
 best <- rpartTree$cptable[which.min(rpartTree$cptable[, "xerror"]), "CP"]
 rpartTree <- prune(rpartTree, cp = best)
 classError(predict(rpartTree, features[-train, ], type = "class"), quartile[-train])
-devtools::load_all()
 
 # ---------------------------------------------------------------------------
 # 5. Overige mogelijkheden
