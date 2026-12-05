@@ -120,3 +120,78 @@ test_that("wrong input is refused", {
   expect_error(pruneTree(pruneSequence(rooms.tree), -1), "at least 0")
   expect_output(print(pruneSequence(rooms.tree)), "Pruning sequence of a tree with")
 })
+# The cross-validated errors for given folds, written out as a plain loop
+referenceCV <- function(sequence, X, y, fold) {
+  steps <- sequence$steps
+  at <- c(sqrt(steps$alpha[-nrow(steps)] * steps$alpha[-1]), 1e300)
+  errors <- matrix(NA_real_, nrow(X), nrow(steps))
+  for (v in unique(fold)) {
+    out <- fold == v
+    grown <- classificationTree(X[!out, ], y[!out], unname(sequence$tree$monotone), sequence$tree$control$minLeafSize)
+    for (k in seq_len(nrow(steps))) {
+      pruned <- ict(pruneTree(pruneSequence(grown), at[k]))
+      errors[out, k] <- abs(as.integer(predict(pruned, X[out, ])) - as.integer(y[out]))
+    }
+  }
+  list(error = colMeans(errors), se = apply(errors, 2, sd) / sqrt(nrow(X)))
+}
+
+test_that("cross-validation agrees with a plain loop over the folds", {
+  for (name in c("boston", "cpus", "rooms")) {
+    case <- benchmarks[[name]]
+    sequence <- pruneSequence(case$tree)
+    set.seed(17)
+    selected <- selectTree(sequence, case$X, case$y, folds = 5)
+    prune <- selected$control$prune
+    reference <- referenceCV(sequence, case$X, case$y, prune$fold)
+
+    expect_equal(prune$table$cvError, reference$error, tolerance = 1e-12)
+    expect_equal(prune$table$cvSE, reference$se, tolerance = 1e-12)
+    expect_identical(sort(unique(prune$fold)), 1:5)
+    expect_equal(as.vector(table(prune$fold)), rep(nrow(case$X) %/% 5, 5) + (seq_len(5) <= nrow(case$X) %% 5))
+
+    # The lowest error is selected, the smallest tree on a tie
+    best <- which(prune$table$cvError == min(prune$table$cvError))
+    expect_identical(which(prune$table$selected), max(best))
+    expect_identical(prune$alpha, sequence$steps$alpha[max(best)])
+
+    # The result is the ICT version of the tree of the selected step
+    expected <- ict(pruneTree(sequence, prune$alpha))
+    expect_identical(selected$nodes, expected$nodes)
+    expect_equal(nrow(monotoneViolations(selected)), 0)
+    expectConsistentPredictions(selected, case$X, case$y)
+  }
+})
+
+test_that("the one-standard-error rule never selects a larger tree", {
+  for (case in benchmarks) {
+    sequence <- pruneSequence(case$tree)
+    set.seed(18)
+    lowest <- selectTree(sequence, case$X, case$y)
+    set.seed(18)
+    oneSE <- selectTree(sequence, case$X, case$y, se = 1)
+    expect_identical(lowest$control$prune$fold, oneSE$control$prune$fold)
+    expect_gte(oneSE$control$prune$alpha, lowest$control$prune$alpha)
+    table <- oneSE$control$prune$table
+    lowestRow <- which(lowest$control$prune$table$selected)
+    expect_lte(table$cvError[table$selected], table$cvError[lowestRow] + table$cvSE[lowestRow] + 1e-12)
+  }
+})
+
+test_that("a seed makes the selection reproducible", {
+  sequence <- pruneSequence(rooms.tree)
+  set.seed(19)
+  first <- selectTree(sequence, rooms.X, boston.y)
+  set.seed(19)
+  expect_identical(selectTree(sequence, rooms.X, boston.y), first)
+})
+
+test_that("wrong input to selectTree() is refused", {
+  sequence <- pruneSequence(rooms.tree)
+  expect_error(selectTree(rooms.tree, rooms.X, boston.y), "pruning sequence")
+  expect_error(selectTree(sequence, rooms.X["rm"], boston.y), "features of the tree")
+  expect_error(selectTree(sequence, rooms.X, boston.y[-1]), "one label per row")
+  expect_error(selectTree(sequence, rooms.X, factor(boston.y, levels = rev(levels(boston.y)))), "classes of the tree")
+  expect_error(selectTree(sequence, rooms.X, boston.y, folds = 1), "folds")
+  expect_error(selectTree(sequence, rooms.X, boston.y, se = -1), "se must be")
+})

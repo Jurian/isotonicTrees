@@ -124,3 +124,130 @@ print.isotonicTreeSequence <- function(x, ...) {
   print(x$steps, row.names = FALSE, ...)
   invisible(x)
 }
+#' Select a tree from a pruning sequence by cross-validation
+#'
+#' Selects the complexity of a tree by V-fold cross-validation, as Breiman et
+#' al. (1984) describe it, and returns the selected tree of the sequence after
+#' [ict()]. Following section 4.4 of van de Kamp, Feelders and Barile (2009),
+#' the error of a complexity is that of the monotone tree that ICT makes from
+#' the pruned tree.
+#'
+#' The rows of the data are split at random into `folds` parts. For each part,
+#' a tree is grown on the other parts with the settings of the sequence, its
+#' pruning sequence is computed, and for every step \eqn{k} of the full
+#' sequence it is cut back at \eqn{\sqrt{\alpha_k \alpha_{k+1}}}, the
+#' geometric mean of the complexities of the step and the next one (infinity
+#' for the last step), and made monotone by [ict()]. The absolute errors of
+#' its predictions on the left-out part are added up. The cross-validated
+#' error of a step is the mean absolute error over all rows, and its standard
+#' error is the standard deviation of the absolute errors of the rows divided
+#' by the square root of the number of rows.
+#'
+#' The step with the lowest cross-validated error is selected, as in the
+#' paper. With `se = 1` the one-standard-error rule of Breiman et al. applies
+#' instead: the smallest tree whose cross-validated error is at most the
+#' lowest error plus one standard error. When several steps qualify, the
+#' smallest tree is selected.
+#'
+#' The split into parts is random, so the result depends on the state of the
+#' random number generator. Call [set.seed()] first for a reproducible result.
+#'
+#' @param sequence A pruning sequence returned by [pruneSequence()].
+#' @param X,y The data the tree of the sequence was grown on: a data frame
+#'   that holds its features and the factor with the class labels.
+#' @param folds The number of parts, at least 2 and at most the number of
+#'   rows.
+#' @param se The number of standard errors that the selected tree may lie
+#'   above the lowest cross-validated error: 0 selects the lowest error, 1
+#'   applies the one-standard-error rule.
+#' @inheritParams relabel
+#' @return The selected tree after [ict()]. Its element `control$prune` is a
+#'   list with the `method` (`"cv"`), the number of `folds`, `se`, the
+#'   selected complexity `alpha`, the `fold` of every row, and `table`, a data
+#'   frame with one row per step of the sequence: its complexity `alpha`, the
+#'   number of `leaves` of the pruned tree and of its ICT version
+#'   (`ictLeaves`), the training error of the ICT version (`error`), the
+#'   cross-validated error `cvError`, its standard error `cvSE`, and whether the
+#'   step was `selected`.
+#' @seealso [pruneSequence()], [isotonicTree()]
+#' @importFrom stats sd
+#' @export
+selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
+  if (!inherits(sequence, "isotonicTreeSequence")) {
+    stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
+  }
+  checkSolver(solver)
+  tree <- sequence$tree
+  features <- names(tree$features)
+  if (!is.data.frame(X) || !all(features %in% names(X))) {
+    stop("X must be a data frame that holds the features of the tree: ", paste(features, collapse = ", "), ".",
+         call. = FALSE)
+  }
+  if (!is.factor(y) || length(y) != nrow(X) || !identical(levels(y), tree$classes)) {
+    stop("y must be a factor with one label per row of X and the classes of the tree as levels.", call. = FALSE)
+  }
+  n <- nrow(X)
+  if (!is.numeric(folds) || length(folds) != 1 || folds != round(folds) || folds < 2 || folds > n) {
+    stop("folds must be a whole number between 2 and the number of rows.", call. = FALSE)
+  }
+  if (!is.numeric(se) || length(se) != 1 || is.na(se) || se < 0) {
+    stop("se must be a single number of at least 0.", call. = FALSE)
+  }
+
+  steps <- sequence$steps
+  nSteps <- nrow(steps)
+  # The complexity at which the trees of a fold are cut back for every step
+  at <- sqrt(steps$alpha * c(steps$alpha[-1], Inf))
+  at[nSteps] <- Inf
+
+  X <- X[features]
+  fold <- sample(rep_len(seq_len(folds), n))
+  errors <- matrix(0, n, nSteps)
+
+  for (v in seq_len(folds)) {
+    out <- fold == v
+    grown <- classificationTree(X[!out, , drop = FALSE], y[!out], unname(tree$monotone), tree$control$minLeafSize)
+    foldSequence <- pruneSequence(grown)
+    truth <- as.integer(y[out])
+    for (k in seq_len(nSteps)) {
+      pruned <- ict(pruneTree(foldSequence, if (is.finite(at[k])) at[k] else .Machine$double.xmax), solver = solver)
+      errors[out, k] <- abs(as.integer(predict(pruned, X[out, , drop = FALSE])) - truth)
+    }
+  }
+
+  # The sums of the errors are whole numbers, so ties between steps are exact
+  totals <- colSums(errors)
+  cvError <- totals / n
+  cvSE <- apply(errors, 2, sd) / sqrt(n)
+  best <- which(totals == min(totals))
+  threshold <- cvError[max(best)] + se * cvSE[max(best)]
+  selected <- max(which(cvError <= threshold + 1e-12))
+
+  ictTrees <- lapply(steps$alpha, function(alpha) ict(pruneTree(sequence, alpha), solver = solver))
+  result <- ictTrees[[selected]]
+  result$control$prune <- list(
+    method = "cv",
+    folds = folds,
+    se = se,
+    alpha = steps$alpha[selected],
+    fold = fold,
+    table = data.frame(
+      alpha = steps$alpha,
+      leaves = steps$leaves,
+      ictLeaves = vapply(ictTrees, function(t) sum(t$nodes$leaf), integer(1)),
+      error = vapply(ictTrees, function(t) treeError(t), numeric(1)),
+      cvError = cvError,
+      cvSE = cvSE,
+      selected = seq_len(nSteps) == selected
+    )
+  )
+  result
+}
+
+# The mean absolute error of a tree on its training data, from the class
+# counts and labels of its leaves
+treeError <- function(tree) {
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  counts <- as.matrix(leaves[paste0("n_", tree$classes)])
+  sum(counts * abs(outer(as.integer(leaves$label), seq_along(tree$classes), "-"))) / sum(counts)
+}
