@@ -85,6 +85,10 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
   Rcpp::CharacterVector splitVar(n), splitLevels(n);
   Rcpp::NumericVector splitValue(n);
 
+  // The level codes of an unordered factor split, counted from 1 as in R. The
+  // elements of all other nodes stay NULL.
+  Rcpp::List splitCodes(n);
+
   for (size_t k = 0; k < n; k++) {
     const Node* nd = tree->nodes[k];
 
@@ -110,11 +114,14 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
         const Rcpp::IntegerVector column = X[nd->splitCol];
         const Rcpp::CharacterVector levels = column.attr("levels");
         std::string joined;
+        Rcpp::IntegerVector codes(nd->splitLevels.size());
         for (size_t j = 0; j < nd->splitLevels.size(); j++) {
           if (j > 0) joined += ",";
           joined += Rcpp::as<std::string>(levels[nd->splitLevels[j]]);
+          codes[j] = static_cast<int>(nd->splitLevels[j] + 1);
         }
         splitLevels[k] = joined;
+        splitCodes[k] = codes;
       } else {
         splitValue[k] = nd->splitValue;
       }
@@ -131,6 +138,7 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
   columns["splitVar"] = splitVar;
   columns["splitValue"] = splitValue;
   columns["splitLevels"] = splitLevels;
+  columns["splitCodes"] = splitCodes;
 
   // The corner elements of every node: one lower and one upper bound per feature
   for (size_t i = 0; i < nFeatures; i++) {

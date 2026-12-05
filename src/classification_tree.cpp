@@ -153,7 +153,8 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //'   of observations in the node. `splitVar` names the feature an internal
 //'   node is split on. `splitValue` is the split value for an ordered feature,
 //'   where smaller values go to the left child. `splitLevels` lists the levels
-//'   that go to the left child for an unordered factor. For every feature
+//'   that go to the left child for an unordered factor, and the list column
+//'   `splitCodes` holds the codes of those levels. For every feature
 //'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 //'   the node. `label` is the class allocated to the node, which is the
 //'   smallest median of its class distribution. The `n_<class>` columns hold

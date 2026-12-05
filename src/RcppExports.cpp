@@ -38,10 +38,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// predictLeaves
+Rcpp::IntegerVector predictLeaves(const Rcpp::List& tree, const Rcpp::List& newdata, const int nRows);
+RcppExport SEXP _isotonicTrees_predictLeaves(SEXP treeSEXP, SEXP newdataSEXP, SEXP nRowsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type newdata(newdataSEXP);
+    Rcpp::traits::input_parameter< const int >::type nRows(nRowsSEXP);
+    rcpp_result_gen = Rcpp::wrap(predictLeaves(tree, newdata, nRows));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 5},
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
+    {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {NULL, NULL, 0}
 };
 

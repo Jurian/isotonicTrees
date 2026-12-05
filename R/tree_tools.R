@@ -56,6 +56,84 @@ print.isotonicTree <- function(x, ...) {
   invisible(x)
 }
 
+#' Predict with a tree
+#'
+#' Sends every row of new data down the tree and returns the label or the node
+#' number of the leaf it falls in. At a split on an ordered feature, a value
+#' below the split value goes to the left child and a value equal to the split
+#' value goes to the right child.
+#'
+#' @param object A tree returned by [classificationTree()].
+#' @param newdata A data frame that holds every feature the tree was grown on.
+#'   Other columns are ignored. A factor feature may be given as a factor or as
+#'   a character vector, and all its values must be levels the tree was grown
+#'   with. Missing values are not supported.
+#' @param type `"class"` returns the label of the leaf of every row, `"node"`
+#'   returns the node number of that leaf.
+#' @param ... Not used.
+#' @return For `type = "class"` a factor with the classes of the tree as its
+#'   levels, for `type = "node"` an integer vector. Both have one element per
+#'   row of `newdata`.
+#' @export
+predict.isotonicTree <- function(object, newdata, type = c("class", "node"), ...) {
+  type <- match.arg(type)
+
+  if (!is.data.frame(newdata)) {
+    stop("newdata must be a data frame.")
+  }
+  features <- names(object$features)
+  absent <- setdiff(features, names(newdata))
+  if (length(absent) > 0) {
+    stop("newdata lacks the features: ", paste(absent, collapse = ", "), ".")
+  }
+
+  prepared <- lapply(features, function(feature) {
+    prepareFeature(newdata[[feature]], object$features[[feature]], feature)
+  })
+  leaves <- predictLeaves(object, prepared, nrow(newdata))
+
+  if (type == "node") {
+    return(leaves)
+  }
+  nodes <- object$nodes
+  nodes$label[match(leaves, nodes$node)]
+}
+
+# Checks one column of new data against the description of its feature and
+# returns it in the form the tree was grown on. A factor gets the levels of
+# the tree, so that its level codes mean the same as during growing.
+prepareFeature <- function(values, info, feature) {
+  if (anyNA(values)) {
+    stop("Feature '", feature, "' has missing values in newdata.", call. = FALSE)
+  }
+
+  if (info$type == "factor") {
+    if (!is.factor(values) && !is.character(values)) {
+      stop("Feature '", feature, "' must be a factor or a character vector.", call. = FALSE)
+    }
+    values <- as.character(values)
+    unseen <- setdiff(values, info$levels)
+    if (length(unseen) > 0) {
+      stop("Feature '", feature, "' has levels the tree was not grown with: ",
+           paste(unseen, collapse = ", "), ".", call. = FALSE)
+    }
+    return(factor(values, levels = info$levels))
+  }
+
+  if (info$type == "logical") {
+    if (!is.logical(values)) {
+      stop("Feature '", feature, "' must be logical.", call. = FALSE)
+    }
+    return(values)
+  }
+
+  # Numeric and integer features: either kind of number is accepted
+  if (!is.numeric(values)) {
+    stop("Feature '", feature, "' must be numeric.", call. = FALSE)
+  }
+  values
+}
+
 #' The leaf pairs that violate monotonicity
 #'
 #' Selects the pairs from [leafOrder()] in which the first leaf has a higher

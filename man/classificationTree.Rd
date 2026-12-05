@@ -32,7 +32,8 @@ the structure of the tree, \code{leaf} marks the leaves and \code{n} is the numb
 of observations in the node. \code{splitVar} names the feature an internal
 node is split on. \code{splitValue} is the split value for an ordered feature,
 where smaller values go to the left child. \code{splitLevels} lists the levels
-that go to the left child for an unordered factor. For every feature
+that go to the left child for an unordered factor, and the list column
+\code{splitCodes} holds the codes of those levels. For every feature
 there is a \verb{<feature>_min} and a \verb{<feature>_max} column with the bounds of
 the node. \code{label} is the class allocated to the node, which is the
 smallest median of its class distribution. The \verb{n_<class>} columns hold

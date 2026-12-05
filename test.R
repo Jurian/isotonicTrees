@@ -122,6 +122,79 @@ rooms.tree <- classificationTree(X = rooms.X, y = boston.y, monotoneCols = c(TRU
 cat("Boston, rm and lstat:", sum(rooms.tree$nodes$leaf), "leaves,", nrow(monotoneViolations(rooms.tree)), "violating pairs\n")
 plotPartition(rooms.tree, rooms.X, boston.y, corners = TRUE, violations = TRUE, main = "Boston: rooms and flipped lstat")
 
+# --- prediction ---------------------------------------------------------------
+
+# Predicting the training data must reproduce what the grower recorded: every
+# row ends in a leaf, the class counts of the rows in a leaf equal the class
+# counts of that leaf, and every row lies within the bounds of its leaf.
+checkPredictions <- function(tree, X, y) {
+  nodes <- tree$nodes
+  leafNodes <- nodes$node[nodes$leaf]
+  leaves <- predict(tree, X, type = "node")
+  at <- match(leaves, nodes$node)
+
+  stopifnot(length(leaves) == nrow(X), all(leaves %in% leafNodes))
+
+  counts <- table(factor(leaves, levels = leafNodes), y)
+  recorded <- as.matrix(nodes[nodes$leaf, paste0("n_", tree$classes)])
+  stopifnot(all(counts == recorded))
+
+  for (feature in names(X)) {
+    x <- X[[feature]]
+    if (!is.numeric(x)) next
+    stopifnot(all(x >= nodes[[paste0(feature, "_min")]][at]), all(x < nodes[[paste0(feature, "_max")]][at]))
+  }
+
+  labels <- predict(tree, X)
+  stopifnot(is.factor(labels), identical(levels(labels), tree$classes), identical(labels, nodes$label[at]))
+}
+
+checkPredictions(iris.tree, iris.X, iris.y)
+checkPredictions(credit.tree, credit.X, credit.y)
+checkPredictions(unordered.tree, levels.X, levels.y)
+checkPredictions(ordered.tree, levels.X, levels.y)
+checkPredictions(boston.tree, boston.X, boston.y)
+checkPredictions(cpus.tree, cpus.X, cpus.y)
+checkPredictions(rooms.tree, rooms.X, boston.y)
+
+# A value equal to a split value goes to the right child, a value just below
+# it to the left child. The root of the iris tree splits Petal.Length at 2.45
+# and its left child, node 2, is a leaf.
+onSplit <- iris.X[c(1, 1), ]
+onSplit$Petal.Length <- c(2.45, 2.45 - 1e-9)
+stopifnot(identical(predict(iris.tree, onSplit, type = "node") == 2L, c(FALSE, TRUE)))
+
+# The order and the number of columns of the new data do not matter, integers
+# are accepted for a numeric feature and a factor may be given as text
+shuffled <- cbind(extra = 1, credit.X[, 4:1])
+shuffled$age <- as.integer(shuffled$age)
+shuffled$married <- as.character(shuffled$married)
+stopifnot(identical(predict(credit.tree, shuffled), predict(credit.tree, credit.X)))
+
+# A factor with its levels in another order is matched by level name
+reversed <- levels.X
+reversed$f <- factor(reversed$f, levels = c("c", "b", "a"))
+stopifnot(
+  identical(predict(unordered.tree, reversed), predict(unordered.tree, levels.X)),
+  identical(predict(ordered.tree, reversed), predict(ordered.tree, levels.X))
+)
+
+# No rows give an empty result
+stopifnot(length(predict(iris.tree, iris.X[0, ])) == 0, length(predict(iris.tree, iris.X[0, ], type = "node")) == 0)
+
+# New data the tree cannot handle is refused with an error
+fails <- function(expression) inherits(try(expression, silent = TRUE), "try-error")
+unseenLevel <- transform(credit.X[1, ], married = "widowed")
+missingValue <- transform(credit.X[1, ], income = NA_real_)
+stopifnot(
+  fails(predict(credit.tree, unseenLevel)),
+  fails(predict(credit.tree, missingValue)),
+  fails(predict(credit.tree, credit.X[, c("age", "income")])),
+  fails(predict(credit.tree, transform(credit.X, age = as.character(age)))),
+  fails(predict(credit.tree, as.matrix(credit.X)))
+)
+cat("Prediction checks passed\n")
+
 # --- isotonic regression on a partial order ----------------------------------
 
 # The example of section 4.2 of the ICT paper. Four leaves t4 to t7 in a total

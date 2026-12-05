@@ -55,9 +55,11 @@ void childFeatureSpaces(
  * @brief Describe the nodes of a tree as a list of columns, one element per node.
  *
  * The columns hold what every tree type has in common: the node and its
- * relatives, its size, its split and the bounds of its feature space. A tree
- * type adds its own columns and turns the list into a data frame with
- * asDataFrame().
+ * relatives, its size, its split and the bounds of its feature space. The
+ * levels of an unordered factor split are stored twice: as text in
+ * `splitLevels` for display, and as level codes in the list column
+ * `splitCodes` for prediction. A tree type adds its own columns and turns the
+ * list into a data frame with asDataFrame().
  *
  * @param tree The tree to describe.
  * @param X The feature data the tree was grown on. It supplies the column names and factor levels.
