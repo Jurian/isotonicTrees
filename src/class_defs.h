@@ -223,6 +223,19 @@ public:
   virtual double computeCost(const std::deque<size_t> &bucket) const = 0;
 
   /**
+   * @brief Computes the cost (impurity) of a set of rows from its class counts.
+   *
+   * The search over the subsets of an unordered factor works on the class
+   * counts per level, so it needs the cost without the rows themselves. A
+   * classification tree computes computeCost() through this method. A tree
+   * type with a numeric response would need other summaries of a set of rows.
+   *
+   * @param counts The number of rows of every class, in the order of the classes.
+   * @return The cost of the set.
+   */
+  virtual double costOfCounts(const std::vector<size_t> &counts) const = 0;
+
+  /**
    * @brief Computes the statistics that a tree type stores for a node.
    *
    * @param bucket The row indices that belong to the node.

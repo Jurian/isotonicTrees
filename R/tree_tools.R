@@ -105,7 +105,10 @@ print.isotonicTree <- function(x, ...) {
 #' Sends every row of new data down the tree and returns the label or the node
 #' number of the leaf it falls in. At a split on an ordered feature, a value
 #' below the split value goes to the left child and a value equal to the split
-#' value goes to the right child.
+#' value goes to the right child. At a split on an unordered factor, the levels
+#' listed in `splitLevels` go to the left child and all other levels, including
+#' levels that did not occur in the node when the tree was grown, go to the
+#' right child.
 #'
 #' @param object A tree returned by [classificationTree()].
 #' @param newdata A data frame that holds every feature the tree was grown on.

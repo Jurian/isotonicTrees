@@ -16,9 +16,14 @@
 // computed once per tree, and a split is tried between every two neighbouring
 // rows with different values. A factor that is marked monotone is treated as
 // ordinal and searched like an integer column on its level codes. Any other
-// factor is unordered: every subset of up to half its levels is tried as the
-// left side, so the work grows exponentially with the number of levels. A
-// logical column has a single split, with FALSE on the left.
+// factor is unordered: its class counts per level are computed once per node,
+// and only the levels that occur in the node take part. With two classes the
+// best subset is found exactly among m - 1 splits along the levels sorted by
+// their share of the first class. With more classes every subset of the m
+// levels is tried, 2^(m-1) - 1 in all, in Gray-code order so that each costs
+// only an update of the class counts. That work still grows exponentially
+// with the number of levels. A level that is absent from the node goes to the
+// right child. A logical column has a single split, with FALSE on the left.
 //
 // The longer loops call Rcpp::checkUserInterrupt() at regular intervals.
 
@@ -27,6 +32,7 @@
 
 #include <optional>
 #include <algorithm>
+#include <cstdint>
 #include <deque>
 #include <set>
 #include <string>
@@ -61,9 +67,17 @@ template <int RTYPE>
 std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
 
 /**
- * @brief Splits a column with factor values and evaluates the cost of the split.
+ * @brief Finds the best split of an unordered factor column.
  *
- * This function iterates through possible splits in a factor column, considering all combinations of factor levels.
+ * The class counts of every level are computed once for the node, and only
+ * the m levels that occur in the node take part. With two classes, the best
+ * subset is found exactly among the m - 1 splits along the levels sorted by
+ * their share of the first class. With more classes, all 2^(m-1) - 1 subsets
+ * are tried in Gray-code order, each at the cost of an update of the class
+ * counts. The left side of the returned split holds at most half of the
+ * present levels, and a level that is absent from the node goes to the right.
+ * The search is exact in both cases. It stops with an error for 64 or more
+ * present levels with more than two classes.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
@@ -239,62 +253,149 @@ template <int RTYPE>
 std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
+  const size_t nClasses = env->nClasses;
   const Rcpp::IntegerVector &x = env->X[i];
   const Rcpp::CharacterVector levels = x.attr("levels");
   const size_t nLevels = levels.length();
 
-  std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the best split point
-  SplitPoint splitPoint(SplitPoint::Type::FACTOR);
-
-  // The number of combinations grows exponentially with the number of levels
-  size_t combination = 0;
-
-  // Subsets of up to half the levels cover every two-way partition, since the
-  // complement of a subset forms the other side of the split
-  for (size_t k = 1; k <= nLevels / 2; k++) {
-
-    // Test all combinations of levels
-    std::string bitmask(k, 1);
-    bitmask.resize(nLevels, 0);
-
-    // Loop through each combination
-    do {
-      if ((combination++ & 255) == 0) Rcpp::checkUserInterrupt();
-
-      std::deque<size_t> bucket1, bucket2;
-      std::set<size_t> permutation;
-
-      for (size_t j = 0; j < n; j++) {
-        const size_t row = subIndex[j];
-        size_t level = x[row] - 1;
-
-        // If level of row is in current combination
-        if (bitmask[level]) {
-          bucket1.push_back(row);
-          permutation.insert(level);
-        } else {
-          bucket2.push_back(row);
-        }
-      }
-
-      if (bucket1.size() >= env->minLeafSize && bucket2.size() >= env->minLeafSize) {
-
-        double c1 = env->computeCost(bucket1);
-        double c2 = env->computeCost(bucket2);
-        double cost = (c1 * (bucket1.size() / static_cast<double>(n))) + (c2 * (bucket2.size() / static_cast<double>(n)));
-
-        if (!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
-          splitPoint.setSplit(cost, std::vector<size_t>(permutation.begin(), permutation.end()), bucket1, bucket2);
-          bestSplitPoint = splitPoint;  // Update the bestSplitPoint
-        }
-      }
-    } while (std::prev_permutation(bitmask.begin(), bitmask.end()));
-
+  // The class counts of every level in the node, from one pass over its rows
+  std::vector<std::vector<size_t>> levelCounts(nLevels, std::vector<size_t>(nClasses, 0));
+  std::vector<size_t> levelSize(nLevels, 0);
+  for (const size_t row : subIndex) {
+    const size_t level = x[row] - 1;
+    levelCounts[level][env->y[row] - 1]++;
+    levelSize[level]++;
   }
 
-  return bestSplitPoint;
-}
+  // Only the levels that occur in the node take part. A level that is absent
+  // from the node goes to the right child.
+  std::vector<size_t> present;
+  for (size_t level = 0; level < nLevels; level++) {
+    if (levelSize[level] > 0) present.push_back(level);
+  }
+  const size_t m = present.size();
+  if (m < 2) return std::nullopt;
 
+  std::vector<size_t> totalCounts(nClasses, 0);
+  for (const size_t level : present) {
+    for (size_t c = 0; c < nClasses; c++) totalCounts[c] += levelCounts[level][c];
+  }
+
+  // The cost of the split with the given class counts on the left side
+  std::vector<size_t> rightCounts(nClasses, 0);
+  auto splitCost = [&](const std::vector<size_t> &leftCounts, const size_t leftSize) {
+    for (size_t c = 0; c < nClasses; c++) rightCounts[c] = totalCounts[c] - leftCounts[c];
+    const double leftShare = leftSize / static_cast<double>(n);
+    return leftShare * env->costOfCounts(leftCounts) + (1.0 - leftShare) * env->costOfCounts(rightCounts);
+  };
+
+  // The best left side found, as a mark per present level
+  std::vector<bool> bestLeft;
+  double bestCost = 0.0;
+  std::vector<size_t> leftCounts(nClasses, 0);
+
+  if (nClasses == 2) {
+
+    // With two classes the impurity is the Gini index, and the best subset is
+    // one of the m - 1 splits along the levels sorted by their share of the
+    // first class (Breiman et al., 1984, theorem 4.5)
+    std::vector<size_t> order(m);
+    for (size_t j = 0; j < m; j++) order[j] = j;
+    std::sort(order.begin(), order.end(), [&](const size_t a, const size_t b) {
+      const std::vector<size_t> &countsA = levelCounts[present[a]];
+      const std::vector<size_t> &countsB = levelCounts[present[b]];
+      return countsA[0] * levelSize[present[b]] < countsB[0] * levelSize[present[a]];
+    });
+
+    size_t leftSize = 0;
+    std::vector<bool> left(m, false);
+    for (size_t j = 0; j + 1 < m; j++) {
+      const size_t level = present[order[j]];
+      left[order[j]] = true;
+      leftSize += levelSize[level];
+      for (size_t c = 0; c < nClasses; c++) leftCounts[c] += levelCounts[level][c];
+
+      if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
+        const double cost = splitCost(leftCounts, leftSize);
+        if (bestLeft.empty() || cost < bestCost) {
+          bestCost = cost;
+          bestLeft = left;
+        }
+      }
+    }
+
+  } else {
+
+    // With more than two classes every subset is tried. The last present
+    // level stays on the right, so that a subset and its complement are not
+    // both tried. The subsets of the other levels are visited in Gray-code
+    // order: each step moves one level from one side to the other, so the
+    // class counts of the left side are updated without a pass over the rows.
+    if (m - 1 >= 63) {
+      Rcpp::stop("An unordered factor with " + std::to_string(m) +
+                 " levels in one node has too many subsets to search. Convert it with ordered() or group its levels.");
+    }
+    const uint64_t nSubsets = (static_cast<uint64_t>(1) << (m - 1)) - 1;
+
+    size_t leftSize = 0;
+    std::vector<bool> left(m, false);
+    for (uint64_t step = 1; step <= nSubsets; step++) {
+      if ((step & 4095) == 0) Rcpp::checkUserInterrupt();
+
+      // The level that moves is the lowest set bit of the step number
+      size_t moved = 0;
+      while (((step >> moved) & 1) == 0) moved++;
+
+      const size_t level = present[moved];
+      left[moved] = !left[moved];
+      if (left[moved]) {
+        leftSize += levelSize[level];
+        for (size_t c = 0; c < nClasses; c++) leftCounts[c] += levelCounts[level][c];
+      } else {
+        leftSize -= levelSize[level];
+        for (size_t c = 0; c < nClasses; c++) leftCounts[c] -= levelCounts[level][c];
+      }
+
+      if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
+        const double cost = splitCost(leftCounts, leftSize);
+        if (bestLeft.empty() || cost < bestCost) {
+          bestCost = cost;
+          bestLeft = left;
+        }
+      }
+    }
+  }
+
+  if (bestLeft.empty()) return std::nullopt;
+
+  // For readability, the left side holds at most half of the present levels
+  size_t onLeft = 0;
+  for (const bool side : bestLeft) onLeft += side;
+  if (2 * onLeft > m) bestLeft.flip();
+
+  std::vector<bool> isLeft(nLevels, false);
+  std::vector<size_t> leftLevels;
+  for (size_t j = 0; j < m; j++) {
+    if (bestLeft[j]) {
+      isLeft[present[j]] = true;
+      leftLevels.push_back(present[j]);
+    }
+  }
+
+  // The rows are divided into the two children once, for the best subset
+  std::deque<size_t> bucket1, bucket2;
+  for (const size_t row : subIndex) {
+    if (isLeft[x[row] - 1]) {
+      bucket1.push_back(row);
+    } else {
+      bucket2.push_back(row);
+    }
+  }
+
+  SplitPoint splitPoint(SplitPoint::Type::FACTOR);
+  splitPoint.setSplit(bestCost, leftLevels, bucket1, bucket2);
+  return splitPoint;
+}
 template <int RTYPE>
 std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
 

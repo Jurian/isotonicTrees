@@ -39,13 +39,16 @@ std::vector<size_t> ClassificationEnv::classCounts(const std::deque<size_t> &buc
 }
 
 double ClassificationEnv::computeCost(const std::deque<size_t> &bucket) const {
-  const size_t n = bucket.size();
+  return this->costOfCounts(this->classCounts(bucket));
+}
+
+double ClassificationEnv::costOfCounts(const std::vector<size_t> &counts) const {
+  size_t n = 0;
+  for (const size_t count : counts) n += count;
 
   if (n == 0) {
-    return 0.0; // Gini index is 0 if there are no elements
+    return 0.0; // The impurity is 0 if there are no elements
   }
-
-  const std::vector<size_t> counts = this->classCounts(bucket);
 
   // The paper defines the impurity as the sum of |j - k| P_j P_k over all
   // ordered pairs of different classes j and k. The distance |j - k| counts
@@ -148,6 +151,16 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //' two classes this is the ordinary Gini index. The split with the largest
 //' reduction in impurity is chosen. A node is split only when that split lowers
 //' its impurity and both children hold at least `minLeafSize` observations.
+//'
+//' A factor that is not marked monotone is split by a subset of its levels,
+//' which goes to the left child, and the best subset is searched exactly. Only
+//' the \eqn{m} levels that occur in a node take part, and a level that does not
+//' occur goes to the right child. With two classes the search sorts the levels
+//' by their share of the first class and tries \eqn{m - 1} subsets. With more
+//' classes it tries all \eqn{2^{m-1} - 1} subsets, so the time doubles with every
+//' level: about a second per node at 24 levels. [isotonicTree()] gives a
+//' message before growing when a factor has more than 20 levels. A factor
+//' marked monotone is split along the order of its levels.
 //'
 //' @param X A data frame with one column per feature. Missing values are not
 //'   supported.

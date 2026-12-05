@@ -94,6 +94,15 @@ message names it. A plain factor that is marked monotone explicitly is
 treated as ordered by its levels, with a warning. Convert such a factor
 with \code{\link[=ordered]{ordered()}} to state its order and to silence the warning.
 
+A split on a plain factor sends a subset of its levels to the left child,
+and the best subset is searched exactly. With two classes that takes one
+pass over the levels. With more classes every subset of the levels that
+occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
+doubles with every level. A factor with more than 20 levels can make growing
+the tree slow, and a message says so before the tree is grown. Converting
+the factor with \code{\link[=ordered]{ordered()}}, when its levels have an order, or grouping its
+levels into fewer, makes the search fast.
+
 The tree can be specified by a data frame of features and a factor of
 class labels, or by a formula and a data frame, as in
 \code{isotonicTree(class ~ ., data = credit)}. The formula takes the class label

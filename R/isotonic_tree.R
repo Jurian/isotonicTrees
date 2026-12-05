@@ -22,6 +22,15 @@
 #' treated as ordered by its levels, with a warning. Convert such a factor
 #' with [ordered()] to state its order and to silence the warning.
 #'
+#' A split on a plain factor sends a subset of its levels to the left child,
+#' and the best subset is searched exactly. With two classes that takes one
+#' pass over the levels. With more classes every subset of the levels that
+#' occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
+#' doubles with every level. A factor with more than 20 levels can make growing
+#' the tree slow, and a message says so before the tree is grown. Converting
+#' the factor with [ordered()], when its levels have an order, or grouping its
+#' levels into fewer, makes the search fast.
+#'
 #' The tree can be specified by a data frame of features and a factor of
 #' class labels, or by a formula and a data frame, as in
 #' `isotonicTree(class ~ ., data = credit)`. The formula takes the class label
@@ -81,6 +90,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, prune =
   prune <- match.arg(prune)
   checkSolver(solver)
   monotoneCols <- monotoneColumns(x, monotone)
+  slowFactorMessage(x, y, monotoneCols)
   grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
   if (prune == "none") {
     return(ict(grown, solver = solver))
@@ -100,6 +110,34 @@ isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, prun
   frame <- formulaColumns(x, data)
   isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, prune = prune,
                        folds = folds, se = se, solver = solver, verbose = verbose)
+}
+
+# The number of levels above which the search over the subsets of an
+# unordered factor becomes slow. One split of a node then tries more than
+# 2^20 subsets, which takes a noticeable time per node, and cross-validation
+# repeats it for every fold.
+slowFactorLevels <- 20
+
+# Tells the user before growing when an unordered factor will make the split
+# search slow: a factor that is not constrained, with more levels in the data
+# than slowFactorLevels, when there are more than two classes. With two
+# classes the search takes a shortcut and stays fast.
+slowFactorMessage <- function(X, y, monotoneCols) {
+  if (nlevels(y) <= 2) {
+    return(invisible(character(0)))
+  }
+  present <- vapply(X, function(x) if (is.factor(x)) length(unique(x[!is.na(x)])) else 0L, integer(1))
+  slow <- names(X)[!monotoneCols & present > slowFactorLevels]
+  if (length(slow) > 0) {
+    subsets <- format(2^(present[slow] - 1) - 1, big.mark = ",", scientific = FALSE, trim = TRUE)
+    message("The unordered factor", if (length(slow) > 1) "s", " ",
+            paste0("'", slow, "' (", present[slow], " levels)", collapse = ", "),
+            " will make growing the tree slow: a split on ", if (length(slow) > 1) "such a factor" else "it",
+            " tries every subset of its levels, up to ", paste(subsets, collapse = " and "),
+            " in a node. The result is exact, so please wait, or convert the factor with ordered() if its levels ",
+            "have an order, or group its levels into fewer.")
+  }
+  invisible(slow)
 }
 
 # Splits data into the features and the class labels that a formula names.

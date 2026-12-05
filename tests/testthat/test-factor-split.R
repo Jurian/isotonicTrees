@@ -1,0 +1,109 @@
+# The impurity of the paper from class counts
+impurityOf <- function(counts) {
+  share <- cumsum(counts)[-length(counts)] / sum(counts)
+  2 * sum(share * (1 - share))
+}
+
+# The lowest cost of any split of a set of rows on a factor, by trying every
+# subset of the levels that occur in the rows
+bestSubsetCost <- function(f, y, minLeafSize) {
+  present <- unique(as.character(f))
+  best <- Inf
+  if (length(present) < 2) return(best)
+  for (code in seq_len(2^(length(present) - 1) - 1)) {
+    left <- f %in% present[bitwAnd(code, 2^(seq_along(present) - 1)) > 0]
+    if (sum(left) < minLeafSize || sum(!left) < minLeafSize) next
+    cost <- mean(left) * impurityOf(table(y[left])) + mean(!left) * impurityOf(table(y[!left]))
+    best <- min(best, cost)
+  }
+  best
+}
+
+# The rows of every node of a tree on one unordered factor
+rowsOfFactorNodes <- function(tree, f) {
+  nodes <- tree$nodes
+  rows <- vector("list", nrow(nodes))
+  rows[[which(is.na(nodes$parent))]] <- seq_along(f)
+  for (k in seq_len(nrow(nodes))) {
+    if (nodes$leaf[k]) next
+    goLeft <- as.integer(f[rows[[k]]]) %in% nodes$splitCodes[[k]]
+    rows[[match(nodes$left[k], nodes$node)]] <- rows[[k]][goLeft]
+    rows[[match(nodes$right[k], nodes$node)]] <- rows[[k]][!goLeft]
+  }
+  rows
+}
+
+# Random data on one factor, with two unused levels at the end
+randomFactorData <- function(n, nLevels, nClasses) {
+  used <- paste0("l", seq_len(nLevels))
+  f <- factor(sample(used, n, replace = TRUE), levels = c(used, "unused1", "unused2"))
+  effect <- rnorm(nLevels)[as.integer(f)]
+  y <- cut(effect + rnorm(n, sd = 0.7), nClasses, labels = paste0("c", seq_len(nClasses)))
+  list(X = data.frame(f = f), y = y)
+}
+
+test_that("every split on an unordered factor is the best subset of the levels in its node", {
+  set.seed(23)
+  for (repetition in 1:24) {
+    nClasses <- c(2, 3, 4)[repetition %% 3 + 1]
+    data <- randomFactorData(n = 120, nLevels = sample(3:8, 1), nClasses = nClasses)
+    minLeafSize <- 5
+    tree <- classificationTree(data$X, data$y, FALSE, minLeafSize)
+    nodes <- tree$nodes
+    rows <- rowsOfFactorNodes(tree, data$X$f)
+    expect_identical(lengths(rows), as.integer(nodes$n))
+
+    for (k in seq_len(nrow(nodes))) {
+      if (length(rows[[k]]) < 2 * minLeafSize) next
+      best <- bestSubsetCost(data$X$f[rows[[k]]], data$y[rows[[k]]], minLeafSize)
+      if (nodes$leaf[k]) {
+        expect_false(best < nodes$gini[k] - 1e-12)
+      } else {
+        children <- match(c(nodes$left[k], nodes$right[k]), nodes$node)
+        chosen <- sum(nodes$n[children] * nodes$gini[children]) / nodes$n[k]
+        expect_lt(abs(chosen - best), 1e-12)
+        # The left side holds at most half of the levels in the node, and no
+        # level that is absent from it
+        present <- unique(as.integer(data$X$f[rows[[k]]]))
+        expect_true(all(nodes$splitCodes[[k]] %in% present))
+        expect_lte(2 * length(nodes$splitCodes[[k]]), length(present))
+      }
+    }
+    expectConsistentPredictions(tree, data$X, data$y)
+  }
+})
+
+test_that("a level that did not occur in a node goes to the right child", {
+  set.seed(24)
+  data <- randomFactorData(n = 200, nLevels = 6, nClasses = 3)
+  tree <- classificationTree(data$X, data$y, FALSE, 5)
+  expect_false(any(unlist(tree$nodes$splitCodes) %in% match(c("unused1", "unused2"), levels(data$X$f))))
+
+  # A row with an unused level goes right at every split
+  nodes <- tree$nodes
+  k <- which(is.na(nodes$parent))
+  while (!nodes$leaf[k]) k <- match(nodes$right[k], nodes$node)
+  newRow <- data.frame(f = factor("unused1", levels = levels(data$X$f)))
+  expect_identical(predict(tree, newRow, type = "node"), nodes$node[k])
+})
+
+test_that("a message warns about an unordered factor with many levels", {
+  many <- data.frame(f = factor(paste0("l", rep(1:30, 2))), z = 1:60)
+  four <- factor(rep(c("a", "b", "c", "d"), 15))
+  two <- factor(rep(c("a", "b"), 30))
+  expect_message(slowFactorMessage(many, four, c(FALSE, TRUE)), "'f' \\(30 levels\\)")
+  expect_message(slowFactorMessage(many, four, c(FALSE, TRUE)), "536,870,911")
+  expect_silent(slowFactorMessage(many, two, c(FALSE, TRUE)))
+  expect_silent(slowFactorMessage(many, four, c(TRUE, TRUE)))
+  expect_silent(slowFactorMessage(transform(many, f = factor(paste0("l", rep(1:20, 3)))), four, c(FALSE, TRUE)))
+  # Only the levels that occur in the data count
+  expect_silent(slowFactorMessage(transform(many, f = factor(rep(c("l1", "l2"), 30), levels = paste0("l", 1:30))),
+                                  four, c(FALSE, TRUE)))
+  # An ordered factor is constrained by default, so it is searched along its order
+  ordered <- transform(many, f = factor(f, ordered = TRUE))
+  expect_identical(slowFactorMessage(ordered, four, c(TRUE, TRUE)), character(0))
+
+  set.seed(25)
+  data <- randomFactorData(n = 150, nLevels = 21, nClasses = 3)
+  expect_message(isotonicTree(data$X, data$y, minLeafSize = 40, prune = "none"), "'f' \\(21 levels\\)")
+})

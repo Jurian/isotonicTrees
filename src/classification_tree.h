@@ -48,6 +48,17 @@ public:
   double computeCost(const std::deque<size_t> &bucket) const override;
 
   /**
+   * @brief Calculates the impurity of a set of rows from its class counts.
+   *
+   * The same impurity as computeCost(), computed from the number of rows of
+   * every class.
+   *
+   * @param counts The number of rows of every class, in the order of the factor levels.
+   * @return The impurity, 0 when there are no rows.
+   */
+  double costOfCounts(const std::vector<size_t> &counts) const override;
+
+  /**
    * @brief Calculates the impurity and re-substitution error for a given bucket.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
