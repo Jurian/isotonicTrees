@@ -422,3 +422,84 @@ checkPredictions(ordered.credit.tree, credit.ordered, credit.y)
 print(ordered.credit.tree)
 plot(ordered.credit.tree, main = "Credit with ordered factors")
 cat("Relabelling checks passed\n")
+
+# --- the solver argument ------------------------------------------------------
+
+# The quadratic programming solver gives the same labels as the built-in one
+for (name in c("paper", "boston", "cpus", "rooms")) {
+  grown <- get(paste0(name, ".tree"))
+  exact <- relabel(grown)
+  quadratic <- relabel(grown, solver = isotonicRegressionQP)
+  stopifnot(identical(quadratic$nodes$label, exact$nodes$label), quadratic$control$solver == "custom",
+            exact$control$solver == "maxflow")
+}
+stopifnot(identical(
+  isotonicTree(boston.X, boston.y, minLeafSize = 20, solver = isotonicRegressionQP)$nodes,
+  isotonicTree(boston.X, boston.y, minLeafSize = 20)$nodes
+))
+
+# A solver receives the shares, the leaf sizes and the reversed pairs counted from 1
+seen <- list()
+recordingSolver <- function(values, weights, pairs) {
+  seen[[length(seen) + 1]] <<- list(values = values, weights = weights, pairs = pairs)
+  isotonicRegression(values, weights, pairs)
+}
+relabel(paper.tree, solver = recordingSolver)
+stopifnot(
+  length(seen) == 2,
+  all.equal(seen[[1]]$values, c(35 / 55, 5 / 25, 10 / 35, 0)),
+  all.equal(seen[[2]]$values, c(50 / 55, 10 / 25, 30 / 35, 10 / 35)),
+  identical(seen[[1]]$weights, c(55, 25, 35, 35)),
+  identical(seen[[1]]$pairs, cbind(2:4, 1:3))
+)
+
+# A solver that returns the wrong thing is refused, and an unknown name too
+stopifnot(
+  fails(relabel(paper.tree, solver = function(values, weights, pairs) values[-1])),
+  fails(relabel(paper.tree, solver = function(values, weights, pairs) rep(NA_real_, length(values)))),
+  fails(relabel(paper.tree, solver = "pava")),
+  fails(isotonicTree(boston.X, boston.y, solver = 42))
+)
+cat("Solver checks passed\n")
+
+# An approximate solver gives the exact labels when its error stays within
+# 1 / (4n), also at a tie: here the two leaves pool to a share of exactly 1/2
+tie.tree <- structure(list(
+  nodes = data.frame(
+    node = 1:3, parent = c(NA, 1L, 1L), left = c(2L, NA, NA), right = c(3L, NA, NA),
+    leaf = c(FALSE, TRUE, TRUE), n = c(8L, 4L, 4L),
+    label = factor(c("1", "2", "1"), levels = c("1", "2")),
+    n_1 = c(4, 1, 3), n_2 = c(4, 3, 1)
+  ),
+  leafOrder = data.frame(lower = 2L, upper = 3L),
+  monotone = c(X1 = TRUE), classes = c("1", "2"),
+  features = list(X1 = list(type = "numeric", levels = NULL)),
+  control = list(minLeafSize = 1L)
+), class = "isotonicTree")
+stopifnot(identical(as.character(relabel(tie.tree)$nodes$label), c("1", "1", "1")))
+
+# Solvers that miss the exact answer by up to 0.8 / (4n), downwards or at random
+observationsOf <- function(tree) sum(tree$nodes$n[tree$nodes$leaf])
+slightlyLow <- function(n) function(values, weights, pairs) isotonicRegression(values, weights, pairs) - 0.8 / (4 * n)
+slightlyNoisy <- function(n) function(values, weights, pairs) {
+  isotonicRegression(values, weights, pairs) + runif(length(values), -0.8, 0.8) / (4 * n)
+}
+set.seed(14)
+for (name in c("tie", "paper", "boston", "cpus", "rooms")) {
+  grown <- get(paste0(name, ".tree"))
+  n <- observationsOf(grown)
+  exact <- relabel(grown)$nodes$label
+  stopifnot(
+    identical(relabel(grown, solver = slightlyLow(n))$nodes$label, exact),
+    identical(relabel(grown, solver = slightlyNoisy(n))$nodes$label, exact)
+  )
+}
+
+# A solver that misses by far more than 1 / (2n) can change the labels. This
+# one ignores the constraints, so the leaves keep the labels from growing.
+ignoresOrder <- function(values, weights, pairs) values
+stopifnot(
+  identical(relabel(boston.tree, solver = ignoresOrder)$nodes$label, boston.tree$nodes$label),
+  !identical(relabel(boston.tree, solver = ignoresOrder)$nodes$label, relabel(boston.tree)$nodes$label)
+)
+cat("Tolerance checks passed\n")

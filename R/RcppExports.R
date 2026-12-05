@@ -98,7 +98,7 @@ predictLeaves <- function(tree, newdata, nRows) {
     .Call(`_isotonicTrees_predictLeaves`, tree, newdata, nRows)
 }
 
-relabelLeaves <- function(tree) {
-    .Call(`_isotonicTrees_relabelLeaves`, tree)
+relabelLeaves <- function(tree, solver) {
+    .Call(`_isotonicTrees_relabelLeaves`, tree, solver)
 }
 

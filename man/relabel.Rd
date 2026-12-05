@@ -4,16 +4,19 @@
 \alias{relabel}
 \title{Make a tree monotone by relabelling its leaves}
 \usage{
-relabel(tree)
+relabel(tree, solver = "maxflow")
 }
 \arguments{
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+
+\item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
+exact solver, or a function as described above.}
 }
 \value{
 The tree with the new labels of the leaves in the column \code{label} of
 \code{nodes}. The column \code{grownLabel} holds the labels from growing. Internal
 nodes keep their labels. The element \code{control} records
-\code{relabelled = TRUE}.
+\code{relabelled = TRUE} and the solver: \code{"maxflow"} or \code{"custom"}.
 }
 \description{
 Changes the labels of the leaves so that no pair of leaves violates
@@ -25,9 +28,22 @@ of van de Kamp, Feelders and Barile, 2009).
 For every class threshold, the share of each leaf with a class at or below
 the threshold is adjusted by an antitonic regression over the order on the
 leaves (see \code{\link[=leafOrder]{leafOrder()}}), with the leaf sizes as weights. Every leaf is
-then allocated to the smallest median of its adjusted class distribution. A
+then allocated to the smallest median of its adjusted class distribution,
+the smallest class whose adjusted share reaches one half (equation 7 of the
+paper). The comparison allows a margin of \verb{1 / (4n)} for \code{n} observations.
+No exact share lies within that margin below one half, so the labels are
+those of the paper, while rounding errors cannot move a share across. A
 tree that is already monotone keeps its labels.
 
 The tree is not pruned. Two sibling leaves can therefore end up with the
 same label.
+
+The antitonic regression is computed by the exact solver of
+\code{\link[=isotonicRegression]{isotonicRegression()}} unless another solver is given. A solver is a
+function with the arguments \code{values}, \code{weights} and \code{pairs} of
+\code{\link[=isotonicRegression]{isotonicRegression()}} that returns one fitted value per element, such as
+\code{\link[=isotonicRegressionQP]{isotonicRegressionQP()}}. It is called once per class threshold, with
+\code{pairs} as a two-column matrix of element positions counted from 1. A
+solver that is accurate to within \verb{1 / (4n)} gives the same labels as the
+exact one. A less accurate solver can give a different labelling.
 }

@@ -4,7 +4,14 @@
 \alias{isotonicTree}
 \title{Grow an isotonic classification tree}
 \usage{
-isotonicTree(X, y, monotone = TRUE, minLeafSize = 7, verbose = FALSE)
+isotonicTree(
+  X,
+  y,
+  monotone = TRUE,
+  minLeafSize = 7,
+  solver = "maxflow",
+  verbose = FALSE
+)
 }
 \arguments{
 \item{X}{A data frame with one column per feature. Missing values are not
@@ -18,6 +25,9 @@ order, a logical vector with one element per column of \code{X}, or the names
 of the monotone features.}
 
 \item{minLeafSize}{The minimum number of observations in a leaf.}
+
+\item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
+exact solver, or a function as described above.}
 
 \item{verbose}{Whether the splits and leaves are printed while the tree is
 grown.}

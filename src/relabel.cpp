@@ -10,17 +10,60 @@
 // threshold. A leaf is allocated to the first threshold at which its adjusted
 // share reaches one half.
 //
+// The solver is the exact solver of isotonic_regression.h, unless the user
+// passes an R function. Such a function is called back through
+// Rcpp::Function with the pairs as a matrix counted from 1, and its result is
+// checked before it is used.
+//
 // The function is called from relabel() in R, which keeps the labels from
 // growing next to the new ones.
 
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
 #include "relabel.h"
 #include "isotonic_regression.h"
 
+/**
+ * @brief Run a solver written in R and check its result.
+ *
+ * @param solver The R function, with the signature of isotonicRegression().
+ * @param shares The values to fit, one per leaf.
+ * @param weights The weight of every leaf.
+ * @param pairs The constraints as a two-column matrix counted from 1.
+ * @return The fitted value of every leaf.
+ */
+static std::vector<double> callSolver(
+    const Rcpp::Function &solver,
+    const std::vector<double> &shares,
+    const Rcpp::NumericVector &weights,
+    const Rcpp::IntegerMatrix &pairs) {
+
+  const Rcpp::NumericVector values(shares.begin(), shares.end());
+  const Rcpp::RObject result = solver(values, weights, pairs);
+
+  if (!Rf_isNumeric(result) || Rf_xlength(result) != static_cast<R_xlen_t>(shares.size())) {
+    Rcpp::stop("The solver must return a numeric vector with one value per leaf.");
+  }
+
+  const Rcpp::NumericVector fitted = Rcpp::as<Rcpp::NumericVector>(result);
+  for (const double value : fitted) {
+    if (!std::isfinite(value)) {
+      Rcpp::stop("The solver returned a value that is missing or not finite.");
+    }
+  }
+
+  return std::vector<double>(fitted.begin(), fitted.end());
+}
+
 // [[Rcpp::export]]
-Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree) {
+Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+
+  const bool custom = !solver.isNULL();
+  if (custom && !Rf_isFunction(solver)) {
+    Rcpp::stop("solver must be NULL or a function.");
+  }
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::List order = tree["leafOrder"];
@@ -84,11 +127,29 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree) {
     pairs.emplace_back(positionOf[upper[p]], positionOf[lower[p]]);
   }
 
-  // A pooled share is a ratio of whole numbers with a denominator of at most
-  // the number of observations, so it lies at least 1 / (2n) away from one
-  // half unless it equals one half. The tolerance absorbs the rounding of the
-  // solver without moving any share that truly lies below one half.
-  const double tolerance = 1e-9;
+  // The same constraints for a solver written in R: a matrix counted from 1
+  Rcpp::IntegerMatrix pairMatrix(pairs.size(), 2);
+  for (size_t p = 0; p < pairs.size(); p++) {
+    pairMatrix(p, 0) = static_cast<int>(pairs[p].first + 1);
+    pairMatrix(p, 1) = static_cast<int>(pairs[p].second + 1);
+  }
+  const Rcpp::NumericVector weightVector(weights.begin(), weights.end());
+
+  // The allocation rule is equation (7) of the ICT paper: the smallest class
+  // whose adjusted share reaches one half. Every value of the exact
+  // regression is the mean share of a block of leaves, weighted by the leaf
+  // sizes, so it is a ratio a / b of whole numbers with b at most n, the number
+  // of observations in the leaves. A ratio below one half has 2a <= b - 1 and
+  // therefore lies at least 1 / (2n) below one half. No exact value lies in
+  // [0.5 - 1 / (4n), 0.5), so testing against 0.5 - 1 / (4n) gives the labels
+  // of the paper. The margin absorbs rounding, and it gives the same labels
+  // for any solver that is accurate to within 1 / (4n), ties at exactly one
+  // half included. The argument needs whole-number leaf sizes as weights.
+  double observations = 0.0;
+  for (size_t l = 0; l < nLeaves; l++) {
+    observations += weights[l];
+  }
+  const double tolerance = 1.0 / (4.0 * observations);
 
   std::vector<double> cumulative(nLeaves, 0.0);
   std::vector<double> shares(nLeaves, 0.0);
@@ -104,7 +165,12 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree) {
       shares[l] = cumulative[l] / weights[l];
     }
 
-    const std::vector<double> fitted = solveIsotonicRegression(shares, weights, pairs);
+    std::vector<double> fitted;
+    if (custom) {
+      fitted = callSolver(Rcpp::Function(solver), shares, weightVector, pairMatrix);
+    } else {
+      fitted = solveIsotonicRegression(shares, weights, pairs);
+    }
 
     for (size_t l = 0; l < nLeaves; l++) {
       if (!allocated[l] && fitted[l] >= 0.5 - tolerance) {

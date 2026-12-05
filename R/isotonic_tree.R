@@ -25,17 +25,28 @@
 #' @param minLeafSize The minimum number of observations in a leaf.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
+#' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
 #'   [classificationTree()]. The column `grownLabel` of `nodes` holds the
 #'   labels the leaves had before relabelling.
 #' @seealso [predict.isotonicTree()], [plot.isotonicTree()]
 #' @export
-isotonicTree <- function(X, y, monotone = TRUE, minLeafSize = 7, verbose = FALSE) {
+isotonicTree <- function(X, y, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE) {
   if (!is.data.frame(X)) {
     stop("X must be a data frame.")
   }
+  checkSolver(solver)
   monotoneCols <- monotoneColumns(X, monotone)
-  relabel(classificationTree(X, y, monotoneCols, minLeafSize, verbose))
+  relabel(classificationTree(X, y, monotoneCols, minLeafSize, verbose), solver = solver)
+}
+
+# Stops unless solver names a built-in solver or is a function.
+checkSolver <- function(solver) {
+  if (!is.function(solver) && !identical(solver, "maxflow")) {
+    stop("solver must be \"maxflow\" or a function with the arguments (values, weights, pairs) of ",
+         "isotonicRegression().", call. = FALSE)
+  }
+  invisible(solver)
 }
 
 # Turns the argument monotone of isotonicTree() into one logical value per
@@ -83,20 +94,36 @@ monotoneColumns <- function(X, monotone) {
 #' For every class threshold, the share of each leaf with a class at or below
 #' the threshold is adjusted by an antitonic regression over the order on the
 #' leaves (see [leafOrder()]), with the leaf sizes as weights. Every leaf is
-#' then allocated to the smallest median of its adjusted class distribution. A
+#' then allocated to the smallest median of its adjusted class distribution,
+#' the smallest class whose adjusted share reaches one half (equation 7 of the
+#' paper). The comparison allows a margin of `1 / (4n)` for `n` observations.
+#' No exact share lies within that margin below one half, so the labels are
+#' those of the paper, while rounding errors cannot move a share across. A
 #' tree that is already monotone keeps its labels.
 #'
 #' The tree is not pruned. Two sibling leaves can therefore end up with the
 #' same label.
 #'
+#' The antitonic regression is computed by the exact solver of
+#' [isotonicRegression()] unless another solver is given. A solver is a
+#' function with the arguments `values`, `weights` and `pairs` of
+#' [isotonicRegression()] that returns one fitted value per element, such as
+#' [isotonicRegressionQP()]. It is called once per class threshold, with
+#' `pairs` as a two-column matrix of element positions counted from 1. A
+#' solver that is accurate to within `1 / (4n)` gives the same labels as the
+#' exact one. A less accurate solver can give a different labelling.
+#'
 #' @param tree A tree returned by [classificationTree()].
+#' @param solver The isotonic regression solver: `"maxflow"` for the built-in
+#'   exact solver, or a function as described above.
 #' @return The tree with the new labels of the leaves in the column `label` of
 #'   `nodes`. The column `grownLabel` holds the labels from growing. Internal
 #'   nodes keep their labels. The element `control` records
-#'   `relabelled = TRUE`.
+#'   `relabelled = TRUE` and the solver: `"maxflow"` or `"custom"`.
 #' @export
-relabel <- function(tree) {
+relabel <- function(tree, solver = "maxflow") {
   checkTree(tree)
+  checkSolver(solver)
   nodes <- tree$nodes
 
   # The labels from growing are kept once, also when a tree is relabelled again
@@ -108,11 +135,12 @@ relabel <- function(tree) {
   }
 
   if (nrow(monotoneViolations(tree)) > 0) {
-    codes <- relabelLeaves(tree)
+    codes <- relabelLeaves(tree, if (is.function(solver)) solver else NULL)
     nodes$label <- factor(tree$classes[codes], levels = tree$classes)
   }
 
   tree$nodes <- nodes
   tree$control$relabelled <- TRUE
+  tree$control$solver <- if (is.function(solver)) "custom" else solver
   tree
 }
