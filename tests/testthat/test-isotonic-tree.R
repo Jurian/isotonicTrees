@@ -1,11 +1,11 @@
 boston.data <- data.frame(boston.X, quartile = boston.y)
 
 test_that("isotonicTree() grows a tree and runs ICT on it", {
-  expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20),
+  expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none"),
                    ict(classificationTree(boston.X, boston.y, rep(TRUE, ncol(boston.X)), 20)))
-  expect_identical(isotonicTree(boston.X, boston.y, monotone = c("rm", "lstat"), minLeafSize = 20),
-                   isotonicTree(boston.X, boston.y, monotone = names(boston.X) %in% c("rm", "lstat"), minLeafSize = 20))
-  expect_identical(isotonicTree(boston.X, boston.y, monotone = "rm", minLeafSize = 20)$monotone,
+  expect_identical(isotonicTree(boston.X, boston.y, monotone = c("rm", "lstat"), minLeafSize = 20, prune = "none"),
+                   isotonicTree(boston.X, boston.y, monotone = names(boston.X) %in% c("rm", "lstat"), minLeafSize = 20, prune = "none"))
+  expect_identical(isotonicTree(boston.X, boston.y, monotone = "rm", minLeafSize = 20, prune = "none")$monotone,
                    setNames(names(boston.X) == "rm", names(boston.X)))
 })
 
@@ -28,14 +28,14 @@ test_that("plain factors are left out of the default constraint with a message",
 })
 
 test_that("a formula gives the same tree as the data frame and the factor", {
-  formulaTree <- isotonicTree(quartile ~ ., data = boston.data, minLeafSize = 20)
-  expect_identical(formulaTree, isotonicTree(boston.X, boston.y, minLeafSize = 20))
-  expect_identical(isotonicTree(quartile ~ rm + lstat, data = boston.data, minLeafSize = 20),
-                   isotonicTree(boston.X[c("rm", "lstat")], boston.y, minLeafSize = 20))
-  expect_identical(isotonicTree(quartile ~ . - crim - zn, data = boston.data, minLeafSize = 20),
-                   isotonicTree(boston.X[setdiff(names(boston.X), c("crim", "zn"))], boston.y, minLeafSize = 20))
+  formulaTree <- isotonicTree(quartile ~ ., data = boston.data, minLeafSize = 20, prune = "none")
+  expect_identical(formulaTree, isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none"))
+  expect_identical(isotonicTree(quartile ~ rm + lstat, data = boston.data, minLeafSize = 20, prune = "none"),
+                   isotonicTree(boston.X[c("rm", "lstat")], boston.y, minLeafSize = 20, prune = "none"))
+  expect_identical(isotonicTree(quartile ~ . - crim - zn, data = boston.data, minLeafSize = 20, prune = "none"),
+                   isotonicTree(boston.X[setdiff(names(boston.X), c("crim", "zn"))], boston.y, minLeafSize = 20, prune = "none"))
   expect_identical(isotonicTree(quartile ~ rm + lstat + chas, data = boston.data, monotone = c("rm", "lstat"),
-                                minLeafSize = 20)$monotone,
+                                minLeafSize = 20, prune = "none")$monotone,
                    c(rm = TRUE, lstat = TRUE, chas = FALSE))
   expect_identical(predict(formulaTree, boston.data), predict(formulaTree, boston.X))
 })
@@ -50,4 +50,23 @@ test_that("formulas that are not supported, and other wrong calls, are refused",
   expect_error(isotonicTree(quartile ~ rm, data = boston.data, monotone = "lstat"), "monotone names columns")
   expect_error(isotonicTree(as.matrix(boston.X), boston.y), "x must be a data frame or a formula")
   expect_warning(isotonicTree(quartile ~ rm, data = boston.data, minleafsize = 3), "minleafsize")
+})
+
+test_that("by default the size of the tree is selected by cross-validation", {
+  set.seed(20)
+  selected <- isotonicTree(boston.X, boston.y, minLeafSize = 20)
+  set.seed(20)
+  expected <- selectTree(pruneSequence(classificationTree(boston.X, boston.y, rep(TRUE, ncol(boston.X)), 20)),
+                         boston.X, boston.y)
+  expect_identical(selected, expected)
+  expect_lte(sum(selected$nodes$leaf), sum(isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none")$nodes$leaf))
+  expect_output(print(selected), "Selected by 10-fold cross-validation: alpha")
+
+  set.seed(21)
+  viaFormula <- isotonicTree(quartile ~ ., data = boston.data, minLeafSize = 20, folds = 5, se = 1)
+  set.seed(21)
+  expect_identical(viaFormula, isotonicTree(boston.X, boston.y, minLeafSize = 20, folds = 5, se = 1))
+  expect_identical(viaFormula$control$prune$folds, 5)
+  expect_output(print(viaFormula), "1 SE rule")
+  expect_error(isotonicTree(boston.X, boston.y, prune = "holdout"), "should be one of")
 })

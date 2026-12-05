@@ -7,8 +7,8 @@ test_that("the quadratic programming solver gives the labels of the built-in sol
     expect_identical(quadratic$control$solver, "custom")
     expect_identical(exact$control$solver, "maxflow")
   }
-  expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20, solver = isotonicRegressionQP)$nodes,
-                   isotonicTree(boston.X, boston.y, minLeafSize = 20)$nodes)
+  expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none", solver = isotonicRegressionQP)$nodes,
+                   isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none")$nodes)
 })
 
 test_that("a solver receives the shares, the leaf sizes and the reversed pairs counted from 1", {

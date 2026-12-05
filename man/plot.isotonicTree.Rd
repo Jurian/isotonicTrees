@@ -61,6 +61,7 @@ is made by \code{\link[=plotPartition]{plotPartition()}}.
 \examples{
 volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+set.seed(1)
 tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 plot(tree)
 plot(tree, type = "partition", X = data, y = data$volume)

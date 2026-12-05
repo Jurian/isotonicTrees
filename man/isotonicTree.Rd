@@ -13,6 +13,9 @@ isotonicTree(x, ...)
   y,
   monotone = TRUE,
   minLeafSize = 7,
+  prune = c("cv", "none"),
+  folds = 10,
+  se = 0,
   solver = "maxflow",
   verbose = FALSE,
   ...
@@ -23,6 +26,9 @@ isotonicTree(x, ...)
   data,
   monotone = TRUE,
   minLeafSize = 7,
+  prune = c("cv", "none"),
+  folds = 10,
+  se = 0,
   solver = "maxflow",
   verbose = FALSE,
   ...
@@ -43,6 +49,13 @@ monotone features.}
 
 \item{minLeafSize}{The minimum number of observations in a leaf.}
 
+\item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
+\code{"none"} to keep the grown tree.}
+
+\item{folds, se}{The number of parts for the cross-validation and the number
+of standard errors of the selection rule, as described for
+\code{\link[=selectTree]{selectTree()}}. Used only with \code{prune = "cv"}.}
+
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
 
@@ -53,15 +66,25 @@ grown.}
 }
 \value{
 An object of class \code{isotonicTree}, as described for
-\code{\link[=classificationTree]{classificationTree()}} and \code{\link[=ict]{ict()}}.
+\code{\link[=classificationTree]{classificationTree()}} and \code{\link[=ict]{ict()}}. With \code{prune = "cv"}, the element
+\code{control$prune} holds the cross-validation results described for
+\code{\link[=selectTree]{selectTree()}}.
 }
 \description{
-Grows a classification tree and makes it monotone in the features marked
-as monotone, in a single call. The tree is grown by
-\code{\link[=classificationTree]{classificationTree()}} and then made monotone by \code{\link[=ict]{ict()}}, which relabels
+Grows a classification tree, selects its size and makes it monotone in the
+features marked as monotone, in a single call. The tree is grown by
+\code{\link[=classificationTree]{classificationTree()}}. With the default \code{prune = "cv"}, its size is then
+selected by cross-validation over its cost-complexity pruning sequence, as
+\code{\link[=selectTree]{selectTree()}} describes, and the selected tree is made monotone by \code{\link[=ict]{ict()}}.
+This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
+\code{prune = "none"}, \code{\link[=ict]{ict()}} is applied to the grown tree itself. ICT relabels
 the leaves and prunes sibling leaves that end up with the same label.
 }
 \details{
+Cross-validation splits the rows at random, so the tree depends on the
+state of the random number generator. Call \code{\link[=set.seed]{set.seed()}} first for a
+reproducible result.
+
 A feature is monotone when the class label is assumed to increase with it.
 With the default \code{monotone = TRUE} every feature that has an order is
 monotone: numeric, integer and logical features and factors of class
@@ -84,13 +107,14 @@ column of \code{data} instead.
 # The volume of a tree increases with its girth and its height
 volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+set.seed(1)
 tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 tree
 predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
 
-# The same tree from a data frame of features and a factor of labels
-isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3)
+# The grown tree made monotone, without selecting its size
+isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3, prune = "none")
 }
 \seealso{
-\code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}
+\code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}, \code{\link[=selectTree]{selectTree()}}
 }

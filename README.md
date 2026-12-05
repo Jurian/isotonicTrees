@@ -9,9 +9,10 @@ van de Kamp, Feelders and Barile (2009),
 [doi:10.1007/978-3-642-03915-7_35](https://doi.org/10.1007/978-3-642-03915-7_35).
 ICT is meant for classification problems with ordered class labels, such as
 low, medium and high, in which the label is expected to increase with some or
-all of the features. The algorithm grows a classification tree and then
-relabels and prunes its leaves until the predicted label never decreases when
-a monotone feature increases. Among all monotone relabellings of the leaves,
+all of the features. The algorithm grows a classification tree, selects its
+size from the cost-complexity pruning sequence, and then relabels and prunes
+its leaves until the predicted label never decreases when a monotone feature
+increases. Among all monotone relabellings of the leaves,
 the one ICT chooses has the lowest absolute error on the training data.
 
 ## Installation
@@ -34,6 +35,7 @@ library(isotonicTrees)
 
 volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+set.seed(1)
 tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 
 tree
@@ -42,23 +44,29 @@ plot(tree, type = "partition", X = data, y = data$volume)
 predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
 ```
 
-By default every feature that has an order is treated as monotone. Plain
+By default the size of the tree is selected by 10-fold cross-validation, which
+splits the rows at random, so `set.seed()` makes the result reproducible.
+With `prune = "none"` the grown tree is made monotone without selecting its
+size. By default every feature that has an order is treated as monotone. Plain
 factors are left out of the constraint, and a factor of class `ordered` is
 monotone in the order of its levels. The argument `monotone` names the
 monotone features explicitly. The steps of ICT are also available on their
-own: `classificationTree()` grows a tree, `relabel()` relabels its leaves, and
-`ict()` relabels and prunes them.
+own: `classificationTree()` grows a tree, `pruneSequence()` and `pruneTree()`
+give its cost-complexity pruning sequence and the trees in it, `selectTree()`
+selects one by cross-validation, `relabel()` relabels the leaves of a tree,
+and `ict()` relabels and prunes them. A tree can also be selected on a
+separate validation set, as in the paper, by predicting that set with the
+ICT version of every tree of the sequence.
 
 ## Current state
 
 The package grows trees with the split criterion of the paper, the Gini index
-combined with absolute error, and runs the complete ICT algorithm of the
+combined with absolute error, selects their size by cross-validation over the
+cost-complexity pruning sequence, and runs the complete ICT algorithm of the
 paper, including relabelling, pruning of sibling leaves with the same label,
 and partial monotonicity. Trees can be printed, plotted and used for
-prediction. The cost-complexity pruning sequence that the paper uses to select
-the size of a tree has not been implemented yet, so a tree is currently grown
-until `minLeafSize` stops it. The package is work in progress and its
-interface may still change.
+prediction. The package is work in progress and its interface may still
+change.
 
 I thank [Ad Feelders](https://orcid.org/0000-0003-4525-1949) for explaining
 the algorithm to me.

@@ -80,6 +80,13 @@ print.isotonicTree <- function(x, ...) {
         steps$merged, if (steps$merged == 1) " sibling pair merged" else " sibling pairs merged",
         ", leaves ", sum(nodes$leaf) + steps$merged, " -> ", sum(nodes$leaf), "\n", sep = "")
   }
+  if (!is.null(x$control$prune)) {
+    selection <- x$control$prune
+    chosen <- selection$table[selection$table$selected, ]
+    cat("Selected by ", selection$folds, "-fold cross-validation", if (selection$se > 0) paste0(" (", selection$se, " SE rule)"),
+        ": alpha ", format(signif(selection$alpha, 3)), ", CV error ", format(round(chosen$cvError, 3)),
+        " (SE ", format(round(chosen$cvSE, 3)), ")\n", sep = "")
+  }
   cat("\n")
 
   # A split column is shown only when some node uses it
@@ -114,6 +121,7 @@ print.isotonicTree <- function(x, ...) {
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 #' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+#' set.seed(1)
 #' tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 #' newdata <- data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80))
 #' predict(tree, newdata)

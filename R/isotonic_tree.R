@@ -1,9 +1,17 @@
 #' Grow an isotonic classification tree
 #'
-#' Grows a classification tree and makes it monotone in the features marked
-#' as monotone, in a single call. The tree is grown by
-#' [classificationTree()] and then made monotone by [ict()], which relabels
+#' Grows a classification tree, selects its size and makes it monotone in the
+#' features marked as monotone, in a single call. The tree is grown by
+#' [classificationTree()]. With the default `prune = "cv"`, its size is then
+#' selected by cross-validation over its cost-complexity pruning sequence, as
+#' [selectTree()] describes, and the selected tree is made monotone by [ict()].
+#' This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
+#' `prune = "none"`, [ict()] is applied to the grown tree itself. ICT relabels
 #' the leaves and prunes sibling leaves that end up with the same label.
+#'
+#' Cross-validation splits the rows at random, so the tree depends on the
+#' state of the random number generator. Call [set.seed()] first for a
+#' reproducible result.
 #'
 #' A feature is monotone when the class label is assumed to increase with it.
 #' With the default `monotone = TRUE` every feature that has an order is
@@ -32,23 +40,31 @@
 #'   order, a logical vector with one element per feature, or the names of the
 #'   monotone features.
 #' @param minLeafSize The minimum number of observations in a leaf.
+#' @param prune `"cv"` to select the size of the tree by cross-validation, or
+#'   `"none"` to keep the grown tree.
+#' @param folds,se The number of parts for the cross-validation and the number
+#'   of standard errors of the selection rule, as described for
+#'   [selectTree()]. Used only with `prune = "cv"`.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
 #' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
-#'   [classificationTree()] and [ict()].
-#' @seealso [predict.isotonicTree()], [plot.isotonicTree()]
+#'   [classificationTree()] and [ict()]. With `prune = "cv"`, the element
+#'   `control$prune` holds the cross-validation results described for
+#'   [selectTree()].
+#' @seealso [predict.isotonicTree()], [plot.isotonicTree()], [selectTree()]
 #' @examples
 #' # The volume of a tree increases with its girth and its height
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 #' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
+#' set.seed(1)
 #' tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 #' tree
 #' predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
 #'
-#' # The same tree from a data frame of features and a factor of labels
-#' isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3)
+#' # The grown tree made monotone, without selecting its size
+#' isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3, prune = "none")
 #' @export
 isotonicTree <- function(x, ...) {
   UseMethod("isotonicTree")
@@ -56,28 +72,34 @@ isotonicTree <- function(x, ...) {
 
 #' @rdname isotonicTree
 #' @export
-isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE, ...) {
+isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, prune = c("cv", "none"), folds = 10,
+                                 se = 0, solver = "maxflow", verbose = FALSE, ...) {
   chkDots(...)
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
   }
+  prune <- match.arg(prune)
   checkSolver(solver)
   monotoneCols <- monotoneColumns(x, monotone)
-  ict(classificationTree(x, y, monotoneCols, minLeafSize, verbose), solver = solver)
+  grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
+  if (prune == "none") {
+    return(ict(grown, solver = solver))
+  }
+  selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver)
 }
 
 #' @rdname isotonicTree
 #' @importFrom stats terms
 #' @export
-isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, solver = "maxflow", verbose = FALSE,
-                                 ...) {
+isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, prune = c("cv", "none"), folds = 10,
+                                 se = 0, solver = "maxflow", verbose = FALSE, ...) {
   chkDots(...)
   if (missing(data) || !is.data.frame(data)) {
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
   }
   frame <- formulaColumns(x, data)
-  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, solver = solver,
-                       verbose = verbose)
+  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, prune = prune,
+                       folds = folds, se = se, solver = solver, verbose = verbose)
 }
 
 # Splits data into the features and the class labels that a formula names.
