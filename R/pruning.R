@@ -110,10 +110,15 @@ pruneTree <- function(sequence, alpha) {
 
   # The order on the remaining leaves: every leaf is replaced by its leaf in
   # the pruned tree, since the region of that leaf covers it
-  lower <- nodes$node[leafRow[match(tree$leafOrder$lower, nodes$node)]]
-  upper <- nodes$node[leafRow[match(tree$leafOrder$upper, nodes$node)]]
-  order <- unique(data.frame(lower = lower, upper = upper)[lower != upper, , drop = FALSE])
-  row.names(order) <- NULL
+  lowerRow <- leafRow[match(tree$leafOrder$lower, nodes$node)]
+  upperRow <- leafRow[match(tree$leafOrder$upper, nodes$node)]
+  # Every pair is kept once. A pair is identified by one number, which is much
+  # faster to compare than the rows of a data frame.
+  distinct <- lowerRow != upperRow
+  lowerRow <- lowerRow[distinct]
+  upperRow <- upperRow[distinct]
+  once <- !duplicated((lowerRow - 1) * as.numeric(nrow(nodes)) + upperRow)
+  order <- data.frame(lower = nodes$node[lowerRow[once]], upper = nodes$node[upperRow[once]])
 
   nodes <- makeLeaves(nodes, kept & !internal & !nodes$leaf)
   nodes <- nodes[kept, ]

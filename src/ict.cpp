@@ -11,7 +11,9 @@
 // sibling leaves with equal labels into their parent, which gets the
 // ordinary smallest median of its own class counts, and continues while new
 // pairs arise. Merging does not change the labels of other leaves, so the
-// pairs can be merged in any order. The loop ends when no pair is violating,
+// pairs can be merged in any order. In the order on the leaves, the parent
+// takes the place of its merged children, which is applied once per round.
+// The loop ends when no pair is violating,
 // which happens at the latest when no node can be pruned any more.
 //
 // The function returns what changed. ict() in R removes the pruned nodes from
@@ -83,6 +85,13 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver) {
     pairs.emplace(rowOf[lower[p]], rowOf[upper[p]]);
   }
 
+  // The node that took the place of a merged leaf. Every other node refers to
+  // itself.
+  std::vector<int> mergedInto(nNodes);
+  for (int k = 0; k < nNodes; k++) {
+    mergedInto[k] = k;
+  }
+
   int rounds = 0;
   int merged = 0;
 
@@ -129,7 +138,9 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver) {
     }
 
     // Prune every node whose two children are leaves with the same label,
-    // until no such node is left
+    // until no such node is left. The order is needed again only in the next
+    // round, so the merges are recorded here and applied to it once.
+    bool anyPruned = false;
     bool pruned = true;
     while (pruned) {
       pruned = false;
@@ -151,18 +162,27 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver) {
         }
         labelOf[k] = smallestMedian(ownCounts);
 
-        // The parent takes the place of its children in the order
-        std::set<std::pair<int, int>> renamed;
-        for (const std::pair<int, int> &pair : pairs) {
-          const int a = (pair.first == l || pair.first == r) ? k : pair.first;
-          const int b = (pair.second == l || pair.second == r) ? k : pair.second;
-          if (a != b) renamed.emplace(a, b);
-        }
-        pairs.swap(renamed);
+        mergedInto[l] = k;
+        mergedInto[r] = k;
 
         merged++;
         pruned = true;
+        anyPruned = true;
       }
+    }
+
+    // Every merged leaf is replaced in the order by the leaf it ended up in,
+    // which can lie several merges above it
+    if (anyPruned) {
+      std::set<std::pair<int, int>> renamed;
+      for (const std::pair<int, int> &pair : pairs) {
+        int a = pair.first;
+        int b = pair.second;
+        while (mergedInto[a] != a) a = mergedInto[a];
+        while (mergedInto[b] != b) b = mergedInto[b];
+        if (a != b) renamed.emplace(a, b);
+      }
+      pairs.swap(renamed);
     }
   }
 
