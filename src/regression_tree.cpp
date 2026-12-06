@@ -1,0 +1,302 @@
+// regression_tree.cpp
+//
+// Grows a binary regression tree with the squared error as split criterion,
+// and returns it to R as an object of class `isotonicTree`. The file mirrors
+// classification_tree.cpp.
+//
+// The exported function regressionTree() validates its arguments, makes a
+// standardized copy of the response for the split search, wraps the data and
+// parameters in a RegressionEnv and creates the root node.
+// buildRegressionTree() then splits nodes recursively: it asks
+// findBestSplit() (split_logic.h) for the best improving split, derives the
+// feature spaces of the two children and recurses into them. A node without
+// an improving split becomes a leaf. Every RegressionNode computes its fitted
+// value (the mean of the response over its rows) and its sum of squared
+// errors when it is created.
+//
+// After the tree is grown, the columns shared by all tree types (utils.h) are
+// extended with the fitted value and the sum of squared errors and turned
+// into the node table, a data frame with one row per node. The returned
+// object is a list that holds the node table together with the order on the
+// leaves (leaf_order.h), the monotone features, a description of the features
+// (utils.h) and the settings of the call.
+//
+// The file-static pointer `env` gives the node constructor and the recursion
+// access to the data of the current call. regressionTree() sets it at the
+// start of a call and clears it at the end.
+
+#include <cmath>
+#include "regression_tree.h"
+
+static RegressionEnv* env;
+
+RegressionEnv::RegressionEnv(
+    const Rcpp::DataFrame &X,
+    const Rcpp::NumericVector &standardized,
+    const Rcpp::NumericVector &response,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t minLeafSize,
+    const bool verbose)
+  : Env<REALSXP>(X, standardized, monotoneCols, minLeafSize, 0, verbose), response(response) {}
+
+std::vector<double> RegressionEnv::emptySummary() const {
+  return std::vector<double>(3, 0.0);
+}
+
+void RegressionEnv::addRow(std::vector<double> &summary, const size_t row) const {
+  const double value = this->y[row];
+  summary[0] += 1.0;
+  summary[1] += value;
+  summary[2] += value * value;
+}
+
+void RegressionEnv::removeRow(std::vector<double> &summary, const size_t row) const {
+  const double value = this->y[row];
+  summary[0] -= 1.0;
+  summary[1] -= value;
+  summary[2] -= value * value;
+}
+
+double RegressionEnv::costOfSummary(const std::vector<double> &summary) const {
+  const double n = summary[0];
+
+  if (n == 0.0) {
+    return 0.0; // The cost is 0 if there are no elements
+  }
+
+  const double mean = summary[1] / n;
+  const double cost = summary[2] / n - mean * mean;
+
+  // Rounding can leave a tiny negative number where the exact cost is 0
+  return cost > 0.0 ? cost : 0.0;
+}
+
+bool RegressionEnv::hasLevelOrder() const {
+  return true;
+}
+
+double RegressionEnv::levelKey(const std::vector<double> &summary) const {
+  return summary[1] / summary[0];
+}
+
+std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::deque<size_t> &bucket) const {
+  const size_t n = bucket.size();
+
+  double sum = 0.0;
+  for (size_t row : bucket) {
+    sum += this->response[row];
+  }
+  const double mean = sum / static_cast<double>(n);
+
+  // The deviations are taken from the mean itself, which loses less precision
+  // than subtracting two large sums
+  double sse = 0.0;
+  for (size_t row : bucket) {
+    const double deviation = this->response[row] - mean;
+    sse += deviation * deviation;
+  }
+
+  return {{"value", mean}, {"sse", sse}};
+}
+
+
+RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket)
+  : Node(parent, featureSpaces, bucket) {
+
+  std::map<std::string, double> stats = env->calculateNodeStats(bucket);
+  this->value = stats["value"];
+  this->sse = stats["sse"];
+}
+
+void buildRegressionTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex) {
+
+  // Every node created so far is owned by the tree, so an interrupt here frees them all
+  Rcpp::checkUserInterrupt();
+
+  std::optional<SplitPoint> bestSplit;
+
+  // A node is split only when both children can reach the minimum leaf size
+  if (subIndex.size() >= env->minLeafSize * 2) {
+    bestSplit = findBestSplit(env, subIndex);
+  }
+
+  if (!bestSplit.has_value()) {
+    tree->setLeaf(parent);
+
+    if (env->verbose) {
+      Rcpp::Rcout << "Leaf of size " << parent->size << std::endl;
+      printFeatureSpace(parent, env->X.names());
+      Rcpp::Rcout << std::endl;
+    }
+    return;
+  }
+
+  parent->setSplit(*bestSplit);
+
+  std::vector<FeatureSpace> leftDomains;
+  std::vector<FeatureSpace> rightDomains;
+  childFeatureSpaces(parent, *bestSplit, env->X, leftDomains, rightDomains);
+
+  Node* nodeLeft = new RegressionNode(parent, leftDomains, bestSplit->bucket1);
+  tree->addLeftNode(parent, nodeLeft);
+  buildRegressionTree(tree, nodeLeft, bestSplit->bucket1);
+
+  Node* nodeRight = new RegressionNode(parent, rightDomains, bestSplit->bucket2);
+  tree->addRightNode(parent, nodeRight);
+  buildRegressionTree(tree, nodeRight, bestSplit->bucket2);
+}
+
+//' Grow a regression tree
+//'
+//' Grows a binary regression tree for a numeric response with the squared
+//' error as split criterion. The fitted value of a node is the mean of the
+//' response over its observations. The split that lowers the sum of squared
+//' errors of the two children the most is chosen. A node is split only when
+//' that split lowers its squared error and both children hold at least
+//' `minLeafSize` observations.
+//'
+//' A factor that is not marked monotone is split by a subset of its levels,
+//' which goes to the left child. The best subset is one of the splits along
+//' the levels sorted by their mean response, so a factor with many levels is
+//' searched quickly. Only the levels that occur in a node take part, and a
+//' level that does not occur goes to the right child. A factor marked
+//' monotone is split along the order of its levels.
+//'
+//' @param X A data frame with one column per feature. Missing values are not
+//'   supported.
+//' @param y A numeric or integer vector with the response, one value per row
+//'   of `X`. Missing and infinite values are not supported.
+//' @param monotoneCols A logical vector with one element per column of `X`.
+//'   `TRUE` marks a feature that is assumed to have an increasing relation
+//'   with the response.
+//' @param minLeafSize The minimum number of observations in a leaf.
+//' @param verbose Whether the splits and leaves are printed while the tree is
+//'   grown.
+//' @return An object of class `isotonicTree`, a list with the following
+//'   elements.
+//'
+//'   `type` is `"regression"`.
+//'
+//'   `nodes` is a data frame with one row per node, in the order in which the
+//'   nodes were created. The columns `node`, `parent`, `left` and `right` give
+//'   the structure of the tree, `leaf` marks the leaves and `n` is the number
+//'   of observations in the node. `splitVar` names the feature an internal
+//'   node is split on. `splitValue` is the split value for an ordered feature,
+//'   where smaller values go to the left child. `splitLevels` lists the levels
+//'   that go to the left child for an unordered factor, and the list column
+//'   `splitCodes` holds the codes of those levels. For every feature
+//'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
+//'   the node. `value` is the fitted value of the node, the mean of the
+//'   response over its observations, and `sse` is the sum of squared
+//'   deviations of the response from that mean.
+//'
+//'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+//'
+//'   `monotone` is the value of `monotoneCols`, named by feature.
+//'
+//'   `features` is a list with one element per feature, named after the
+//'   feature. Every element holds the `type` of the feature (`"numeric"`,
+//'   `"integer"`, `"logical"`, `"factor"` or `"ordered"`) and the `levels` of
+//'   a factor.
+//'
+//'   `control` is a list with the settings the tree was grown with.
+//' @seealso [classificationTree()] for a response with ordered classes,
+//'   [print.isotonicTree()] for a compact view of the tree.
+//' @examples
+//' # The volume of a tree increases with its girth and its height
+//' X <- trees[c("Girth", "Height")]
+//' grown <- regressionTree(X, trees$Volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+//' grown
+//' # The leaves that break the monotone order
+//' monotoneViolations(grown)
+//' @export
+// [[Rcpp::export]]
+Rcpp::List regressionTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::RObject &y,
+    const Rcpp::LogicalVector &monotoneCols,
+    const double minLeafSize,
+    const bool verbose = false) {
+
+  // The response arrives as a general object, so that anything but a plain
+  // vector of numbers gets this message
+  const bool isNumber = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
+  if (!isNumber) {
+    Rcpp::stop("y must be a numeric or integer vector. Use classificationTree() for a factor.");
+  }
+  const Rcpp::NumericVector response = Rcpp::as<Rcpp::NumericVector>(y);
+
+  const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
+
+  const size_t nRows = response.length();
+  const size_t nFeatures = X.ncol();
+
+  double sum = 0.0;
+  for (size_t row = 0; row < nRows; row++) {
+    if (!R_FINITE(response[row])) {
+      Rcpp::stop("y must not contain missing or infinite values.");
+    }
+    sum += response[row];
+  }
+
+  // The standardized response of the split search: mean 0 and standard
+  // deviation 1 over all rows. A constant response keeps its deviations of 0.
+  const double mean = sum / static_cast<double>(nRows);
+  double sumOfSquares = 0.0;
+  for (size_t row = 0; row < nRows; row++) {
+    const double deviation = response[row] - mean;
+    sumOfSquares += deviation * deviation;
+  }
+  const double deviationScale = std::sqrt(sumOfSquares / static_cast<double>(nRows));
+  if (!R_FINITE(deviationScale)) {
+    Rcpp::stop("The values of y lie too far apart to compute their squared error.");
+  }
+
+  Rcpp::NumericVector standardized(nRows);
+  for (size_t row = 0; row < nRows; row++) {
+    standardized[row] = deviationScale > 0.0 ? (response[row] - mean) / deviationScale : 0.0;
+  }
+
+  RegressionEnv localEnv(X, standardized, response, monotoneCols, leafSize, verbose);
+  env = &localEnv;
+
+  std::vector<FeatureSpace> featureSpaces(nFeatures);
+  std::deque<size_t> subIndex(nRows);
+  std::iota(subIndex.begin(), subIndex.end(), 0);
+
+  // The tree owns its nodes and frees them when it goes out of scope
+  Tree tree(new RegressionNode(nullptr, featureSpaces, subIndex));
+
+  buildRegressionTree(&tree, tree.nodes[0], subIndex);
+
+  // Columns shared by all tree types, followed by the regression columns
+  const size_t nNodes = tree.nodes.size();
+  Rcpp::List columns = nodeColumns(&tree, X);
+
+  Rcpp::NumericVector value(nNodes), sse(nNodes);
+  for (size_t k = 0; k < nNodes; k++) {
+    const RegressionNode* node = static_cast<const RegressionNode*>(tree.nodes[k]);
+    value[k] = node->value;
+    sse[k] = node->sse;
+  }
+
+  columns["value"] = value;
+  columns["sse"] = sse;
+
+  Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
+  monotone.names() = X.names();
+
+  // The tree object: the node table and everything needed to interpret it
+  Rcpp::List result;
+  result["type"] = "regression";
+  result["nodes"] = asDataFrame(columns, nNodes);
+  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  result["monotone"] = monotone;
+  result["features"] = featureInfo(X);
+  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(leafSize));
+  result.attr("class") = "isotonicTree";
+
+  env = nullptr;
+
+  return result;
+}

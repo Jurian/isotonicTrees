@@ -1,0 +1,201 @@
+// regression_tree.h
+//
+// Interface of the regression tree. It declares RegressionEnv, which supplies
+// the mean squared error as cost and the number of rows, the sum and the sum
+// of squares of the response as the summary of a set of rows, RegressionNode,
+// which adds the mean and the sum of squared errors to a node, and the
+// functions that grow the tree. The implementation is in regression_tree.cpp.
+// The header builds on the shared structures in class_defs.h, the split
+// search in split_logic.h, the helpers in utils.h and the order on the leaves
+// in leaf_order.h.
+
+#ifndef REGRESSION_TREE_H
+#define REGRESSION_TREE_H
+
+#include "class_defs.h"
+#include "split_logic.h"
+#include "utils.h"
+#include "leaf_order.h"
+
+/**
+ * @brief Environment for growing a regression tree.
+ *
+ * The RegressionEnv class holds the data and parameters of a regression tree
+ * and supplies the mean squared error as the cost of a set of rows.
+ *
+ * The split search works on a standardized copy of the response, with mean 0
+ * and standard deviation 1 over all rows. The member `y` of Env refers to that
+ * copy. Standardizing leaves the best split of every node unchanged. It makes
+ * the cost of the root equal to 1, so that the margin of the split search has
+ * the same meaning for every scale of the response, and it keeps the sums of
+ * squares small, which limits rounding. The mean and the sum of squared
+ * errors that a node reports are computed from the response as it was given.
+ */
+class RegressionEnv : public Env<REALSXP> {
+public:
+  /**
+   * @brief The response as it was given, one value per row.
+   */
+  const Rcpp::NumericVector &response;
+
+  /**
+   * @brief Constructs the environment of a regression tree.
+   *
+   * @param X The DataFrame representing the feature matrix.
+   * @param standardized The response with mean 0 and standard deviation 1, used by the split search.
+   * @param response The response as it was given, used for the statistics of a node.
+   * @param monotoneCols Logical vector indicating which columns are monotonic.
+   * @param minLeafSize The minimum number of samples required to form a leaf.
+   * @param verbose Whether progress is printed to the console.
+   */
+  RegressionEnv(
+    const Rcpp::DataFrame &X,
+    const Rcpp::NumericVector &standardized,
+    const Rcpp::NumericVector &response,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t minLeafSize,
+    const bool verbose);
+
+  /**
+   * @brief Returns the summary of an empty set of rows: three zeros.
+   *
+   * The summary of a set of rows in a regression tree holds the number of
+   * rows, the sum and the sum of squares of the standardized response.
+   *
+   * @return A vector with three zeros.
+   */
+  std::vector<double> emptySummary() const override;
+
+  /**
+   * @brief Adds a row to the summary of a set of rows.
+   *
+   * @param summary The summary to update.
+   * @param row The index of the row that joins the set.
+   */
+  void addRow(std::vector<double> &summary, const size_t row) const override;
+
+  /**
+   * @brief Removes a row from the summary of a set of rows.
+   *
+   * @param summary The summary to update.
+   * @param row The index of the row that leaves the set.
+   */
+  void removeRow(std::vector<double> &summary, const size_t row) const override;
+
+  /**
+   * @brief Calculates the mean squared error of a set of rows around its mean.
+   *
+   * With n rows, sum s and sum of squares q, the mean squared error is
+   * q / n - (s / n)^2. The split search weighs the cost of each child by its
+   * share of the rows, so it minimizes the sum of squared errors of the two
+   * children, which is the usual criterion of a regression tree.
+   *
+   * @param summary The number of rows, the sum and the sum of squares of the standardized response.
+   * @return The mean squared error, 0 when there are no rows.
+   */
+  double costOfSummary(const std::vector<double> &summary) const override;
+
+  /**
+   * @brief Whether the levels of an unordered factor can be sorted for the split search.
+   *
+   * For squared error the best subset of levels is always one of the splits
+   * along the levels sorted by their mean response (Fisher, 1958; Breiman et
+   * al., 1984, section 8.8).
+   *
+   * @return Always true.
+   */
+  bool hasLevelOrder() const override;
+
+  /**
+   * @brief The mean response of the rows of a factor level.
+   *
+   * @param summary The summary of the rows of the level.
+   * @return The mean of the standardized response.
+   */
+  double levelKey(const std::vector<double> &summary) const override;
+
+  /**
+   * @brief Calculates the mean and the sum of squared errors of a given bucket.
+   *
+   * Both are computed from the response as it was given.
+   *
+   * @param bucket A deque of size_t representing the indices of the samples in the bucket.
+   * @return A map with keys "value" and "sse" containing the mean of the response and the sum of squared deviations from that mean, respectively.
+   */
+  std::map<std::string, double> calculateNodeStats(const std::deque<size_t> &bucket) const override;
+};
+
+
+/**
+ * @brief Represents a node in a regression tree.
+ *
+ * The RegressionNode class is a specialized type of Node used for regression tasks.
+ * It adds the fitted value and the sum of squared errors of the node.
+ */
+class RegressionNode : public Node {
+public:
+  /**
+   * @brief The fitted value of this node: the mean of the response over its rows.
+   *
+   * The mean minimizes the squared error.
+   */
+  double value;
+
+  /**
+   * @brief The sum of squared deviations of the response from the fitted value of this node.
+   */
+  double sse;
+
+  /**
+   * @brief Constructor for regression nodes.
+   *
+   * Initializes a regression node and computes its fitted value and its sum of squared errors.
+   *
+   * @param parent Pointer to the parent node, or a null pointer for the root.
+   * @param featureSpaces The feature space of this node.
+   * @param bucket The row indices that belong to this node.
+   */
+  RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket);
+};
+
+/**
+ * @brief Builds a regression tree recursively.
+ *
+ * This function searches for the best split of a node, creates the two children
+ * and calls itself on each of them. A node without an improving split becomes a leaf.
+ *
+ * @param tree Pointer to the Tree object.
+ * @param parent Pointer to the node to split.
+ * @param subIndex The row indices that belong to the node.
+ */
+void buildRegressionTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex);
+
+
+/**
+ * @brief Grows a regression tree from the given data.
+ *
+ * The tree is grown with the squared error as split criterion and returned as an
+ * object of class `isotonicTree`: a list with the type, the node table, the
+ * order on the leaves, the monotone features, the features and the settings.
+ * The R documentation lives above the definition in regression_tree.cpp.
+ *
+ * The arguments are validated before any node is created: the response must
+ * be a numeric or integer vector of finite values, and the other arguments
+ * must pass checkGrowArguments() (utils.h).
+ *
+ * @param X A DataFrame containing the feature data. Each column represents a feature.
+ * @param y The response, a numeric or integer vector. The length of this vector should match the number of rows in `X`.
+ * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`. A `TRUE` value indicates that the corresponding feature should be constrained to be monotonic.
+ * @param minLeafSize The minimum number of samples required in a leaf node, a whole number of at least 1.
+ * @param verbose Whether the splits and leaves are printed while the tree is grown.
+ * @return A list of class `isotonicTree`.
+ */
+Rcpp::List regressionTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::RObject &y,
+    const Rcpp::LogicalVector &monotoneCols,
+    const double minLeafSize,
+    const bool verbose
+);
+
+#endif // REGRESSION_TREE_H

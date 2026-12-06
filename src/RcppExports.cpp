@@ -74,6 +74,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// regressionTree
+Rcpp::List regressionTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose);
+RcppExport SEXP _isotonicTrees_regressionTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
+    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
+    Rcpp::traits::input_parameter< const bool >::type verbose(verboseSEXP);
+    rcpp_result_gen = Rcpp::wrap(regressionTree(X, y, monotoneCols, minLeafSize, verbose));
+    return rcpp_result_gen;
+END_RCPP
+}
 // relabelLeaves
 Rcpp::IntegerVector relabelLeaves(const Rcpp::List& tree, const Rcpp::RObject& solver);
 RcppExport SEXP _isotonicTrees_relabelLeaves(SEXP treeSEXP, SEXP solverSEXP) {
@@ -93,6 +108,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},
+    {"_isotonicTrees_regressionTree", (DL_FUNC) &_isotonicTrees_regressionTree, 5},
     {"_isotonicTrees_relabelLeaves", (DL_FUNC) &_isotonicTrees_relabelLeaves, 2},
     {NULL, NULL, 0}
 };

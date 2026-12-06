@@ -37,6 +37,8 @@
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
+#'   `type` is `"classification"`.
+#'
 #'   `nodes` is a data frame with one row per node, in the order in which the
 #'   nodes were created. The columns `node`, `parent`, `left` and `right` give
 #'   the structure of the tree, `leaf` marks the leaves and `n` is the number
@@ -130,6 +132,74 @@ predictLeaves <- function(tree, newdata, nRows) {
 
 pruningSequence <- function(tree) {
     .Call(`_isotonicTrees_pruningSequence`, tree)
+}
+
+#' Grow a regression tree
+#'
+#' Grows a binary regression tree for a numeric response with the squared
+#' error as split criterion. The fitted value of a node is the mean of the
+#' response over its observations. The split that lowers the sum of squared
+#' errors of the two children the most is chosen. A node is split only when
+#' that split lowers its squared error and both children hold at least
+#' `minLeafSize` observations.
+#'
+#' A factor that is not marked monotone is split by a subset of its levels,
+#' which goes to the left child. The best subset is one of the splits along
+#' the levels sorted by their mean response, so a factor with many levels is
+#' searched quickly. Only the levels that occur in a node take part, and a
+#' level that does not occur goes to the right child. A factor marked
+#' monotone is split along the order of its levels.
+#'
+#' @param X A data frame with one column per feature. Missing values are not
+#'   supported.
+#' @param y A numeric or integer vector with the response, one value per row
+#'   of `X`. Missing and infinite values are not supported.
+#' @param monotoneCols A logical vector with one element per column of `X`.
+#'   `TRUE` marks a feature that is assumed to have an increasing relation
+#'   with the response.
+#' @param minLeafSize The minimum number of observations in a leaf.
+#' @param verbose Whether the splits and leaves are printed while the tree is
+#'   grown.
+#' @return An object of class `isotonicTree`, a list with the following
+#'   elements.
+#'
+#'   `type` is `"regression"`.
+#'
+#'   `nodes` is a data frame with one row per node, in the order in which the
+#'   nodes were created. The columns `node`, `parent`, `left` and `right` give
+#'   the structure of the tree, `leaf` marks the leaves and `n` is the number
+#'   of observations in the node. `splitVar` names the feature an internal
+#'   node is split on. `splitValue` is the split value for an ordered feature,
+#'   where smaller values go to the left child. `splitLevels` lists the levels
+#'   that go to the left child for an unordered factor, and the list column
+#'   `splitCodes` holds the codes of those levels. For every feature
+#'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
+#'   the node. `value` is the fitted value of the node, the mean of the
+#'   response over its observations, and `sse` is the sum of squared
+#'   deviations of the response from that mean.
+#'
+#'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+#'
+#'   `monotone` is the value of `monotoneCols`, named by feature.
+#'
+#'   `features` is a list with one element per feature, named after the
+#'   feature. Every element holds the `type` of the feature (`"numeric"`,
+#'   `"integer"`, `"logical"`, `"factor"` or `"ordered"`) and the `levels` of
+#'   a factor.
+#'
+#'   `control` is a list with the settings the tree was grown with.
+#' @seealso [classificationTree()] for a response with ordered classes,
+#'   [print.isotonicTree()] for a compact view of the tree.
+#' @examples
+#' # The volume of a tree increases with its girth and its height
+#' X <- trees[c("Girth", "Height")]
+#' grown <- regressionTree(X, trees$Volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
+#' grown
+#' # The leaves that break the monotone order
+#' monotoneViolations(grown)
+#' @export
+regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE) {
+    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose)
 }
 
 relabelLeaves <- function(tree, solver) {
