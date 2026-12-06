@@ -7,14 +7,15 @@
 ict(tree, solver = "maxflow")
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
 
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
 }
 \value{
 The tree after ICT. The column \code{label} of \code{nodes} holds the new
-labels, the column \code{grownLabel} the labels from growing. A node that
+labels, the column \code{grownLabel} the labels from growing. For a regression
+tree the columns are \code{value} and \code{grownValue}. A node that
 became a leaf has no split any more. \code{leafOrder} holds the order on the
 remaining leaves. The element \code{control} records \code{relabelled = TRUE}, the
 solver, and \code{ict}, a list with the number of relabelling \code{rounds} and the
@@ -35,6 +36,17 @@ it has sibling leaves with the same label. This follows the paper.
 
 The pruned tree keeps the node numbers of the grown tree, so the numbers
 have gaps where nodes were removed.
+
+For a regression tree the fitted values of the leaves take the place of the
+labels. Relabelling pools leaves that violate the order, and pooled leaves
+get exactly the same value. Every internal node whose two children are
+leaves with the same value is pruned and becomes a leaf with the mean of
+its own observations. Sibling leaves that do not violate the order keep
+different values and are not pruned, so ICT undoes the splits that go
+against the monotone direction and keeps the others. Two values count as
+the same when they differ by at most one millionth of the range of the leaf
+means, so that a solver with that accuracy gives the same tree as the exact
+one.
 }
 \examples{
 # Noisy labels that increase with a and b on average

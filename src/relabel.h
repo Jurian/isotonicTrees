@@ -76,6 +76,55 @@ std::vector<int> monotoneLabels(
     const Rcpp::RObject &solver);
 
 /**
+ * @brief Compute the monotone fitted values of a set of leaves of a regression tree.
+ *
+ * The fitted values of the leaves are replaced by their isotonic regression
+ * over the order on the leaves, with the leaf sizes as weights. The resulting
+ * values respect the order on the leaves, and among all values that do, they
+ * have the lowest squared error on the training data. Leaves that are pooled
+ * get exactly the same value.
+ *
+ * The regression is computed by solveIsotonicRegression() unless an R
+ * function is given as solver. That function is called once with the
+ * arguments of isotonicRegression() in R: the values, the leaf sizes and a
+ * two-column matrix of leaf positions, counted from 1, in which the fitted
+ * value of the first column must be at most that of the second.
+ *
+ * A solver can break the order by a rounding error. Such a break is removed
+ * by raising the later leaf of the pair to the value of the earlier leaf,
+ * which makes the result exactly monotone. A break of more than one millionth
+ * of the range of the values is an error of the solver and stops the call.
+ *
+ * @param values The fitted value of every leaf.
+ * @param weights The size of every leaf, which must be positive.
+ * @param order The order on the leaves as pairs (a, b) of leaf positions,
+ *   counted from 0, in which leaf a precedes leaf b.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @return The monotone fitted value of every leaf.
+ */
+std::vector<double> monotoneValues(
+    const std::vector<double> &values,
+    const std::vector<double> &weights,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const Rcpp::RObject &solver);
+
+/**
+ * @brief Compute the monotone fitted values of the leaves of a regression tree.
+ *
+ * Applies monotoneValues() to the leaves of a tree object. Internal nodes
+ * keep their value.
+ *
+ * @param tree A tree object of class `isotonicTree` and type regression. The
+ *   function uses its elements `nodes` (the columns `node`, `leaf`, `n` and
+ *   `value`) and `leafOrder`.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @return The fitted value of every node, in the order of the node table.
+ */
+Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &solver);
+
+/**
  * @brief Compute the monotone labels of the leaves of a tree.
  *
  * Applies monotoneLabels() to the leaves of a tree object. Internal nodes keep

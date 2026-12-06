@@ -187,9 +187,21 @@ formulaColumns <- function(formula, data) {
 #' The pruned tree keeps the node numbers of the grown tree, so the numbers
 #' have gaps where nodes were removed.
 #'
+#' For a regression tree the fitted values of the leaves take the place of the
+#' labels. Relabelling pools leaves that violate the order, and pooled leaves
+#' get exactly the same value. Every internal node whose two children are
+#' leaves with the same value is pruned and becomes a leaf with the mean of
+#' its own observations. Sibling leaves that do not violate the order keep
+#' different values and are not pruned, so ICT undoes the splits that go
+#' against the monotone direction and keeps the others. Two values count as
+#' the same when they differ by at most one millionth of the range of the leaf
+#' means, so that a solver with that accuracy gives the same tree as the exact
+#' one.
+#'
 #' @inheritParams relabel
 #' @return The tree after ICT. The column `label` of `nodes` holds the new
-#'   labels, the column `grownLabel` the labels from growing. A node that
+#'   labels, the column `grownLabel` the labels from growing. For a regression
+#'   tree the columns are `value` and `grownValue`. A node that
 #'   became a leaf has no split any more. `leafOrder` holds the order on the
 #'   remaining leaves. The element `control` records `relabelled = TRUE`, the
 #'   solver, and `ict`, a list with the number of relabelling `rounds` and the
@@ -208,12 +220,17 @@ formulaColumns <- function(formula, data) {
 #' @export
 ict <- function(tree, solver = "maxflow") {
   checkTree(tree)
-  checkClassification(tree, "ict()")
   checkSolver(solver)
-  nodes <- withGrownLabel(tree$nodes)
 
-  result <- ictLoop(tree, if (is.function(solver)) solver else NULL)
-  nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
+  if (treeType(tree) == "regression") {
+    nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
+    result <- ictLoopRegression(tree, if (is.function(solver)) solver else NULL)
+    nodes$value <- result$value
+  } else {
+    nodes <- withGrownLabel(tree$nodes)
+    result <- ictLoop(tree, if (is.function(solver)) solver else NULL)
+    nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
+  }
 
   nodes <- makeLeaves(nodes, result$leaf & !nodes$leaf)
   nodes <- nodes[result$kept, ]
@@ -241,15 +258,16 @@ makeLeaves <- function(nodes, becomesLeaf) {
 }
 
 # Adds the column grownLabel after label, holding the labels from growing.
-# A table that has the column already is returned as it is.
-withGrownLabel <- function(nodes) {
-  if (!is.null(nodes$grownLabel)) {
+# A table that has the column already is returned as it is. For a regression
+# tree the columns are value and grownValue.
+withGrownLabel <- function(nodes, column = "label", grown = "grownLabel") {
+  if (!is.null(nodes[[grown]])) {
     return(nodes)
   }
-  nodes$grownLabel <- nodes$label
-  at <- match("label", names(nodes))
-  others <- setdiff(names(nodes), c(names(nodes)[seq_len(at)], "grownLabel"))
-  nodes[c(names(nodes)[seq_len(at)], "grownLabel", others)]
+  nodes[[grown]] <- nodes[[column]]
+  at <- match(column, names(nodes))
+  others <- setdiff(names(nodes), c(names(nodes)[seq_len(at)], grown))
+  nodes[c(names(nodes)[seq_len(at)], grown, others)]
 }
 
 # Stops unless solver names a built-in solver or is a function.
@@ -325,6 +343,15 @@ monotoneColumns <- function(X, monotone) {
 #' The tree is not pruned. Two sibling leaves can therefore end up with the
 #' same label. [ict()] relabels and prunes such leaves.
 #'
+#' For a regression tree the fitted values of the leaves take the place of the
+#' labels. They are replaced by their isotonic regression over the order on
+#' the leaves, with the leaf sizes as weights. Among all sets of leaf values
+#' that respect the order, the result has the lowest squared error on the
+#' training data. Leaves that the regression pools get exactly the same value.
+#' The solver is called once. A solver that breaks the order by a rounding
+#' error is corrected by raising the later leaf of such a pair, and a larger
+#' break is an error.
+#'
 #' The antitonic regression is computed by the exact solver of
 #' [isotonicRegression()] unless another solver is given. A solver is a
 #' function with the arguments `values`, `weights` and `pairs` of
@@ -334,13 +361,18 @@ monotoneColumns <- function(X, monotone) {
 #' solver that is accurate to within `1 / (4n)` gives the same labels as the
 #' exact one. A less accurate solver can give a different labelling.
 #'
-#' @param tree A tree returned by [classificationTree()].
+#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
 #' @param solver The isotonic regression solver: `"maxflow"` for the built-in
 #'   exact solver, or a function as described above.
 #' @return The tree with the new labels of the leaves in the column `label` of
 #'   `nodes`. The column `grownLabel` holds the labels from growing. Internal
 #'   nodes keep their labels. The element `control` records
 #'   `relabelled = TRUE` and the solver: `"maxflow"` or `"custom"`.
+#'
+#'   For a regression tree the columns are `value` and `grownValue`. The
+#'   column `sse` keeps the squared error of every node around its own mean,
+#'   so the squared error of a relabelled leaf is
+#'   `sse + n * (value - grownValue)^2`.
 #' @examples
 #' set.seed(1)
 #' X <- data.frame(a = runif(200), b = runif(200))
@@ -353,14 +385,18 @@ monotoneColumns <- function(X, monotone) {
 #' @export
 relabel <- function(tree, solver = "maxflow") {
   checkTree(tree)
-  checkClassification(tree, "relabel()")
   checkSolver(solver)
+  regression <- treeType(tree) == "regression"
   # The labels from growing are kept once, also when a tree is relabelled again
-  nodes <- withGrownLabel(tree$nodes)
+  nodes <- if (regression) withGrownLabel(tree$nodes, "value", "grownValue") else withGrownLabel(tree$nodes)
 
   if (nrow(monotoneViolations(tree)) > 0) {
-    codes <- relabelLeaves(tree, if (is.function(solver)) solver else NULL)
-    nodes$label <- factor(tree$classes[codes], levels = tree$classes)
+    if (regression) {
+      nodes$value <- relabelValues(tree, if (is.function(solver)) solver else NULL)
+    } else {
+      codes <- relabelLeaves(tree, if (is.function(solver)) solver else NULL)
+      nodes$label <- factor(tree$classes[codes], levels = tree$classes)
+    }
   }
 
   tree$nodes <- nodes

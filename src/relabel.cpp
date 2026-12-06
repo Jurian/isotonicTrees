@@ -18,7 +18,13 @@
 // from the tree object of the R side and calls monotoneLabels(). It is called
 // from relabel() in R, which keeps the labels from growing next to the new
 // ones. The ICT loop in ict.cpp calls monotoneLabels() directly.
+//
+// monotoneValues() and relabelValues() do the same for a regression tree. The
+// fitted values of the leaves take the place of the labels, and a single
+// isotonic regression over the order on the leaves, weighted by the leaf
+// sizes, replaces the regressions per class threshold.
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -233,6 +239,130 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
   }
   for (size_t l = 0; l < nLeaves; l++) {
     result[leafRows[l]] = newLabel[l];
+  }
+
+  return result;
+}
+
+std::vector<double> monotoneValues(
+    const std::vector<double> &values,
+    const std::vector<double> &weights,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const Rcpp::RObject &solver) {
+
+  const bool custom = !solver.isNULL();
+  if (custom && !Rf_isFunction(solver)) {
+    Rcpp::stop("solver must be NULL or a function.");
+  }
+
+  const size_t nLeaves = values.size();
+  if (nLeaves == 0) return std::vector<double>();
+
+  for (size_t l = 0; l < nLeaves; l++) {
+    if (!(weights[l] > 0)) {
+      Rcpp::stop("Every leaf must hold at least one observation.");
+    }
+  }
+
+  // The fitted value of an earlier leaf is at most that of a later leaf, so
+  // the pairs of the order are the constraints of the solver as they are
+  std::vector<double> fitted;
+  if (custom) {
+    Rcpp::IntegerMatrix pairMatrix(order.size(), 2);
+    for (size_t p = 0; p < order.size(); p++) {
+      pairMatrix(p, 0) = static_cast<int>(order[p].first + 1);
+      pairMatrix(p, 1) = static_cast<int>(order[p].second + 1);
+    }
+    const Rcpp::NumericVector weightVector(weights.begin(), weights.end());
+    fitted = callSolver(Rcpp::Function(solver), values, weightVector, pairMatrix);
+  } else {
+    fitted = solveIsotonicRegression(values, weights, order);
+  }
+
+  // A break of the order by a rounding error is removed by raising the later
+  // leaf. Values only rise, and never above the largest one, so the passes
+  // end. A larger break is an error of the solver.
+  double lowest = values[0], highest = values[0];
+  for (const double value : values) {
+    lowest = std::min(lowest, value);
+    highest = std::max(highest, value);
+  }
+  const double allowed = 1e-6 * (highest - lowest);
+
+  bool changed = true;
+  while (changed) {
+    Rcpp::checkUserInterrupt();
+    changed = false;
+
+    for (const std::pair<size_t, size_t> &pair : order) {
+      const double excess = fitted[pair.first] - fitted[pair.second];
+      if (excess > 0.0) {
+        if (excess > allowed) {
+          Rcpp::stop("The solver returned values that break the order on the leaves.");
+        }
+        fitted[pair.second] = fitted[pair.first];
+        changed = true;
+      }
+    }
+  }
+
+  return fitted;
+}
+
+// [[Rcpp::export]]
+Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::List order = tree["leafOrder"];
+
+  const Rcpp::IntegerVector node = nodes["node"];
+  const Rcpp::LogicalVector leaf = nodes["leaf"];
+  const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+  const Rcpp::NumericVector value = nodes["value"];
+  const int nNodes = node.length();
+
+  // The leaves, numbered from 0 in the order of the node table, and the
+  // position of every node number among them
+  std::vector<int> leafRows;
+  int largest = 0;
+  for (int k = 0; k < nNodes; k++) {
+    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
+    largest = std::max(largest, static_cast<int>(node[k]));
+    if (leaf[k]) leafRows.push_back(k);
+  }
+
+  const size_t nLeaves = leafRows.size();
+  std::vector<int> positionOf(largest + 1, -1);
+  std::vector<double> leafValues(nLeaves), leafSizes(nLeaves);
+  for (size_t l = 0; l < nLeaves; l++) {
+    positionOf[node[leafRows[l]]] = static_cast<int>(l);
+    leafValues[l] = value[leafRows[l]];
+    leafSizes[l] = size[leafRows[l]];
+    if (!R_FINITE(leafValues[l])) {
+      Rcpp::stop("The node table holds a value that is missing or not finite.");
+    }
+  }
+
+  // The order on the leaves, as positions among the leaves
+  const Rcpp::IntegerVector lower = order["lower"];
+  const Rcpp::IntegerVector upper = order["upper"];
+  std::vector<std::pair<size_t, size_t>> leafPairs;
+  leafPairs.reserve(lower.length());
+
+  for (R_xlen_t p = 0; p < lower.length(); p++) {
+    const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
+    if (!known || positionOf[lower[p]] < 0 || positionOf[upper[p]] < 0) {
+      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
+    }
+    leafPairs.emplace_back(positionOf[lower[p]], positionOf[upper[p]]);
+  }
+
+  const std::vector<double> newValue = monotoneValues(leafValues, leafSizes, leafPairs, solver);
+
+  // Internal nodes keep their value
+  Rcpp::NumericVector result = Rcpp::clone(value);
+  for (size_t l = 0; l < nLeaves; l++) {
+    result[leafRows[l]] = newValue[l];
   }
 
   return result;

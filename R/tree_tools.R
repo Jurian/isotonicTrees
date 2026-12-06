@@ -100,9 +100,9 @@ print.isotonicTree <- function(x, ...) {
   }
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
   cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n")
-  relabelled <- !is.null(nodes$grownLabel)
+  relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
   if (relabelled) {
-    changed <- nodes$leaf & nodes$label != nodes$grownLabel
+    changed <- nodes$leaf & (if (regression) nodes$value != nodes$grownValue else nodes$label != nodes$grownLabel)
     cat("Relabelled leaves:", sum(changed), "of", sum(nodes$leaf), "\n")
   }
   if (!is.null(x$control$ict)) {
@@ -125,7 +125,7 @@ print.isotonicTree <- function(x, ...) {
   if (!all(is.na(nodes$splitValue))) columns <- c(columns, "splitValue")
   if (!all(is.na(nodes$splitLevels))) columns <- c(columns, "splitLevels")
   if (regression) {
-    columns <- c(columns, "value", "sse")
+    columns <- c(columns, "value", if (relabelled) "grownValue", "sse")
   } else {
     columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
   }

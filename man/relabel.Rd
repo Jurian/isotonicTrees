@@ -7,7 +7,7 @@
 relabel(tree, solver = "maxflow")
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
 
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
@@ -17,6 +17,11 @@ The tree with the new labels of the leaves in the column \code{label} of
 \code{nodes}. The column \code{grownLabel} holds the labels from growing. Internal
 nodes keep their labels. The element \code{control} records
 \code{relabelled = TRUE} and the solver: \code{"maxflow"} or \code{"custom"}.
+
+For a regression tree the columns are \code{value} and \code{grownValue}. The
+column \code{sse} keeps the squared error of every node around its own mean,
+so the squared error of a relabelled leaf is
+\code{sse + n * (value - grownValue)^2}.
 }
 \description{
 Changes the labels of the leaves so that no pair of leaves violates
@@ -37,6 +42,15 @@ tree that is already monotone keeps its labels.
 
 The tree is not pruned. Two sibling leaves can therefore end up with the
 same label. \code{\link[=ict]{ict()}} relabels and prunes such leaves.
+
+For a regression tree the fitted values of the leaves take the place of the
+labels. They are replaced by their isotonic regression over the order on
+the leaves, with the leaf sizes as weights. Among all sets of leaf values
+that respect the order, the result has the lowest squared error on the
+training data. Leaves that the regression pools get exactly the same value.
+The solver is called once. A solver that breaks the order by a rounding
+error is corrected by raising the later leaf of such a pair, and a larger
+break is an error.
 
 The antitonic regression is computed by the exact solver of
 \code{\link[=isotonicRegression]{isotonicRegression()}} unless another solver is given. A solver is a

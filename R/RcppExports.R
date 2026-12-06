@@ -83,6 +83,10 @@ ictLoop <- function(tree, solver) {
     .Call(`_isotonicTrees_ictLoop`, tree, solver)
 }
 
+ictLoopRegression <- function(tree, solver) {
+    .Call(`_isotonicTrees_ictLoopRegression`, tree, solver)
+}
+
 #' Isotonic regression on a partial order
 #'
 #' Computes the fitted values that are closest to `values` in weighted squared
@@ -204,5 +208,9 @@ regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE) {
 
 relabelLeaves <- function(tree, solver) {
     .Call(`_isotonicTrees_relabelLeaves`, tree, solver)
+}
+
+relabelValues <- function(tree, solver) {
+    .Call(`_isotonicTrees_relabelValues`, tree, solver)
 }
 
