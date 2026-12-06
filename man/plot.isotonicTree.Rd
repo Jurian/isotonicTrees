@@ -15,14 +15,16 @@
 )
 }
 \arguments{
-\item{x}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+\item{x}{A tree returned by \code{\link[=isotonicTree]{isotonicTree()}}, \code{\link[=classificationTree]{classificationTree()}},
+\code{\link[=regressionTree]{regressionTree()}} or one of the functions that work on those trees.}
 
 \item{type}{\code{"tree"} draws the diagram, \code{"partition"} draws the leaves as
 rectangles over the data, \code{"pruning"} draws the cross-validated error
 along the pruning sequence.}
 
 \item{X, y}{The data for \code{type = "partition"}: a data frame that holds the
-two features of the tree and the factor with the class labels.}
+two features of the tree, and the factor with the class labels or, for a
+regression tree, the numeric response.}
 
 \item{violations}{Whether to mark the leaves that take part in a pair that
 violates monotonicity, together with the number of violating pairs each
@@ -54,6 +56,10 @@ which the split condition holds go to the left child.
 The size of the text follows the size of the plot, so a large tree becomes
 readable when the plot is enlarged.
 
+A leaf of a regression tree shows its fitted value in the place of a label
+and is tinted on a scale from light for the lowest leaf value to dark for
+the highest. The legend gives a few values along that scale.
+
 A tree on exactly two numeric features can also be drawn as a partition of
 the scatterplot of its data, with \code{type = "partition"}. The tree does not
 store the data it was grown on, so \code{X} and \code{y} have to be passed. That plot
@@ -74,4 +80,9 @@ set.seed(1)
 tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 plot(tree)
 plot(tree, type = "partition", X = data, y = data$volume)
+
+# A regression tree shows the fitted value of every leaf
+volumeTree <- isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3, prune = "none")
+plot(volumeTree)
+plot(volumeTree, type = "partition", X = trees, y = trees$Volume)
 }

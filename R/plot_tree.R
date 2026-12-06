@@ -11,6 +11,10 @@
 #' The size of the text follows the size of the plot, so a large tree becomes
 #' readable when the plot is enlarged.
 #'
+#' A leaf of a regression tree shows its fitted value in the place of a label
+#' and is tinted on a scale from light for the lowest leaf value to dark for
+#' the highest. The legend gives a few values along that scale.
+#'
 #' A tree on exactly two numeric features can also be drawn as a partition of
 #' the scatterplot of its data, with `type = "partition"`. The tree does not
 #' store the data it was grown on, so `X` and `y` have to be passed. That plot
@@ -24,12 +28,14 @@
 #' number of leaves of the pruned tree of each step, the upper axis the number
 #' of leaves after ICT.
 #'
-#' @param x A tree returned by [classificationTree()].
+#' @param x A tree returned by [isotonicTree()], [classificationTree()],
+#'   [regressionTree()] or one of the functions that work on those trees.
 #' @param type `"tree"` draws the diagram, `"partition"` draws the leaves as
 #'   rectangles over the data, `"pruning"` draws the cross-validated error
 #'   along the pruning sequence.
 #' @param X,y The data for `type = "partition"`: a data frame that holds the
-#'   two features of the tree and the factor with the class labels.
+#'   two features of the tree, and the factor with the class labels or, for a
+#'   regression tree, the numeric response.
 #' @param violations Whether to mark the leaves that take part in a pair that
 #'   violates monotonicity, together with the number of violating pairs each
 #'   of them takes part in. The diagram gives such a leaf a red border and
@@ -43,7 +49,7 @@
 #'   `type = "partition"`, such as `corners`. Not used for the diagram.
 #' @return The tree, invisibly.
 #' @importFrom graphics abline axis lines mtext segments title
-#' @importFrom grDevices col2rgb rgb
+#' @importFrom grDevices col2rgb colorRamp rgb
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 #' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
@@ -51,13 +57,18 @@
 #' tree <- isotonicTree(volume ~ Girth + Height, data = data, minLeafSize = 3)
 #' plot(tree)
 #' plot(tree, type = "partition", X = data, y = data$volume)
+#'
+#' # A regression tree shows the fitted value of every leaf
+#' volumeTree <- isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3, prune = "none")
+#' plot(volumeTree)
+#' plot(volumeTree, type = "partition", X = trees, y = trees$Volume)
 #' @export
 plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = NULL, y = NULL, violations = TRUE,
                               main = NULL, ...) {
 
   type <- match.arg(type)
   checkTree(x)
-  checkClassification(x, "plot()")
+  regression <- treeType(x) == "regression"
 
   if (type == "partition") {
     if (is.null(X) || is.null(y)) {
@@ -82,10 +93,13 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   internal <- !nodes$leaf
   nLeaves <- sum(nodes$leaf)
 
-  # Leaves whose label differs from the label they had after growing
-  relabelled <- nodes$leaf & !is.null(nodes$grownLabel)
+  # Leaves whose label differs from the label they had after growing. In a
+  # regression tree the fitted value is the label.
+  current <- if (regression) nodes$value else nodes$label
+  grown <- if (regression) nodes$grownValue else nodes$grownLabel
+  relabelled <- nodes$leaf & !is.null(grown)
   if (any(relabelled)) {
-    relabelled <- relabelled & nodes$label != nodes$grownLabel
+    relabelled <- relabelled & current != grown
   }
 
   # A leaf is one unit wide. The centres of an internal node and any other
@@ -97,9 +111,16 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   halfHeight <- ifelse(threeLines, 0.36, 0.26)
   lineStep <- 0.2
 
-  colours <- classColours(length(x$classes))
+  # A leaf is tinted with the colour of its class, or with the colour of its
+  # value on a scale over the values of the leaves
   neutral <- "#eeeeee"
-  fill <- ifelse(internal, neutral, tint(colours)[as.integer(nodes$label)])
+  if (regression) {
+    limits <- range(nodes$value[nodes$leaf])
+    fill <- ifelse(internal, neutral, tint(valueColours(nodes$value, limits), 0.45))
+  } else {
+    colours <- classColours(length(x$classes))
+    fill <- ifelse(internal, neutral, tint(colours)[as.integer(nodes$label)])
+  }
 
   # The number of violating pairs that every node takes part in
   pairCount <- integer(nrow(nodes))
@@ -130,11 +151,13 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   # The lines of text of every node. The first line holds the node number and,
   # for a leaf, its label. An internal node has a third line with its split, a
   # relabelled leaf one with the label it had after growing.
-  labelText <- ifelse(internal, paste("node", nodes$node), paste0(nodes$node, ": ", nodes$label))
+  shown <- if (regression) formatValues(nodes$value) else as.character(nodes$label)
+  labelText <- ifelse(internal, paste("node", nodes$node), paste0(nodes$node, ": ", shown))
   sizeText <- paste("n =", nodes$n)
   ruleText <- splitText(x)
   if (any(relabelled)) {
-    ruleText[relabelled] <- paste("was", nodes$grownLabel[relabelled])
+    before <- if (regression) formatValues(grown[relabelled]) else as.character(grown[relabelled])
+    ruleText[relabelled] <- paste("was", before)
   }
   labelY <- py + ifelse(threeLines, lineStep, lineStep / 2)
   sizeY <- py - ifelse(threeLines, 0, lineStep / 2)
@@ -143,8 +166,16 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   root <- which(is.na(nodes$parent))
   rootChildren <- match(c(nodes$left[root], nodes$right[root]), nodes$node)
 
-  entries <- x$classes
-  entryBg <- tint(colours)
+  # The legend names the classes, or a few values along the scale of the
+  # leaf values, from high to low
+  if (regression) {
+    key <- valueKey(limits)
+    entries <- formatValues(key)
+    entryBg <- tint(valueColours(key, limits), 0.45)
+  } else {
+    entries <- x$classes
+    entryBg <- tint(colours)
+  }
   entryCol <- rep("#191919", length(entries))
   entryLwd <- rep(1, length(entries))
   if (any(internal)) {
@@ -269,6 +300,31 @@ classColours <- function(nClasses) {
   rep_len(palette, nClasses)
 }
 
+# The colours of numeric values on a scale of one hue from light to dark,
+# with the lower limit lightest. The hue is the first colour of the classes.
+# When the limits coincide, every value gets the middle of the scale.
+valueColours <- function(values, limits) {
+  steps <- c("#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd",
+             "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e")
+  width <- limits[2] - limits[1]
+  share <- if (width > 0) (values - limits[1]) / width else rep(0.5, length(values))
+  rgb(colorRamp(steps)(pmin(pmax(share, 0), 1)), maxColorValue = 255)
+}
+
+# A few round values between two limits for the legend of a value scale, from
+# high to low. When no two round values fit, the limits themselves are used.
+valueKey <- function(limits) {
+  key <- pretty(limits, 4)
+  key <- key[key >= limits[1] & key <= limits[2]]
+  if (length(key) < 2) key <- unique(limits)
+  rev(key)
+}
+
+# Numeric values as text with four significant digits, each formatted on its own
+formatValues <- function(values) {
+  vapply(values, function(value) format(value, digits = 4), character(1))
+}
+
 # Lighter versions of colours, for filling an area that carries text. `share`
 # is the share of the colour that is kept, the rest is white.
 tint <- function(colours, share = 0.3) {
@@ -294,7 +350,7 @@ plotPruning <- function(tree, main) {
   old <- par(mar = c(4.5, 4.5, 5, 9), xpd = FALSE)
   on.exit(par(old))
   plot(NA, xlim = range(table$leaves) + c(-0.5, 0.5), ylim = limits, xlab = "Leaves before ICT",
-       ylab = "Mean absolute error", main = "", axes = FALSE, col.lab = quietColour)
+       ylab = if (treeType(tree) == "regression") "Mean squared error" else "Mean absolute error", main = "", axes = FALSE, col.lab = quietColour)
   title(main, line = 3.2)
   axis(1, at = table$leaves, col = quietColour, col.axis = quietColour, las = 1)
   axis(2, col = quietColour, col.axis = quietColour, las = 1)

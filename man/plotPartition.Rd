@@ -7,13 +7,15 @@
 plotPartition(tree, X, y, corners = FALSE, violations = FALSE, main = NULL)
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} that was grown on
-exactly two numeric features.}
+\item{tree}{A tree on exactly two numeric features, returned by
+\code{\link[=isotonicTree]{isotonicTree()}}, \code{\link[=classificationTree]{classificationTree()}}, \code{\link[=regressionTree]{regressionTree()}} or one of
+the functions that work on those trees.}
 
 \item{X}{A data frame that holds the two features the tree was grown on.
 Other columns are ignored.}
 
-\item{y}{The factor with the class labels, one per row of \code{X}.}
+\item{y}{The factor with the class labels or, for a regression tree, the
+numeric response, one element per row of \code{X}.}
 
 \item{corners}{Whether to mark the corner elements of every leaf: a filled
 circle for the minimal element and an open circle for the maximal element.
@@ -36,6 +38,12 @@ observations and the rectangles of the leaves. Every rectangle is tinted
 with the colour of the label of its leaf and carries the node number of the
 leaf. The same plot is drawn by \code{plot(tree, type = "partition", X = X, y = y)},
 see \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}.
+}
+\details{
+For a regression tree the observations and the leaves share one scale, from
+light for the lowest value to dark for the highest. An observation is a
+circle filled with the colour of its response, and a leaf is tinted with
+the colour of its fitted value.
 }
 \examples{
 # The volume of a tree increases with its girth and its height

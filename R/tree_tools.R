@@ -35,14 +35,6 @@ checkTree <- function(tree) {
   invisible(tree)
 }
 
-# Stops with a clear message when a function that works on classification
-# trees only receives a regression tree. `what` names the function.
-checkClassification <- function(tree, what) {
-  if (treeType(tree) == "regression") {
-    stop(what, " does not support regression trees yet.", call. = FALSE)
-  }
-  invisible(tree)
-}
 
 # The type of a tree: "classification" or "regression". A tree object without
 # the element `type` is a classification tree.
@@ -297,11 +289,18 @@ violationCounts <- function(tree) {
 #' leaf. The same plot is drawn by `plot(tree, type = "partition", X = X, y = y)`,
 #' see [plot.isotonicTree()].
 #'
-#' @param tree A tree returned by [classificationTree()] that was grown on
-#'   exactly two numeric features.
+#' For a regression tree the observations and the leaves share one scale, from
+#' light for the lowest value to dark for the highest. An observation is a
+#' circle filled with the colour of its response, and a leaf is tinted with
+#' the colour of its fitted value.
+#'
+#' @param tree A tree on exactly two numeric features, returned by
+#'   [isotonicTree()], [classificationTree()], [regressionTree()] or one of
+#'   the functions that work on those trees.
 #' @param X A data frame that holds the two features the tree was grown on.
 #'   Other columns are ignored.
-#' @param y The factor with the class labels, one per row of `X`.
+#' @param y The factor with the class labels or, for a regression tree, the
+#'   numeric response, one element per row of `X`.
 #' @param corners Whether to mark the corner elements of every leaf: a filled
 #'   circle for the minimal element and an open circle for the maximal element.
 #'   Corners that lie at infinity are drawn on the edge of the plot.
@@ -324,7 +323,7 @@ violationCounts <- function(tree) {
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = NULL) {
 
   checkTree(tree)
-  checkClassification(tree, "plotPartition()")
+  regression <- treeType(tree) == "regression"
   features <- names(tree$features)
   isNumber <- vapply(tree$features, function(info) info$type %in% c("numeric", "integer"), logical(1))
   if (length(features) != 2 || !all(isNumber)) {
@@ -333,15 +332,47 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   if (!is.data.frame(X) || !all(features %in% names(X))) {
     stop("X must be a data frame that holds the features of the tree: ", paste(features, collapse = ", "), ".")
   }
-  if (!is.factor(y) || length(y) != nrow(X)) {
+  if (regression) {
+    if (!is.numeric(y) || is.object(y) || length(y) != nrow(X) || !all(is.finite(y))) {
+      stop("y must be a numeric vector with one finite value per row of X.")
+    }
+  } else if (!is.factor(y) || length(y) != nrow(X)) {
     stop("y must be a factor with one element per row of X.")
   }
 
   X <- X[features]
-  classes <- levels(y)
   if (is.null(main)) main <- partitionTitle(tree)
-  colours <- classColours(length(classes))
-  symbols <- rep_len(c(15, 16, 17, 18, 4, 3, 8, 1), length(classes))
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+
+  # The colours of the leaves and of the observations, and the legend that
+  # explains them. A classification tree has one colour and one symbol per
+  # class. A regression tree has one scale over the response and the leaf
+  # values, on which an observation is a filled circle with a dark outline, so
+  # that it stays visible on a leaf of nearly its own colour.
+  if (regression) {
+    valueLimits <- range(y, leaves$value)
+    key <- valueKey(valueLimits)
+    leafFill <- tint(valueColours(leaves$value, valueLimits), 0.45)
+    pointPch <- 21
+    pointCol <- "#191919"
+    pointBg <- valueColours(y, valueLimits)
+    entries <- formatValues(key)
+    entryPch <- rep(21, length(key))
+    entryCol <- rep("#191919", length(key))
+    entryBg <- valueColours(key, valueLimits)
+  } else {
+    classes <- levels(y)
+    colours <- classColours(length(classes))
+    symbols <- rep_len(c(15, 16, 17, 18, 4, 3, 8, 1), length(classes))
+    leafFill <- tint(colours, 0.2)[as.integer(leaves$label)]
+    pointPch <- symbols[as.integer(y)]
+    pointCol <- colours[as.integer(y)]
+    pointBg <- NA
+    entries <- classes
+    entryPch <- symbols
+    entryCol <- colours
+    entryBg <- rep(NA, length(classes))
+  }
 
   # Plot limits: the range of the data plus a small margin
   limits <- lapply(X, function(x) range(x) + c(-1, 1) * 0.04 * diff(range(x)))
@@ -354,7 +385,6 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
        col.axis = "#666666", col.lab = "#666666")
 
   # The leaves, with bounds at infinity clipped to the plot limits
-  leaves <- tree$nodes[tree$nodes$leaf, ]
   clip <- function(values, limit) pmin(pmax(values, limit[1]), limit[2])
   x0 <- clip(leaves[[paste0(features[1], "_min")]], limits[[1]])
   x1 <- clip(leaves[[paste0(features[1], "_max")]], limits[[1]])
@@ -372,11 +402,11 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   # Every leaf is tinted with the colour of its label, and a leaf in a
   # violating pair is hatched on top of its tint. The observations are drawn
   # over both and the borders of the leaves over everything.
-  rect(x0, y0, x1, y1, col = tint(colours, 0.2)[as.integer(leaves$label)], border = NA)
+  rect(x0, y0, x1, y1, col = leafFill, border = NA)
   if (anyViolation) {
     rect(x0[marked], y0[marked], x1[marked], y1[marked], density = 14, angle = 45, col = "#dc3c3d", border = NA)
   }
-  points(X[[1]], X[[2]], pch = symbols[as.integer(y)], col = colours[as.integer(y)], cex = 0.9)
+  points(X[[1]], X[[2]], pch = pointPch, col = pointCol, bg = pointBg, cex = 0.9, lwd = if (regression) 0.6 else 1)
 
   par(xpd = NA)
   rect(x0, y0, x1, y1, border = "#191919", lwd = 1.5)
@@ -409,10 +439,6 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
     getNamespace("graphics")
   )
 
-  entries <- classes
-  entryPch <- symbols
-  entryCol <- colours
-  entryBg <- rep(NA, length(classes))
   if (corners) {
     entries <- c(entries, "min of leaf", "max of leaf")
     entryPch <- c(entryPch, 21, 21)
