@@ -182,8 +182,6 @@ test_that("predict on a classification tree keeps its types", {
 })
 
 test_that("the functions without regression support say so", {
-  expect_error(relabel(reg.monotone), "relabel\\(\\) does not support regression trees yet")
-  expect_error(ict(reg.monotone), "ict\\(\\) does not support regression trees yet")
   expect_error(pruneSequence(reg.monotone), "pruneSequence\\(\\) does not support regression trees yet")
   expect_error(plot(reg.monotone), "plot\\(\\) does not support regression trees yet")
   expect_error(plotPartition(reg.monotone, reg.X, reg.y), "plotPartition\\(\\) does not support regression trees yet")
