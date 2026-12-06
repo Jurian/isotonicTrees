@@ -2,18 +2,26 @@
 //
 // Computes the cost-complexity pruning sequence of a grown tree.
 //
-// The absolute error of every node under the smallest median of its own class
-// counts is computed once, as a whole number. The pruning loop then keeps,
-// for every row of the node table, whether the node is still an internal node
-// of the current tree. Each round walks the current tree from the root and
-// computes for every internal node the number of leaves and the absolute
-// error of its branch, and from those the ratio g(t), kept as a fraction of
-// two whole numbers. The branches with the smallest ratio are pruned
-// together, and the round repeats while a branch with that same ratio is
-// left. Every round adds one tree to the sequence. Pruning a node collapses
-// the internal nodes below it at the same complexity, so a node is internal
-// in the tree for complexity alpha exactly when it is reached from the root
-// through internal nodes and its pruneAlpha exceeds alpha.
+// weakestLink() holds the method for every tree type. It receives the error
+// of every node as a number: for a classification tree the absolute error
+// under the smallest median of the class counts, for a regression tree the
+// sum of squared errors around the mean. The pruning loop keeps, for every
+// row of the node table, whether the node is still an internal node of the
+// current tree. Each round walks the current tree from the root and computes
+// for every internal node the number of leaves and the error of its branch,
+// and from those the ratio g(t), kept as a fraction of two numbers. The
+// branches with the smallest ratio are pruned together, and the round repeats
+// while a branch with that same ratio is left. Every round adds one tree to
+// the sequence. Pruning a node collapses the internal nodes below it at the
+// same complexity, so a node is internal in the tree for complexity alpha
+// exactly when it is reached from the root through internal nodes and its
+// pruneAlpha exceeds alpha.
+//
+// Two ratios are compared by cross-multiplication, within a tolerance. The
+// absolute errors of a classification tree are whole numbers, which a double
+// holds exactly, so pruningSequence() passes a tolerance of 0 and ties are
+// exact. The squared errors of a regression tree carry rounding, so
+// pruningSequenceRegression() passes a small share of the error of the root.
 
 #include <algorithm>
 #include <cmath>
@@ -25,54 +33,70 @@
 #include "relabel.h"
 
 /**
- * @brief A ratio of two whole numbers, with an exact comparison.
+ * @brief A ratio of two numbers, compared within a tolerance.
  */
 struct Ratio {
 
   /**
    * @brief The numerator.
    */
-  int64_t numerator;
+  double numerator;
 
   /**
    * @brief The denominator, always positive.
    */
-  int64_t denominator;
+  double denominator;
 
   /**
-   * @brief Whether this ratio is smaller than another one.
+   * @brief Whether this ratio is smaller than another one by more than the tolerance.
    *
    * @param other The ratio to compare with.
+   * @param tolerance The difference between two ratios that counts as none.
    * @return True when this ratio is smaller.
    */
-  bool lessThan(const Ratio &other) const {
-    return this->numerator * other.denominator < other.numerator * this->denominator;
+  bool lessThan(const Ratio &other, const double tolerance) const {
+    return this->numerator * other.denominator <
+      other.numerator * this->denominator - tolerance * this->denominator * other.denominator;
   }
 
   /**
-   * @brief Whether this ratio equals another one.
+   * @brief Whether this ratio equals another one within the tolerance.
    *
    * @param other The ratio to compare with.
-   * @return True when the ratios are equal.
+   * @param tolerance The difference between two ratios that counts as none.
+   * @return True when neither ratio is smaller than the other.
    */
-  bool equals(const Ratio &other) const {
-    return this->numerator * other.denominator == other.numerator * this->denominator;
+  bool equals(const Ratio &other, const double tolerance) const {
+    return !this->lessThan(other, tolerance) && !other.lessThan(*this, tolerance);
   }
 };
 
-// [[Rcpp::export]]
-Rcpp::List pruningSequence(const Rcpp::List &tree) {
+/**
+ * @brief Compute the weakest-link pruning sequence from the error of every node.
+ *
+ * @param tree A tree object of class `isotonicTree`. The function uses the
+ *   columns `node`, `left`, `right` and `leaf` of its element `nodes`.
+ * @param nodeError The error of every node when it is a leaf, in the order of
+ *   the node table.
+ * @param observations The number of observations in the tree, which turns
+ *   errors into risks.
+ * @param tolerance The difference between two ratios g(t) that counts as
+ *   none, in the unit of the errors. 0 compares exactly.
+ * @return A list with `pruneAlpha`, `alpha`, `leaves` and `error`, as
+ *   described for pruningSequence().
+ */
+static Rcpp::List weakestLink(
+    const Rcpp::List &tree,
+    const std::vector<double> &nodeError,
+    const double observations,
+    const double tolerance) {
 
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::CharacterVector classes = tree["classes"];
-  const size_t nClasses = classes.length();
-
   const Rcpp::IntegerVector node = nodes["node"];
   const Rcpp::IntegerVector left = nodes["left"];
   const Rcpp::IntegerVector right = nodes["right"];
   const Rcpp::LogicalVector leaf = nodes["leaf"];
   const int nNodes = node.length();
-  const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
 
   // The row of every node number
   int largest = 0;
@@ -108,23 +132,7 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
     }
   }
   if (root < 0) Rcpp::stop("The node table holds no root.");
-
-  // The absolute error of every node under the smallest median of its counts
-  std::vector<int64_t> nodeError(nNodes, 0);
-  int64_t observations = 0;
-  for (int k = 0; k < nNodes; k++) {
-    std::vector<double> own(nClasses, 0.0);
-    for (size_t c = 0; c < nClasses; c++) {
-      own[c] = counts[c][k];
-    }
-    const int median = smallestMedian(own);
-    for (size_t c = 0; c < nClasses; c++) {
-      const int64_t count = static_cast<int64_t>(std::llround(own[c]));
-      nodeError[k] += count * std::abs(static_cast<int64_t>(c + 1) - median);
-      if (k == root) observations += count;
-    }
-  }
-  if (observations <= 0) Rcpp::stop("The tree holds no observations.");
+  if (!(observations > 0)) Rcpp::stop("The tree holds no observations.");
 
   // Whether a node is an internal node of the current tree. Nodes below a
   // pruned node keep the value they had, but are never reached again.
@@ -134,12 +142,12 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
   }
   Rcpp::NumericVector pruneAlpha(nNodes, NA_REAL);
 
-  // The number of leaves and the absolute error of the branch below every
-  // node of the current tree
-  std::vector<int64_t> branchLeaves(nNodes, 0), branchError(nNodes, 0);
+  // The number of leaves and the error of the branch below every node of the
+  // current tree
+  std::vector<double> branchLeaves(nNodes, 0.0), branchError(nNodes, 0.0);
   std::function<void(int)> measure = [&](const int k) {
     if (!internal[k]) {
-      branchLeaves[k] = 1;
+      branchLeaves[k] = 1.0;
       branchError[k] = nodeError[k];
       return;
     }
@@ -147,6 +155,13 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
     measure(rightRow[k]);
     branchLeaves[k] = branchLeaves[leftRow[k]] + branchLeaves[rightRow[k]];
     branchError[k] = branchError[leftRow[k]] + branchError[rightRow[k]];
+  };
+
+  // The ratio g(t) of an internal node of the current tree. A branch never has
+  // a higher error than its root, so a negative difference is rounding.
+  auto ratioOf = [&](const int k) {
+    const double gain = nodeError[k] - branchError[k];
+    return Ratio{gain > 0.0 ? gain : 0.0, branchLeaves[k] - 1.0};
   };
 
   // Makes a node a leaf of the current tree at complexity alpha, together
@@ -183,24 +198,24 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
     internalNodes(root, candidates);
 
     // The smallest ratio among the internal nodes of the current tree
-    Ratio smallest = {0, 1};
+    Ratio smallest = {0.0, 1.0};
     bool found = false;
     for (const int k : candidates) {
-      const Ratio ratio = {nodeError[k] - branchError[k], branchLeaves[k] - 1};
-      if (!found || ratio.lessThan(smallest)) {
+      const Ratio ratio = ratioOf(k);
+      if (!found || ratio.numerator * smallest.denominator < smallest.numerator * ratio.denominator) {
         smallest = ratio;
         found = true;
       }
     }
 
-    const Ratio zero = {0, 1};
-    if (!found || (first && !smallest.equals(zero))) {
+    const Ratio zero = {0.0, 1.0};
+    if (!found || (first && !smallest.equals(zero, tolerance))) {
       // Nothing to prune at this complexity: record the current tree
       if (first) {
         measure(root);
         alphas.push_back(0.0);
         leaves.push_back(static_cast<int>(branchLeaves[root]));
-        errors.push_back(static_cast<double>(branchError[root]) / observations);
+        errors.push_back(branchError[root] / observations);
         first = false;
       }
       if (!found) break;
@@ -209,15 +224,13 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
 
     // Prune every branch with the smallest ratio. Pruning one branch can give
     // a node above it the same ratio, so the round repeats until no branch
-    // with that ratio is left.
-    const double alpha = static_cast<double>(smallest.numerator) /
-      static_cast<double>(smallest.denominator) / static_cast<double>(observations);
+    // with that ratio is left. The first round has complexity 0 by definition.
+    const double alpha = first ? 0.0 : smallest.numerator / smallest.denominator / observations;
     while (true) {
       bool pruned = false;
       for (const int k : candidates) {
         if (!internal[k]) continue;
-        const Ratio ratio = {nodeError[k] - branchError[k], branchLeaves[k] - 1};
-        if (ratio.equals(smallest)) {
+        if (ratioOf(k).equals(smallest, tolerance)) {
           collapse(k, alpha);
           pruned = true;
         }
@@ -230,7 +243,7 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
 
     alphas.push_back(alpha);
     leaves.push_back(static_cast<int>(branchLeaves[root]));
-    errors.push_back(static_cast<double>(branchError[root]) / observations);
+    errors.push_back(branchError[root] / observations);
     first = false;
   }
 
@@ -240,4 +253,67 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
     Rcpp::Named("leaves") = Rcpp::IntegerVector(leaves.begin(), leaves.end()),
     Rcpp::Named("error") = Rcpp::NumericVector(errors.begin(), errors.end())
   );
+}
+
+// [[Rcpp::export]]
+Rcpp::List pruningSequence(const Rcpp::List &tree) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::CharacterVector classes = tree["classes"];
+  const size_t nClasses = classes.length();
+  const Rcpp::LogicalVector leaf = nodes["leaf"];
+  const Rcpp::IntegerVector parent = nodes["parent"];
+  const int nNodes = leaf.length();
+  const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
+
+  // The absolute error of every node under the smallest median of its counts,
+  // a whole number. The root holds all observations.
+  std::vector<double> nodeError(nNodes, 0.0);
+  double observations = 0.0;
+  for (int k = 0; k < nNodes; k++) {
+    std::vector<double> own(nClasses, 0.0);
+    for (size_t c = 0; c < nClasses; c++) {
+      own[c] = counts[c][k];
+    }
+    const int median = smallestMedian(own);
+    int64_t error = 0;
+    int64_t size = 0;
+    for (size_t c = 0; c < nClasses; c++) {
+      const int64_t count = static_cast<int64_t>(std::llround(own[c]));
+      error += count * std::abs(static_cast<int64_t>(c + 1) - median);
+      size += count;
+    }
+    nodeError[k] = static_cast<double>(error);
+    if (parent[k] == NA_INTEGER) observations = static_cast<double>(size);
+  }
+
+  return weakestLink(tree, nodeError, observations, 0.0);
+}
+
+// [[Rcpp::export]]
+Rcpp::List pruningSequenceRegression(const Rcpp::List &tree) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::NumericVector sse = nodes["sse"];
+  const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+  const Rcpp::IntegerVector parent = nodes["parent"];
+  const int nNodes = sse.length();
+
+  // The sum of squared errors of every node around its own mean. The root
+  // holds all observations, and its error sets the scale of the tolerance.
+  std::vector<double> nodeError(nNodes, 0.0);
+  double observations = 0.0;
+  double rootError = 0.0;
+  for (int k = 0; k < nNodes; k++) {
+    if (!R_FINITE(sse[k]) || sse[k] < 0.0) {
+      Rcpp::stop("The node table holds a squared error that is missing or negative.");
+    }
+    nodeError[k] = sse[k];
+    if (parent[k] == NA_INTEGER) {
+      observations = size[k];
+      rootError = sse[k];
+    }
+  }
+
+  return weakestLink(tree, nodeError, observations, 1e-10 * rootError);
 }

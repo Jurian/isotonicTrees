@@ -10,7 +10,8 @@ selectTree(sequence, X, y, folds = 10, se = 0, solver = "maxflow")
 \item{sequence}{A pruning sequence returned by \code{\link[=pruneSequence]{pruneSequence()}}.}
 
 \item{X, y}{The data the tree of the sequence was grown on: a data frame
-that holds its features and the factor with the class labels.}
+that holds its features, and the factor with the class labels or, for a
+regression tree, the numeric response.}
 
 \item{folds}{The number of parts, at least 2 and at most the number of
 rows.}
@@ -50,6 +51,11 @@ its predictions on the left-out part are added up. The cross-validated
 error of a step is the mean absolute error over all rows, and its standard
 error is the standard deviation of the absolute errors of the rows divided
 by the square root of the number of rows.
+
+For a regression tree the squared error takes the place of the absolute
+error: the cross-validated error of a step is the mean squared error over
+all rows, and the column \code{error} of the table is the mean squared error on
+the training data.
 
 The step with the lowest cross-validated error is selected, as in the
 paper. With \code{se = 1} the one-standard-error rule of Breiman et al. applies

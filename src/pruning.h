@@ -5,8 +5,9 @@
 // pruningSequence() works on the tree object of the R side, like
 // relabelLeaves() in relabel.h, and returns the sequence in compact form: the
 // complexity at which every internal node is pruned, and one row per tree of
-// the sequence. pruneTree() in R cuts the tree back from that. The
-// implementation is in pruning.cpp.
+// the sequence. pruneTree() in R cuts the tree back from that.
+// pruningSequenceRegression() does the same for a regression tree, with the
+// squared error as risk. The implementation is in pruning.cpp.
 
 #ifndef PRUNING_H
 #define PRUNING_H
@@ -30,8 +31,8 @@
  * The comparisons use the whole-number absolute errors, so ties are exact.
  *
  * @param tree A tree object of class `isotonicTree`. The function uses its
- *   element `nodes` (the columns `node`, `left`, `right`, `leaf` and
- *   `n_<class>`) and `classes`. The labels are not used.
+ *   element `nodes` (the columns `node`, `parent`, `left`, `right`, `leaf`
+ *   and `n_<class>`) and `classes`. The labels are not used.
  * @return A list with `pruneAlpha`, per row of the node table the complexity
  *   at which the node becomes a leaf (`NA` for a leaf of the grown tree), and
  *   `alpha`, `leaves` and `error`: per tree of the sequence its complexity,
@@ -39,5 +40,23 @@
  *   training data.
  */
 Rcpp::List pruningSequence(const Rcpp::List &tree);
+
+/**
+ * @brief Compute the cost-complexity pruning sequence of a regression tree.
+ *
+ * The same sequence as pruningSequence(), with the squared error as risk: the
+ * risk of a node is the sum of squared deviations of its observations from
+ * their mean, divided by the number of observations in the tree. The squared
+ * errors carry rounding, so two ratios g(t) count as equal when they differ
+ * by at most 1e-10 times the squared error of the root. The first step, at
+ * complexity 0, prunes the branches whose ratio is 0 within that margin.
+ *
+ * @param tree A tree object of class `isotonicTree` and type regression. The
+ *   function uses its element `nodes` (the columns `node`, `parent`, `left`,
+ *   `right`, `leaf`, `n` and `sse`). The fitted values are not used.
+ * @return A list like that of pruningSequence(), in which `error` is the mean
+ *   squared error on the training data.
+ */
+Rcpp::List pruningSequenceRegression(const Rcpp::List &tree);
 
 #endif // PRUNING_H

@@ -20,8 +20,15 @@
 #' [ict()] makes that tree monotone, as the paper does for every tree of the
 #' sequence.
 #'
-#' @param tree A tree returned by [classificationTree()], before it is
-#'   relabelled.
+#' For a regression tree the risk is the squared error: the risk of a node is
+#' the sum of squared deviations of its observations from their mean, divided
+#' by the number of observations in the tree, and `error` is the mean squared
+#' error on the training data. Squared errors carry rounding, so two branches
+#' are pruned in the same step when their increases differ by at most
+#' \eqn{10^{-10}} times the squared error of the root.
+#'
+#' @param tree A tree returned by [classificationTree()] or
+#'   [regressionTree()], before it is relabelled.
 #' @return An object of class `isotonicTreeSequence`, a list with the grown
 #'   `tree`, `pruneAlpha`, the complexity at which every node of the grown tree
 #'   becomes a leaf (`NA` for its leaves), named by node number, and `steps`, a
@@ -40,11 +47,10 @@
 #' @export
 pruneSequence <- function(tree) {
   checkTree(tree)
-  checkClassification(tree, "pruneSequence()")
   if (isTRUE(tree$control$relabelled)) {
     stop("pruneSequence() needs a grown tree, before relabel() or ict().", call. = FALSE)
   }
-  result <- pruningSequence(tree)
+  result <- if (treeType(tree) == "regression") pruningSequenceRegression(tree) else pruningSequence(tree)
   structure(list(
     tree = tree,
     pruneAlpha = setNames(result$pruneAlpha, tree$nodes$node),
@@ -165,6 +171,11 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' error is the standard deviation of the absolute errors of the rows divided
 #' by the square root of the number of rows.
 #'
+#' For a regression tree the squared error takes the place of the absolute
+#' error: the cross-validated error of a step is the mean squared error over
+#' all rows, and the column `error` of the table is the mean squared error on
+#' the training data.
+#'
 #' The step with the lowest cross-validated error is selected, as in the
 #' paper. With `se = 1` the one-standard-error rule of Breiman et al. applies
 #' instead: the smallest tree whose cross-validated error is at most the
@@ -176,7 +187,8 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'
 #' @param sequence A pruning sequence returned by [pruneSequence()].
 #' @param X,y The data the tree of the sequence was grown on: a data frame
-#'   that holds its features and the factor with the class labels.
+#'   that holds its features, and the factor with the class labels or, for a
+#'   regression tree, the numeric response.
 #' @param folds The number of parts, at least 2 and at most the number of
 #'   rows.
 #' @param se The number of standard errors that the selected tree may lie
@@ -207,12 +219,17 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
   }
   checkSolver(solver)
   tree <- sequence$tree
+  regression <- treeType(tree) == "regression"
   features <- names(tree$features)
   if (!is.data.frame(X) || !all(features %in% names(X))) {
     stop("X must be a data frame that holds the features of the tree: ", paste(features, collapse = ", "), ".",
          call. = FALSE)
   }
-  if (!is.factor(y) || length(y) != nrow(X) || !identical(levels(y), tree$classes)) {
+  if (regression) {
+    if (!is.numeric(y) || is.object(y) || length(y) != nrow(X) || !all(is.finite(y))) {
+      stop("y must be a numeric vector with one finite value per row of X.", call. = FALSE)
+    }
+  } else if (!is.factor(y) || length(y) != nrow(X) || !identical(levels(y), tree$classes)) {
     stop("y must be a factor with one label per row of X and the classes of the tree as levels.", call. = FALSE)
   }
   n <- nrow(X)
@@ -235,22 +252,26 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
 
   for (v in seq_len(folds)) {
     out <- fold == v
-    grown <- classificationTree(X[!out, , drop = FALSE], y[!out], unname(tree$monotone), tree$control$minLeafSize)
+    grow <- if (regression) regressionTree else classificationTree
+    grown <- grow(X[!out, , drop = FALSE], y[!out], unname(tree$monotone), tree$control$minLeafSize)
     foldSequence <- pruneSequence(grown)
-    truth <- as.integer(y[out])
     for (k in seq_len(nSteps)) {
       pruned <- ict(pruneTree(foldSequence, if (is.finite(at[k])) at[k] else .Machine$double.xmax), solver = solver)
-      errors[out, k] <- abs(as.integer(predict(pruned, X[out, , drop = FALSE])) - truth)
+      predicted <- predict(pruned, X[out, , drop = FALSE])
+      errors[out, k] <- if (regression) (predicted - y[out])^2 else abs(as.integer(predicted) - as.integer(y[out]))
     }
   }
 
-  # The sums of the errors are whole numbers, so ties between steps are exact
+  # The sums of the absolute errors are whole numbers, so ties between steps
+  # are exact. The sums of the squared errors carry rounding, so two steps tie
+  # when their sums differ by a small share of the largest sum.
   totals <- colSums(errors)
   cvError <- totals / n
   cvSE <- apply(errors, 2, sd) / sqrt(n)
-  best <- which(totals == min(totals))
+  margin <- if (regression) 1e-10 * max(totals) else 0
+  best <- which(totals <= min(totals) + margin)
   threshold <- cvError[max(best)] + se * cvSE[max(best)]
-  selected <- max(which(cvError <= threshold + 1e-12))
+  selected <- max(which(cvError <= threshold + max(1e-12, margin / n)))
 
   ictTrees <- lapply(steps$alpha, function(alpha) ict(pruneTree(sequence, alpha), solver = solver))
   result <- ictTrees[[selected]]
@@ -273,10 +294,16 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
   result
 }
 
-# The mean absolute error of a tree on its training data, from the class
-# counts and labels of its leaves
+# The error of a tree on its training data. For a classification tree it is
+# the mean absolute error, from the class counts and labels of its leaves. For
+# a regression tree it is the mean squared error, from the squared error of
+# every leaf around its mean and the distance of its value from that mean.
 treeError <- function(tree) {
   leaves <- tree$nodes[tree$nodes$leaf, ]
+  if (treeType(tree) == "regression") {
+    grown <- if (is.null(leaves$grownValue)) leaves$value else leaves$grownValue
+    return(sum(leaves$sse + leaves$n * (leaves$value - grown)^2) / sum(leaves$n))
+  }
   counts <- as.matrix(leaves[paste0("n_", tree$classes)])
   sum(counts * abs(outer(as.integer(leaves$label), seq_along(tree$classes), "-"))) / sum(counts)
 }

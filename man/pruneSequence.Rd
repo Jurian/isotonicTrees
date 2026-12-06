@@ -7,8 +7,8 @@
 pruneSequence(tree)
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}, before it is
-relabelled.}
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or
+\code{\link[=regressionTree]{regressionTree()}}, before it is relabelled.}
 }
 \value{
 An object of class \code{isotonicTreeSequence}, a list with the grown
@@ -39,6 +39,13 @@ the branches that do not lower the risk.
 \code{\link[=pruneTree]{pruneTree()}} returns the tree of the sequence for a complexity, and
 \code{\link[=ict]{ict()}} makes that tree monotone, as the paper does for every tree of the
 sequence.
+
+For a regression tree the risk is the squared error: the risk of a node is
+the sum of squared deviations of its observations from their mean, divided
+by the number of observations in the tree, and \code{error} is the mean squared
+error on the training data. Squared errors carry rounding, so two branches
+are pruned in the same step when their increases differ by at most
+\eqn{10^{-10}} times the squared error of the root.
 }
 \examples{
 # The volume of a tree increases with its girth and its height

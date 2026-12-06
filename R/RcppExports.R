@@ -138,6 +138,10 @@ pruningSequence <- function(tree) {
     .Call(`_isotonicTrees_pruningSequence`, tree)
 }
 
+pruningSequenceRegression <- function(tree) {
+    .Call(`_isotonicTrees_pruningSequenceRegression`, tree)
+}
+
 #' Grow a regression tree
 #'
 #' Grows a binary regression tree for a numeric response with the squared
