@@ -3,6 +3,6 @@
 ^\.github$
 ^LICENSE\.md$
 ^\.Rhistory$
-^Isotonic_Classification_Trees\.pdf$
+^paper$
 ^cran-comments\.md$
 ^tryout$
