@@ -1,13 +1,16 @@
 Package: isotonicTrees
-Title: Isotonic Classification Trees
+Title: Isotonic Classification and Regression Trees
 Version: 0.0.0.9000
 Authors@R:
     person("Jurian", "Baas", , "j.baas@hva.nl", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0000-0001-8689-8824"))
-Description: Grows classification trees for problems with ordered class
-    labels in which the label is assumed to be monotone in some or all of
-    the features. The method follows the ICT algorithm of van de Kamp,
-    Feelders and Barile (2009) <doi:10.1007/978-3-642-03915-7_35>.
+Description: Grows classification and regression trees for problems in which
+    the response is assumed to be monotone in some or all of the features.
+    For ordered class labels the method follows the ICT algorithm of van de
+    Kamp, Feelders and Barile (2009) <doi:10.1007/978-3-642-03915-7_35>.
+    For a numeric response the same steps are carried out with the squared
+    error: the leaves of a regression tree are relabelled by an isotonic
+    regression of their means.
 License: GPL (>= 3)
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

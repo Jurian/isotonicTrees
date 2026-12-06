@@ -4,7 +4,9 @@
   [![R-CMD-check](https://github.com/Jurian/isotonicTrees/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Jurian/isotonicTrees/actions/workflows/R-CMD-check.yaml)
   <!-- badges: end -->
 
-This package implements the isotonic classification tree (ICT) algorithm of
+This package grows classification and regression trees whose predictions
+never decrease when a monotone feature increases. For classification it
+implements the isotonic classification tree (ICT) algorithm of
 van de Kamp, Feelders and Barile (2009),
 [doi:10.1007/978-3-642-03915-7_35](https://doi.org/10.1007/978-3-642-03915-7_35).
 ICT is meant for classification problems with ordered class labels, such as
@@ -14,6 +16,14 @@ size from the cost-complexity pruning sequence, and then relabels and prunes
 its leaves until the predicted label never decreases when a monotone feature
 increases. Among all monotone relabellings of the leaves,
 the one ICT chooses has the lowest absolute error on the training data.
+
+The package carries the same steps over to a numeric response. A regression
+tree is grown on the squared error, and its leaves are relabelled by an
+isotonic regression of their means, weighted by their sizes, which is the
+monotone set of leaf values with the lowest squared error on the training
+data. Sibling leaves that receive the same value are merged. The regression
+variant is an extension by the author of this package and is not part of the
+paper.
 
 ## Installation
 
@@ -44,6 +54,25 @@ plot(tree, type = "partition", X = data, y = data$volume)
 predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
 ```
 
+A factor as response gives a classification tree, and a numeric response
+gives a regression tree. The volume itself can therefore be modelled with the
+same call:
+
+```r
+set.seed(1)
+volumeTree <- isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3)
+
+volumeTree
+plot(volumeTree)
+plot(volumeTree, type = "partition", X = trees, y = trees$Volume)
+predict(volumeTree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
+```
+
+The argument `type` states the kind of tree explicitly. A numeric response
+that holds only a few whole numbers, such as a 0/1 outcome, gives a
+regression tree together with a message that explains how to obtain a
+classification tree.
+
 By default the size of the tree is selected by 10-fold cross-validation, which
 splits the rows at random, so `set.seed()` makes the result reproducible.
 With `prune = "none"` the grown tree is made monotone without selecting its
@@ -51,7 +80,8 @@ size. By default every feature that has an order is treated as monotone. Plain
 factors are left out of the constraint, and a factor of class `ordered` is
 monotone in the order of its levels. The argument `monotone` names the
 monotone features explicitly. The steps of ICT are also available on their
-own: `classificationTree()` grows a tree, `pruneSequence()` and `pruneTree()`
+own: `classificationTree()` and `regressionTree()` grow a tree,
+`pruneSequence()` and `pruneTree()`
 give its cost-complexity pruning sequence and the trees in it, `selectTree()`
 selects one by cross-validation, `relabel()` relabels the leaves of a tree,
 and `ict()` relabels and prunes them. A tree can also be selected on a
@@ -60,13 +90,14 @@ ICT version of every tree of the sequence.
 
 ## Current state
 
-The package grows trees with the split criterion of the paper, the Gini index
-combined with absolute error, selects their size by cross-validation over the
-cost-complexity pruning sequence, and runs the complete ICT algorithm of the
-paper, including relabelling, pruning of sibling leaves with the same label,
-and partial monotonicity. Trees can be printed, plotted and used for
-prediction. The package is work in progress and its interface may still
-change.
+The package grows classification trees with the split criterion of the paper,
+the Gini index combined with absolute error, selects their size by
+cross-validation over the cost-complexity pruning sequence, and runs the
+complete ICT algorithm of the paper, including relabelling, pruning of
+sibling leaves with the same label, and partial monotonicity. Regression
+trees go through the same steps with the squared error throughout. Trees of
+both kinds can be printed, plotted and used for prediction. The package is
+work in progress and its interface may still change.
 
 I thank [Ad Feelders](https://orcid.org/0000-0003-4525-1949) for explaining
 the algorithm to me.
