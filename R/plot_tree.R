@@ -320,9 +320,11 @@ valueKey <- function(limits) {
   rev(key)
 }
 
-# Numeric values as text with four significant digits, each formatted on its own
+# Numeric values as text with four significant digits, each formatted on its
+# own and without scientific notation. A value of five or more digits before
+# the decimal point is shown as a whole number.
 formatValues <- function(values) {
-  vapply(values, function(value) format(value, digits = 4), character(1))
+  trimws(formatC(values, digits = 4, format = "fg"))
 }
 
 # Lighter versions of colours, for filling an area that carries text. `share`

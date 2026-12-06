@@ -72,7 +72,7 @@ partitionTitle <- function(tree) {
 #' table: the structure, the size, the split, the label and the class counts of
 #' every node. For a regression tree the table shows the fitted value and the
 #' sum of squared errors of every node in place of the label and the class
-#' counts. For a relabelled tree (see [relabel()]) it also reports how many
+#' counts, each with four significant digits. For a relabelled tree (see [relabel()]) it also reports how many
 #' leaves changed their label and shows the labels from growing. The complete
 #' node table, which also holds the bounds of every node, is the element
 #' `nodes` of the tree.
@@ -122,8 +122,16 @@ print.isotonicTree <- function(x, ...) {
     columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
   }
   columns <- intersect(columns, names(nodes))
+  shown <- nodes[, columns]
 
-  print(nodes[, columns], row.names = FALSE, ...)
+  # The values and squared errors of a regression tree are shown with four
+  # significant digits each, so that the table stays readable when they span
+  # many orders of magnitude
+  for (column in intersect(c("value", "grownValue", "sse"), columns)) {
+    shown[[column]] <- formatValues(shown[[column]])
+  }
+
+  print(shown, row.names = FALSE, ...)
   invisible(x)
 }
 

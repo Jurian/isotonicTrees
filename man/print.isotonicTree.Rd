@@ -19,7 +19,7 @@ Prints a summary of the tree, followed by the main columns of its node
 table: the structure, the size, the split, the label and the class counts of
 every node. For a regression tree the table shows the fitted value and the
 sum of squared errors of every node in place of the label and the class
-counts. For a relabelled tree (see \code{\link[=relabel]{relabel()}}) it also reports how many
+counts, each with four significant digits. For a relabelled tree (see \code{\link[=relabel]{relabel()}}) it also reports how many
 leaves changed their label and shows the labels from growing. The complete
 node table, which also holds the bounds of every node, is the element
 \code{nodes} of the tree.
