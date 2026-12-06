@@ -61,7 +61,8 @@ by name, and without names by position.}
 
 \item{folds, se}{The number of parts for the cross-validation and the number
 of standard errors of the selection rule, as described for
-\code{\link[=selectTree]{selectTree()}}. Used only with \code{prune = "cv"}.}
+\code{\link[=selectTree]{selectTree()}}. Used only with \code{prune = "cv"}. When the data has fewer
+rows than \code{folds}, one part per row is used and a message says so.}
 
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
@@ -124,6 +125,15 @@ doubles with every level. A factor with more than 20 levels can make growing
 the tree slow, and a message says so before the tree is grown. Converting
 the factor with \code{\link[=ordered]{ordered()}}, when its levels have an order, or grouping its
 levels into fewer, makes the search fast.
+
+The order on the leaves holds every pair of leaves of which one lies below
+the other in the monotone features, so its size can grow with the square
+of the number of leaves. A tree with a few hundred leaves is handled in
+well under a second. A tree with more than ten thousand leaves, which a
+small \code{minLeafSize} gives on several hundred thousand rows, has tens of
+millions of pairs, needs several hundred megabytes for them, and takes
+minutes in \code{\link[=ict]{ict()}}. A larger \code{minLeafSize} keeps the tree and the time
+small.
 
 The tree can be specified by a data frame of features and a response, or
 by a formula and a data frame, as in

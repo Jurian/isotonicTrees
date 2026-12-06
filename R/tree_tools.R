@@ -107,8 +107,8 @@ print.isotonicTree <- function(x, ...) {
     selection <- x$control$prune
     chosen <- selection$table[selection$table$selected, ]
     cat("Selected by ", selection$folds, "-fold cross-validation", if (selection$se > 0) paste0(" (", selection$se, " SE rule)"),
-        ": alpha ", format(signif(selection$alpha, 3)), ", CV error ", format(round(chosen$cvError, 3)),
-        " (SE ", format(round(chosen$cvSE, 3)), ")\n", sep = "")
+        ": alpha ", format(signif(selection$alpha, 3)), ", CV error ", format(signif(chosen$cvError, 3)),
+        " (SE ", format(signif(chosen$cvSE, 3)), ")\n", sep = "")
   }
   cat("\n")
 

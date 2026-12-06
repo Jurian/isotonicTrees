@@ -25,6 +25,7 @@
 // access to the data of the current call. regressionTree() sets it at the
 // start of a call and clears it at the end.
 
+#include <algorithm>
 #include <cmath>
 #include "regression_tree.h"
 
@@ -83,10 +84,29 @@ std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::deque
   const size_t n = bucket.size();
 
   double sum = 0.0;
+  double lowest = this->response[bucket.front()];
+  double highest = lowest;
   for (size_t row : bucket) {
-    sum += this->response[row];
+    const double value = this->response[row];
+    sum += value;
+    lowest = std::min(lowest, value);
+    highest = std::max(highest, value);
   }
-  const double mean = sum / static_cast<double>(n);
+  double mean = sum / static_cast<double>(n);
+
+  // Equal values have that value as their mean. Taking it directly keeps the
+  // rounding of the sum out of the deviations, which matters for very large
+  // values. The sum of very large values can also overflow while their mean
+  // is an ordinary number, and the mean is then added up from the shares of
+  // the rows.
+  if (lowest == highest) {
+    mean = lowest;
+  } else if (!R_FINITE(mean)) {
+    mean = 0.0;
+    for (size_t row : bucket) {
+      mean += this->response[row] / static_cast<double>(n);
+    }
+  }
 
   // The deviations are taken from the mean itself, which loses less precision
   // than subtracting two large sums
@@ -232,16 +252,33 @@ Rcpp::List regressionTree(
   const size_t nFeatures = X.ncol();
 
   double sum = 0.0;
+  double lowest = response[0];
+  double highest = lowest;
   for (size_t row = 0; row < nRows; row++) {
-    if (!R_FINITE(response[row])) {
+    const double value = response[row];
+    if (!R_FINITE(value)) {
       Rcpp::stop("y must not contain missing or infinite values.");
     }
-    sum += response[row];
+    sum += value;
+    lowest = std::min(lowest, value);
+    highest = std::max(highest, value);
   }
 
   // The standardized response of the split search: mean 0 and standard
   // deviation 1 over all rows. A constant response keeps its deviations of 0.
-  const double mean = sum / static_cast<double>(nRows);
+  double mean = sum / static_cast<double>(nRows);
+
+  // Equal values have that value as their mean, as in calculateNodeStats().
+  // When the sum overflowed, the mean is added up from the shares of the rows.
+  if (lowest == highest) {
+    mean = lowest;
+  } else if (!R_FINITE(mean)) {
+    mean = 0.0;
+    for (size_t row = 0; row < nRows; row++) {
+      mean += response[row] / static_cast<double>(nRows);
+    }
+  }
+
   double sumOfSquares = 0.0;
   for (size_t row = 0; row < nRows; row++) {
     const double deviation = response[row] - mean;

@@ -92,7 +92,9 @@ pruneTree <- function(sequence, alpha) {
   # The complexities of the steps are compared with a small margin, so that a
   # value from the table selects its own step after rounding
   steps <- sequence$steps
-  step <- max(which(steps$alpha <= alpha + 1e-12 * max(1, alpha)))
+  # The margin is relative to alpha, since the complexities of a regression
+  # tree are in squared units of the response and can be very small
+  step <- max(which(steps$alpha <= alpha * (1 + 1e-12)))
   chosen <- steps$alpha[step]
 
   tree <- sequence$tree
@@ -243,7 +245,10 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
   steps <- sequence$steps
   nSteps <- nrow(steps)
   # The complexity at which the trees of a fold are cut back for every step
-  at <- sqrt(steps$alpha * c(steps$alpha[-1], Inf))
+  # The square roots are multiplied, since the product of two complexities of
+  # a regression tree on a very large response can overflow.
+  following <- c(steps$alpha[-1], Inf)
+  at <- if (regression) sqrt(steps$alpha) * sqrt(following) else sqrt(steps$alpha * following)
   at[nSteps] <- Inf
 
   X <- X[features]
@@ -263,15 +268,22 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
   }
 
   # The sums of the absolute errors are whole numbers, so ties between steps
-  # are exact. The sums of the squared errors carry rounding, so two steps tie
-  # when their sums differ by a small share of the largest sum.
-  totals <- colSums(errors)
-  cvError <- totals / n
-  cvSE <- apply(errors, 2, sd) / sqrt(n)
+  # are exact. The squared errors of a regression tree depend on the unit of
+  # the response and carry rounding. They are compared as shares of the
+  # largest squared error, which keeps the selection the same for any unit and
+  # keeps the sums from overflowing, and two steps tie when their sums differ
+  # by a small share of the largest sum.
+  scale <- if (regression && max(errors) > 0) max(errors) else 1
+  shares <- errors / scale
+  totals <- colSums(shares)
+  meanShare <- totals / n
+  seShare <- apply(shares, 2, sd) / sqrt(n)
   margin <- if (regression) 1e-10 * max(totals) else 0
   best <- which(totals <= min(totals) + margin)
-  threshold <- cvError[max(best)] + se * cvSE[max(best)]
-  selected <- max(which(cvError <= threshold + max(1e-12, margin / n)))
+  threshold <- meanShare[max(best)] + se * seShare[max(best)]
+  selected <- max(which(meanShare <= threshold + if (regression) margin / n else 1e-12))
+  cvError <- meanShare * scale
+  cvSE <- seShare * scale
 
   ictTrees <- lapply(steps$alpha, function(alpha) ict(pruneTree(sequence, alpha), solver = solver))
   result <- ictTrees[[selected]]

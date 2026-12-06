@@ -46,6 +46,15 @@
 #' the factor with [ordered()], when its levels have an order, or grouping its
 #' levels into fewer, makes the search fast.
 #'
+#' The order on the leaves holds every pair of leaves of which one lies below
+#' the other in the monotone features, so its size can grow with the square
+#' of the number of leaves. A tree with a few hundred leaves is handled in
+#' well under a second. A tree with more than ten thousand leaves, which a
+#' small `minLeafSize` gives on several hundred thousand rows, has tens of
+#' millions of pairs, needs several hundred megabytes for them, and takes
+#' minutes in [ict()]. A larger `minLeafSize` keeps the tree and the time
+#' small.
+#'
 #' The tree can be specified by a data frame of features and a response, or
 #' by a formula and a data frame, as in
 #' `isotonicTree(class ~ ., data = credit)`. The formula takes the response
@@ -72,7 +81,8 @@
 #'   `"none"` to keep the grown tree.
 #' @param folds,se The number of parts for the cross-validation and the number
 #'   of standard errors of the selection rule, as described for
-#'   [selectTree()]. Used only with `prune = "cv"`.
+#'   [selectTree()]. Used only with `prune = "cv"`. When the data has fewer
+#'   rows than `folds`, one part per row is used and a message says so.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
 #' @param ... Not used.
@@ -123,6 +133,18 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
   }
   if (prune == "none") {
     return(ict(grown, solver = solver))
+  }
+
+  # Cross-validation needs at least two rows and at most one part per row
+  rows <- nrow(x)
+  if (rows < 2) {
+    message("The data has a single row, so the size of the tree is not selected by cross-validation.")
+    return(ict(grown, solver = solver))
+  }
+  if (is.numeric(folds) && length(folds) == 1 && !is.na(folds) && folds > rows) {
+    message("The data has ", rows, " rows, fewer than the ", folds, " parts of the cross-validation, so ", rows,
+            " parts are used, one per row. Set folds to silence this message.")
+    folds <- rows
   }
   selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver)
 }
