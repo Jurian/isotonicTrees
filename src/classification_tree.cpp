@@ -24,6 +24,8 @@
 // access to the data of the current call. classificationTree() sets it at the
 // start of a call and clears it at the end.
 
+#include <climits>
+#include <cmath>
 #include "classification_tree.h"
 
 static ClassificationEnv* env;
@@ -215,35 +217,51 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 // [[Rcpp::export]]
 Rcpp::List classificationTree(
     const Rcpp::DataFrame &X,
-    const Rcpp::IntegerVector &y,
+    const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
-    const size_t &minLeafSize,
+    const double minLeafSize,
     const bool verbose = false) {
 
+  // The labels arrive as a general object, so that anything but a factor
+  // gets this message
   if (!Rf_isFactor(y)) {
     Rcpp::stop("y must be a factor.");
   }
-  if (y.length() != X.nrow()) {
+  const Rcpp::IntegerVector labels(y);
+
+  if (labels.length() != X.nrow()) {
     Rcpp::stop("y must have one element per row of X.");
+  }
+  if (X.nrow() < 1) {
+    Rcpp::stop("X must have at least one row.");
   }
   if (monotoneCols.length() != X.ncol()) {
     Rcpp::stop("monotoneCols must have one element per column of X.");
   }
-  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(y)))) {
+  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(monotoneCols)))) {
+    Rcpp::stop("monotoneCols must not contain missing values.");
+  }
+  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
     Rcpp::stop("y must not contain missing values.");
   }
-  if (minLeafSize < 1) {
-    Rcpp::stop("minLeafSize must be at least 1.");
+  if (!R_FINITE(minLeafSize) || minLeafSize < 1 || minLeafSize > INT_MAX ||
+      minLeafSize != std::floor(minLeafSize)) {
+    Rcpp::stop("minLeafSize must be a whole number of at least 1.");
   }
+  const size_t leafSize = static_cast<size_t>(minLeafSize);
 
-  const Rcpp::CharacterVector classes = y.attr("levels");
+  checkFeatures(X);
+
+  const Rcpp::CharacterVector classes = labels.attr("levels");
   const size_t nClasses = classes.length();
   const size_t nFeatures = X.ncol();
 
   // With more than two classes, a split on an unordered factor tries every
   // subset of the levels in the node, counted with a 64-bit number. A node
   // never holds more levels than the data, so a factor with 64 or more levels
-  // in the data is refused here, before any node is split.
+  // in the data is refused here, before any node is split. With one or two
+  // classes the subsets are never enumerated: a node of one class has no
+  // impurity and is not searched, and two classes take the sorted shortcut.
   if (nClasses > 2) {
     for (size_t j = 0; j < nFeatures; j++) {
       if (!Rf_isFactor(X[j]) || monotoneCols[j]) continue;
@@ -267,7 +285,7 @@ Rcpp::List classificationTree(
     }
   }
 
-  ClassificationEnv localEnv(X, y, monotoneCols, minLeafSize, nClasses, verbose);
+  ClassificationEnv localEnv(X, labels, monotoneCols, leafSize, nClasses, verbose);
   env = &localEnv;
 
   std::vector<FeatureSpace> featureSpaces(nFeatures);
@@ -318,7 +336,7 @@ Rcpp::List classificationTree(
   result["monotone"] = monotone;
   result["classes"] = classes;
   result["features"] = featureInfo(X);
-  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize));
+  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(leafSize));
   result.attr("class") = "isotonicTree";
 
   env = nullptr;

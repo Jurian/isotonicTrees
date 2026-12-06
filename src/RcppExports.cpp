@@ -11,15 +11,15 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // classificationTree
-Rcpp::List classificationTree(const Rcpp::DataFrame& X, const Rcpp::IntegerVector& y, const Rcpp::LogicalVector& monotoneCols, const size_t& minLeafSize, const bool verbose);
+Rcpp::List classificationTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose);
 RcppExport SEXP _isotonicTrees_classificationTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type y(ySEXP);
     Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
-    Rcpp::traits::input_parameter< const size_t& >::type minLeafSize(minLeafSizeSEXP);
+    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
     Rcpp::traits::input_parameter< const bool >::type verbose(verboseSEXP);
     rcpp_result_gen = Rcpp::wrap(classificationTree(X, y, monotoneCols, minLeafSize, verbose));
     return rcpp_result_gen;

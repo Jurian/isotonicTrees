@@ -9,7 +9,8 @@
 // weighted by their sizes. A split is a candidate only when both children
 // hold at least the minimum leaf size. findBestSplit() asks splitColumn() for
 // the best candidate of every column, keeps the one with the lowest cost and
-// returns it only when that cost lies below the cost of the node itself.
+// returns it only when that cost lies below the cost of the node itself. A
+// node without any cost is not searched.
 //
 // splitColumn() picks the search that matches the column type. A real or
 // integer column is walked in ascending order, using the row order that was
@@ -457,7 +458,8 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::deque<si
   case LGLSXP:
     return splitColumnLogical(env, subIndex, i);
   default:
-    ::Rf_error("c++ exception: unknown column type");
+    // checkFeatures() refuses such a column before the tree is grown
+    Rcpp::stop("A feature must be numeric, integer, logical or a factor.");
   }
 }
 
@@ -465,21 +467,25 @@ template<int RTYPE>
 std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<size_t> &subIndex) {
   std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the absence of a valid split
 
-  for (int i = 0; i < env->X.ncol(); i++) {
-    std::optional<SplitPoint> splitPoint = splitColumn(env, subIndex, i);
+  // A split is kept only when it lowers the cost of the node itself by more
+  // than the margin. A node whose cost is within the margin of zero cannot be
+  // improved, so its columns are not searched at all.
+  const double margin = 1e-12;
+  const double nodeCost = env->computeCost(subIndex);
 
-    if (splitPoint.has_value()) {
-      if (!bestSplitPoint.has_value() || splitPoint->cost < bestSplitPoint->cost) {
-        bestSplitPoint = splitPoint;
-        bestSplitPoint->colIndex = i;
+  if (nodeCost > margin) {
+    for (int i = 0; i < env->X.ncol(); i++) {
+      std::optional<SplitPoint> splitPoint = splitColumn(env, subIndex, i);
+
+      if (splitPoint.has_value()) {
+        if (!bestSplitPoint.has_value() || splitPoint->cost < bestSplitPoint->cost) {
+          bestSplitPoint = splitPoint;
+          bestSplitPoint->colIndex = i;
+        }
       }
     }
-  }
 
-  // A split is kept only when it lowers the cost of the node itself
-  if (bestSplitPoint.has_value()) {
-    const double nodeCost = env->computeCost(subIndex);
-    if (!(bestSplitPoint->cost < nodeCost - 1e-12)) {
+    if (bestSplitPoint.has_value() && !(bestSplitPoint->cost < nodeCost - margin)) {
       bestSplitPoint.reset();
     }
   }

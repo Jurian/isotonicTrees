@@ -164,6 +164,51 @@ Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows) {
   return columns;
 }
 
+void checkFeatures(const Rcpp::DataFrame &X) {
+
+  const R_xlen_t nFeatures = X.ncol();
+  if (nFeatures == 0) return;
+  const Rcpp::CharacterVector colNames = X.names();
+
+  for (R_xlen_t i = 0; i < nFeatures; i++) {
+    const SEXP column = X[i];
+    const std::string name = "Feature '" + Rcpp::as<std::string>(colNames[i]) + "'";
+    const int type = TYPEOF(column);
+    const bool isFactor = Rf_isFactor(column);
+
+    if (type != REALSXP && type != INTSXP && type != LGLSXP) {
+      Rcpp::stop(name + " must be numeric, integer, logical or a factor. Convert a character column with factor().");
+    }
+    if (!isFactor && Rf_isObject(column)) {
+      Rcpp::stop(name + " has a class that is not supported, such as a date. Convert it with as.numeric().");
+    }
+
+    const R_xlen_t n = Rf_xlength(column);
+    bool missing = false;
+
+    if (type == REALSXP) {
+      const double* values = REAL(column);
+      for (R_xlen_t row = 0; row < n && !missing; row++) missing = ISNAN(values[row]);
+    } else if (type == INTSXP) {
+      const int* values = INTEGER(column);
+      const int nLevels = isFactor ? Rf_length(Rf_getAttrib(column, R_LevelsSymbol)) : 0;
+      for (R_xlen_t row = 0; row < n && !missing; row++) {
+        missing = values[row] == NA_INTEGER;
+        if (isFactor && !missing && (values[row] < 1 || values[row] > nLevels)) {
+          Rcpp::stop(name + " is a factor with a level code outside its levels.");
+        }
+      }
+    } else {
+      const int* values = LOGICAL(column);
+      for (R_xlen_t row = 0; row < n && !missing; row++) missing = values[row] == NA_LOGICAL;
+    }
+
+    if (missing) {
+      Rcpp::stop(name + " has missing values, which are not supported.");
+    }
+  }
+}
+
 Rcpp::List featureInfo(const Rcpp::DataFrame &X) {
 
   const size_t nFeatures = X.ncol();

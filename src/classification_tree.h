@@ -135,17 +135,23 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
  * The R documentation lives above the definition in classification_tree.cpp.
  *
  * @param X A DataFrame containing the feature data. Each column represents a feature.
- * @param y An IntegerVector containing the class labels. The length of this vector should match the number of rows in `X`.
+ * The arguments are validated before any node is created: the labels must be
+ * a factor without missing values and with one element per row, the features
+ * must pass checkFeatures() (utils.h), and the minimum leaf size must be a
+ * whole number of at least 1.
+ *
+ * @param X A DataFrame containing the feature data. Each column represents a feature.
+ * @param y The class labels, a factor. The length of this vector should match the number of rows in `X`.
  * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`. A `TRUE` value indicates that the corresponding feature should be constrained to be monotonic.
- * @param minLeafSize The minimum number of samples required in a leaf node.
+ * @param minLeafSize The minimum number of samples required in a leaf node, a whole number of at least 1.
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List classificationTree(
     const Rcpp::DataFrame &X,
-    const Rcpp::IntegerVector &y,
+    const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
-    const size_t &minLeafSize,
+    const double minLeafSize,
     const bool verbose
 );
 

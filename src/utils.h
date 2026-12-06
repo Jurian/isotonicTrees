@@ -79,6 +79,20 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X);
 Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
 
 /**
+ * @brief Stop with a clear message when the features cannot be used to grow a tree.
+ *
+ * Every column must be a numeric, integer or logical vector or a factor, and
+ * must be free of missing values. A column of another class, such as a date,
+ * is refused, since the tree would treat it as a plain number while new data
+ * of that class could not be predicted. The level codes of a factor must lie
+ * within its levels. Every tree type calls this function before it reads the
+ * data, so the split search can rely on these properties.
+ *
+ * @param X The feature data.
+ */
+void checkFeatures(const Rcpp::DataFrame &X);
+
+/**
  * @brief Describe the features a tree was grown on.
  *
  * The description travels with the tree to the R side, so that the tree knows
