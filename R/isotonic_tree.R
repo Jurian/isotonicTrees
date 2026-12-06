@@ -47,7 +47,8 @@
 #' @param data A data frame that holds the columns of the formula.
 #' @param monotone The monotone features: `TRUE` for every feature that has an
 #'   order, a logical vector with one element per feature, or the names of the
-#'   monotone features.
+#'   monotone features. A logical vector with names is matched to the features
+#'   by name, and without names by position.
 #' @param minLeafSize The minimum number of observations in a leaf.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree.
@@ -152,8 +153,12 @@ formulaColumns <- function(formula, data) {
     stop("The left side of the formula must be the name of a column of data.", call. = FALSE)
   }
 
-  features <- attr(terms(formula, data = data), "term.labels")
-  unknown <- setdiff(features, names(data))
+  # A column name that is not a syntactic name comes back between backticks
+  labels <- attr(terms(formula, data = data), "term.labels")
+  features <- labels
+  quoted <- grepl("^`.*`$", labels)
+  features[quoted] <- substring(labels[quoted], 2, nchar(labels[quoted]) - 1)
+  unknown <- labels[!(features %in% names(data))]
   if (length(unknown) > 0) {
     stop("The right side of the formula may hold only column names of data, '.' and '-'. ",
          "Not supported: ", paste(unknown, collapse = ", "),
@@ -276,7 +281,16 @@ monotoneColumns <- function(X, monotone) {
       }
       return(!plain)
     }
-    columns <- rep_len(monotone, length(features))
+    # A named vector is matched to the columns by name
+    if (!is.null(names(monotone))) {
+      if (length(monotone) != length(features) || anyDuplicated(names(monotone)) > 0 ||
+          !setequal(names(monotone), features)) {
+        stop("A named monotone must name every column of X exactly once. Pass the names of the monotone ",
+             "features to constrain only some of them.", call. = FALSE)
+      }
+      monotone <- monotone[features]
+    }
+    columns <- rep_len(unname(monotone), length(features))
   } else {
     stop("monotone must be TRUE, a logical vector with one element per column of X, or feature names.",
          call. = FALSE)

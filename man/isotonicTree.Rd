@@ -45,7 +45,8 @@ its levels is the order of the classes.}
 
 \item{monotone}{The monotone features: \code{TRUE} for every feature that has an
 order, a logical vector with one element per feature, or the names of the
-monotone features.}
+monotone features. A logical vector with names is matched to the features
+by name, and without names by position.}
 
 \item{minLeafSize}{The minimum number of observations in a leaf.}
 
