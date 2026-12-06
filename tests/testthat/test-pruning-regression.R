@@ -178,6 +178,16 @@ test_that("a pruned regression tree is a consistent tree that ICT can make monot
   }
 })
 
+test_that("pruneTree() finds the steps of a response in a very small unit", {
+  y <- prr.y * 1e-100
+  sequence <- pruneSequence(regressionTree(prr.X, y, prr.monotone, 8))
+  expect_identical(sequence$steps$leaves, prr.sequence$steps$leaves)
+  for (step in c(1, 5, nrow(sequence$steps))) {
+    expect_identical(sum(pruneTree(sequence, sequence$steps$alpha[step])$nodes$leaf), sequence$steps$leaves[step])
+  }
+  expect_identical(sum(pruneTree(sequence, 0)$nodes$leaf), sequence$steps$leaves[1])
+})
+
 test_that("pruneTree() takes the last step at or below alpha for a regression tree", {
   steps <- prr.sequence$steps
   between <- (steps$alpha[2] + steps$alpha[3]) / 2
@@ -292,4 +302,46 @@ test_that("wrong input to selectTree() is refused for a regression tree", {
   expect_error(selectTree(prr.sequence, prr.X, factor(round(prr.y))), "one finite value per row")
   expect_error(selectTree(prr.sequence, prr.X, prr.y, folds = 1), "folds")
   expect_error(selectTree(prr.sequence, prr.X, prr.y, se = -1), "se must be")
+})
+
+test_that("the selection does not depend on the unit of the response", {
+  set.seed(57)
+  reference <- selectTree(prr.sequence, prr.X, prr.y, folds = 5, se = 1)
+  table <- reference$control$prune$table
+  expect_gt(sum(reference$nodes$leaf), 1)
+
+  for (unit in c(1e-8, 1e-3, 1e5, 1e-100, 1e100, 1e150)) {
+    y <- prr.y * unit
+    set.seed(57)
+    expect_no_warning(selected <- selectTree(pruneSequence(regressionTree(prr.X, y, prr.monotone, 8)), prr.X, y,
+                                             folds = 5, se = 1))
+    scaled <- selected$control$prune$table
+    expect_identical(selected$nodes$node, reference$nodes$node)
+    expect_identical(scaled$selected, table$selected)
+    expect_equal(scaled$cvError, table$cvError * unit^2)
+    expect_equal(scaled$cvSE, table$cvSE * unit^2)
+    expect_true(all(is.finite(scaled$cvError)) && all(is.finite(scaled$cvSE)))
+  }
+})
+
+test_that("a constant response of very large values is handled", {
+  constant <- regressionTree(prr.X, rep(1e300, prr.n), prr.monotone, 8)
+  expect_identical(nrow(constant$nodes), 1L)
+  expect_identical(constant$nodes$value, 1e300)
+  expect_identical(constant$nodes$sse, 0)
+  set.seed(59)
+  expect_identical(nrow(isotonicTree(prr.X[c("a", "b")], rep(-1e300, prr.n), type = "regression")$nodes), 1L)
+
+  # Values that lie too far apart for a squared error are still refused
+  expect_error(regressionTree(prr.X, prr.y * 1e200, prr.monotone, 8), "too far apart")
+})
+
+test_that("the printed cross-validated error keeps its digits for a small response", {
+  y <- prr.y * 1e-4
+  set.seed(58)
+  selected <- selectTree(pruneSequence(regressionTree(prr.X, y, prr.monotone, 8)), prr.X, y, folds = 5)
+  line <- grep("^Selected by 5-fold cross-validation", capture.output(print(selected)), value = TRUE)
+  expect_length(line, 1)
+  expect_false(grepl("CV error 0 ", line, fixed = TRUE))
+  expect_match(line, "CV error [0-9.]+e-0[89] \\(SE [0-9.]+e-[01][0-9]\\)")
 })

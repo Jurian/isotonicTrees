@@ -103,3 +103,31 @@ test_that("a numeric response that looks like classes gives a helpful message", 
   expect_no_message(isotonicTree(X, factor(outcome), prune = "none"))
   expect_no_message(regressionTree(X, outcome, c(TRUE, TRUE), 7))
 })
+
+test_that("data with fewer rows than folds uses one part per row and says so", {
+  X <- itr.X[1:8, c("a", "b")]
+  set.seed(65)
+  expect_message(tree <- isotonicTree(X, itr.y[1:8], minLeafSize = 2), "8 rows, fewer than the 10 parts")
+  expect_identical(tree$control$prune$folds, 8L)
+  expect_identical(sort(tree$control$prune$fold), 1:8)
+
+  # The same holds for a classification tree
+  classes <- factor(rep(c("low", "high"), 4), levels = c("low", "high"))
+  set.seed(65)
+  expect_message(classified <- isotonicTree(X, classes, minLeafSize = 2), "8 rows, fewer than the 10 parts")
+  expect_identical(classified$control$prune$folds, 8L)
+
+  # Enough rows or a stated number of folds that fits give no message
+  set.seed(65)
+  expect_no_message(isotonicTree(X, itr.y[1:8], minLeafSize = 2, folds = 4))
+  expect_no_message(isotonicTree(itr.X[1:10, c("a", "b")], itr.y[1:10], minLeafSize = 2))
+
+  # A single row has nothing to cross-validate
+  expect_message(single <- isotonicTree(X[1, ], itr.y[1]), "single row")
+  expect_identical(nrow(single$nodes), 1L)
+  expect_null(single$control$prune)
+
+  # Other invalid folds are still refused
+  expect_error(isotonicTree(X, itr.y[1:8], folds = 1), "folds must be")
+  expect_error(isotonicTree(X, itr.y[1:8], folds = 2.5), "folds must be")
+})
