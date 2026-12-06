@@ -57,3 +57,64 @@ test_that("a tree selected by cross-validation is drawn with its pruning sequenc
     expect_error(plot(ict(rooms.tree), type = "pruning"), "not selected by cross-validation")
   })
 })
+
+# Regression trees
+
+set.seed(71)
+plotr.n <- 300
+plotr.X <- data.frame(a = runif(plotr.n), b = runif(plotr.n))
+plotr.y <- plotr.X$a + plotr.X$b + rnorm(plotr.n, sd = 0.5)
+plotr.grown <- regressionTree(plotr.X, plotr.y, c(TRUE, TRUE), 10)
+
+test_that("regression trees are drawn as diagrams", {
+  mixed <- data.frame(plotr.X, f = factor(sample(letters[1:4], plotr.n, replace = TRUE)),
+                      l = sample(c(TRUE, FALSE), plotr.n, replace = TRUE))
+  drawQuietly({
+    for (tree in list(plotr.grown, relabel(plotr.grown), ict(plotr.grown),
+                      regressionTree(mixed, plotr.y, c(TRUE, TRUE, FALSE, TRUE), 10),
+                      regressionTree(plotr.X, rep(2, plotr.n), c(TRUE, TRUE), 10),
+                      regressionTree(plotr.X, plotr.y * 1e6, c(TRUE, TRUE), 100))) {
+      expect_identical(plot(tree), tree)
+    }
+    expect_no_error(plot(plotr.grown, violations = FALSE, main = "A regression tree"))
+  })
+})
+
+test_that("a regression tree on two numeric features is drawn as a partition", {
+  drawQuietly({
+    expect_identical(plotPartition(plotr.grown, plotr.X, plotr.y, corners = TRUE, violations = TRUE), plotr.grown)
+    expect_no_error(plot(ict(plotr.grown), type = "partition", X = cbind(plotr.X, other = 1), y = plotr.y))
+    expect_no_error(plotPartition(regressionTree(plotr.X, rep(2, plotr.n), c(TRUE, TRUE), 10), plotr.X,
+                                  rep(2, plotr.n)))
+    expect_error(plotPartition(plotr.grown, plotr.X, factor(round(plotr.y))), "one finite value per row")
+    expect_error(plotPartition(plotr.grown, plotr.X, plotr.y[-1]), "one finite value per row")
+    expect_error(plot(plotr.grown, type = "partition"), "drawn over the data")
+  })
+})
+
+test_that("a regression tree selected by cross-validation is drawn with its pruning sequence", {
+  set.seed(72)
+  selected <- isotonicTree(plotr.X, plotr.y, minLeafSize = 10, folds = 5, se = 1)
+  drawQuietly({
+    expect_identical(plot(selected, type = "pruning"), selected)
+    expect_error(plot(ict(plotr.grown), type = "pruning"), "not selected by cross-validation")
+  })
+})
+
+test_that("the value scale runs from light to dark and the titles name the type", {
+  colours <- valueColours(c(0, 5, 10, -3, 20), c(0, 10))
+  brightness <- colSums(grDevices::col2rgb(colours))
+  expect_true(brightness[1] > brightness[2] && brightness[2] > brightness[3])
+  expect_identical(colours[4], colours[1])
+  expect_identical(colours[5], colours[3])
+  expect_identical(colours[c(1, 3)], c("#CCE3FD", "#0E3D7E"))
+  expect_length(unique(valueColours(c(1, 1, 1), c(1, 1))), 1)
+
+  key <- valueKey(c(0.3, 9.7))
+  expect_true(all(diff(key) < 0) && all(key >= 0.3 & key <= 9.7))
+  expect_identical(valueKey(c(2, 2)), 2)
+  expect_identical(formatValues(c(1234.5678, 0.000123456, 2)), c("1235", "0.0001235", "2"))
+
+  expect_identical(treeTitle(ict(plotr.grown)), "Isotonic regression tree")
+  expect_identical(partitionTitle(relabel(plotr.grown)), "Leaves of the relabelled regression tree")
+})

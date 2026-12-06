@@ -181,7 +181,3 @@ test_that("predict on a classification tree keeps its types", {
   expect_error(predict(iris.tree, iris.X, type = "class"), "should be one of")
 })
 
-test_that("the functions without regression support say so", {
-  expect_error(plot(reg.monotone), "plot\\(\\) does not support regression trees yet")
-  expect_error(plotPartition(reg.monotone, reg.X, reg.y), "plotPartition\\(\\) does not support regression trees yet")
-})
