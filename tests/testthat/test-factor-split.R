@@ -105,7 +105,8 @@ test_that("a message warns about an unordered factor with many levels", {
 
   set.seed(25)
   data <- randomFactorData(n = 150, nLevels = 21, nClasses = 3)
-  expect_message(isotonicTree(data$X, data$y, minLeafSize = 40, prune = "none"), "'f' \\(21 levels\\)")
+  messages <- capture_messages(isotonicTree(data$X, data$y, minLeafSize = 40, prune = "none"))
+  expect_true(any(grepl("'f' \\(21 levels\\)", messages)))
 })
 
 test_that("a factor with 64 or more levels is refused before growing with more than two classes", {

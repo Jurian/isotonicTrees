@@ -76,8 +76,8 @@ test_that("a response that is neither a factor nor numeric is refused", {
   expect_error(isotonicTree(itr.X, as.character(round(itr.y))), "y must be a factor for a classification tree")
   expect_error(isotonicTree(itr.X, itr.y > 1), "y must be a factor for a classification tree")
   expect_error(isotonicTree(itr.X, as.Date("2020-01-01") + seq_len(itr.n)), "y must be a factor for a classification tree")
-  expect_error(isotonicTree(itr.X, c(NA, itr.y[-1])), "missing or infinite")
-  expect_error(isotonicTree(itr.X, itr.y[-1]), "one element per row")
+  expect_error(isotonicTree(itr.X[c("a", "b")], c(NA, itr.y[-1])), "missing or infinite")
+  expect_error(isotonicTree(itr.X[c("a", "b")], itr.y[-1]), "one element per row")
 })
 
 test_that("a numeric response that looks like classes gives a helpful message", {

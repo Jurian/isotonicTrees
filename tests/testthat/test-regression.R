@@ -161,6 +161,14 @@ test_that("a regression tree prints its fitted values", {
   expect_true(any(grepl("^Violating leaf pairs: [0-9]+ of [0-9]+", output)))
   expect_true(any(grepl("value", output)) && any(grepl("sse", output)))
   expect_match(capture.output(print(reg.free))[1], "^Regression tree: ")
+
+  # Values and squared errors keep four significant digits on any scale, without scientific notation
+  wide <- regressionTree(reg.X, exp(4 * reg.y), rep(FALSE, 5), 15)
+  expect_gt(max(wide$nodes$sse) / min(wide$nodes$sse), 1e6)
+  lines <- capture.output(print(wide))
+  table <- lines[(which(lines == "") + 1):length(lines)]
+  expect_false(any(grepl("e[+-][0-9]", table)))
+  expect_true(grepl(paste0(" ", formatValues(mean(exp(4 * reg.y))), " "), table[2], fixed = TRUE))
 })
 
 test_that("predict checks its type and the new data for a regression tree", {
