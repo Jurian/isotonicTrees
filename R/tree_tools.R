@@ -7,9 +7,10 @@
 #' two leaves must also overlap in every feature that is not monotone.
 #'
 #' A monotone tree gives the first leaf of every pair a label that is at most
-#' the label of the second leaf.
+#' the label of the second leaf. For a regression tree the same holds for the
+#' fitted values of the leaves.
 #'
-#' @param tree A tree returned by [classificationTree()].
+#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
 #' @return A data frame with the columns `lower` and `upper`. Each row holds the
 #'   node numbers of a pair of leaves in which `lower` precedes `upper`.
 #' @examples
@@ -28,25 +29,43 @@ leafOrder <- function(tree) {
 # Stops with a clear message when the argument is no tree object.
 checkTree <- function(tree) {
   if (!inherits(tree, "isotonicTree")) {
-    stop("tree must be an object of class 'isotonicTree', as returned by classificationTree().", call. = FALSE)
+    stop("tree must be an object of class 'isotonicTree', as returned by classificationTree() or regressionTree().",
+         call. = FALSE)
   }
   invisible(tree)
 }
 
-# A title that says what kind of tree this is: isotonic after ict(),
-# relabelled after relabel(), and otherwise whether the grown tree is
-# monotone. A tree without monotone features is a plain classification tree.
+# Stops with a clear message when a function that works on classification
+# trees only receives a regression tree. `what` names the function.
+checkClassification <- function(tree, what) {
+  if (treeType(tree) == "regression") {
+    stop(what, " does not support regression trees yet.", call. = FALSE)
+  }
+  invisible(tree)
+}
+
+# The type of a tree: "classification" or "regression". A tree object without
+# the element `type` is a classification tree.
+treeType <- function(tree) {
+  if (identical(tree$type, "regression")) "regression" else "classification"
+}
+
+# A title that says what kind of tree this is: its type, isotonic after
+# ict(), relabelled after relabel(), and otherwise whether the grown tree is
+# monotone. A tree without monotone features is a plain tree of its type.
 treeTitle <- function(tree) {
+  kind <- paste(treeType(tree), "tree")
   if (!is.null(tree$control$ict)) {
-    return("Isotonic classification tree")
+    return(paste("Isotonic", kind))
   }
   if (isTRUE(tree$control$relabelled)) {
-    return("Relabelled classification tree")
+    return(paste("Relabelled", kind))
   }
+  kind <- paste0(toupper(substring(kind, 1, 1)), substring(kind, 2))
   if (!any(tree$monotone)) {
-    return("Classification tree")
+    return(kind)
   }
-  if (nrow(monotoneViolations(tree)) > 0) "Classification tree, not monotone" else "Classification tree, monotone"
+  paste0(kind, if (nrow(monotoneViolations(tree)) > 0) ", not monotone" else ", monotone")
 }
 
 # The title of a partition plot, built from the title of the tree
@@ -59,21 +78,26 @@ partitionTitle <- function(tree) {
 #'
 #' Prints a summary of the tree, followed by the main columns of its node
 #' table: the structure, the size, the split, the label and the class counts of
-#' every node. For a relabelled tree (see [relabel()]) it also reports how many
+#' every node. For a regression tree the table shows the fitted value and the
+#' sum of squared errors of every node in place of the label and the class
+#' counts. For a relabelled tree (see [relabel()]) it also reports how many
 #' leaves changed their label and shows the labels from growing. The complete
 #' node table, which also holds the bounds of every node, is the element
 #' `nodes` of the tree.
 #'
-#' @param x A tree returned by [classificationTree()].
+#' @param x A tree returned by [classificationTree()] or [regressionTree()].
 #' @param ... Further arguments, passed on to the print method for data frames.
 #' @return The tree, invisibly.
 #' @export
 print.isotonicTree <- function(x, ...) {
   nodes <- x$nodes
   monotone <- names(x$monotone)[x$monotone]
+  regression <- treeType(x) == "regression"
 
   cat(treeTitle(x), ": ", nrow(nodes), " nodes, ", sum(nodes$leaf), " leaves\n", sep = "")
-  cat("Classes:", paste(x$classes, collapse = " < "), "\n")
+  if (!regression) {
+    cat("Classes:", paste(x$classes, collapse = " < "), "\n")
+  }
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
   cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n")
   relabelled <- !is.null(nodes$grownLabel)
@@ -100,7 +124,11 @@ print.isotonicTree <- function(x, ...) {
   columns <- c("node", "parent", "leaf", "n", "splitVar")
   if (!all(is.na(nodes$splitValue))) columns <- c(columns, "splitValue")
   if (!all(is.na(nodes$splitLevels))) columns <- c(columns, "splitLevels")
-  columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
+  if (regression) {
+    columns <- c(columns, "value", "sse")
+  } else {
+    columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
+  }
   columns <- intersect(columns, names(nodes))
 
   print(nodes[, columns], row.names = FALSE, ...)
@@ -109,25 +137,29 @@ print.isotonicTree <- function(x, ...) {
 
 #' Predict with a tree
 #'
-#' Sends every row of new data down the tree and returns the label or the node
-#' number of the leaf it falls in. At a split on an ordered feature, a value
+#' Sends every row of new data down the tree and returns the prediction or the
+#' node number of the leaf it falls in. The prediction of a classification tree
+#' is the label of the leaf, that of a regression tree its fitted value. At a
+#' split on an ordered feature, a value
 #' below the split value goes to the left child and a value equal to the split
 #' value goes to the right child. At a split on an unordered factor, the levels
 #' listed in `splitLevels` go to the left child and all other levels, including
 #' levels that did not occur in the node when the tree was grown, go to the
 #' right child.
 #'
-#' @param object A tree returned by [classificationTree()].
+#' @param object A tree returned by [classificationTree()] or [regressionTree()].
 #' @param newdata A data frame that holds every feature the tree was grown on.
 #'   Other columns are ignored. A factor feature may be given as a factor or as
 #'   a character vector, and all its values must be levels the tree was grown
 #'   with. Missing values are not supported.
-#' @param type `"class"` returns the label of the leaf of every row, `"node"`
-#'   returns the node number of that leaf.
+#' @param type `"response"` returns the prediction of the leaf of every row:
+#'   its label for a classification tree and its fitted value for a regression
+#'   tree. `"node"` returns the node number of the leaf.
 #' @param ... Not used.
-#' @return For `type = "class"` a factor with the classes of the tree as its
-#'   levels, for `type = "node"` an integer vector. Both have one element per
-#'   row of `newdata`.
+#' @return For `type = "response"` a factor with the classes of the tree as
+#'   its levels, or a numeric vector for a regression tree. For
+#'   `type = "node"` an integer vector. All have one element per row of
+#'   `newdata`.
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 #' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
@@ -137,8 +169,9 @@ print.isotonicTree <- function(x, ...) {
 #' predict(tree, newdata)
 #' predict(tree, newdata, type = "node")
 #' @export
-predict.isotonicTree <- function(object, newdata, type = c("class", "node"), ...) {
+predict.isotonicTree <- function(object, newdata, type = c("response", "node"), ...) {
   type <- match.arg(type)
+  regression <- treeType(object) == "regression"
 
   if (!is.data.frame(newdata)) {
     stop("newdata must be a data frame.")
@@ -158,6 +191,9 @@ predict.isotonicTree <- function(object, newdata, type = c("class", "node"), ...
     return(leaves)
   }
   nodes <- object$nodes
+  if (regression) {
+    return(nodes$value[match(leaves, nodes$node)])
+  }
   nodes$label[match(leaves, nodes$node)]
 }
 
@@ -200,11 +236,14 @@ prepareFeature <- function(values, info, feature) {
 #'
 #' Selects the pairs from [leafOrder()] in which the first leaf has a higher
 #' label than the second leaf. A tree is monotone when there are no such pairs.
+#' For a regression tree the fitted values of the leaves take the place of the
+#' labels.
 #'
-#' @param tree A tree returned by [classificationTree()].
+#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
 #' @return A data frame with one row per violating pair. `lower` and `upper`
 #'   are the node numbers, `lowerLabel` and `upperLabel` are the labels of the
-#'   two leaves.
+#'   two leaves. For a regression tree the last two columns are `lowerValue`
+#'   and `upperValue`, the fitted values of the two leaves.
 #' @examples
 #' set.seed(1)
 #' X <- data.frame(a = runif(200), b = runif(200))
@@ -218,6 +257,19 @@ prepareFeature <- function(values, info, feature) {
 monotoneViolations <- function(tree) {
   order <- leafOrder(tree)
   nodes <- tree$nodes
+
+  if (treeType(tree) == "regression") {
+    lowerValue <- nodes$value[match(order$lower, nodes$node)]
+    upperValue <- nodes$value[match(order$upper, nodes$node)]
+    violating <- lowerValue > upperValue
+    return(data.frame(
+      lower = order$lower[violating],
+      upper = order$upper[violating],
+      lowerValue = lowerValue[violating],
+      upperValue = upperValue[violating]
+    ))
+  }
+
   lowerLabel <- nodes$label[match(order$lower, nodes$node)]
   upperLabel <- nodes$label[match(order$upper, nodes$node)]
   violating <- as.integer(lowerLabel) > as.integer(upperLabel)
@@ -272,6 +324,7 @@ violationCounts <- function(tree) {
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = NULL) {
 
   checkTree(tree)
+  checkClassification(tree, "plotPartition()")
   features <- names(tree$features)
   isNumber <- vapply(tree$features, function(info) info$type %in% c("numeric", "integer"), logical(1))
   if (length(features) != 2 || !all(isNumber)) {

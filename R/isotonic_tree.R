@@ -208,6 +208,7 @@ formulaColumns <- function(formula, data) {
 #' @export
 ict <- function(tree, solver = "maxflow") {
   checkTree(tree)
+  checkClassification(tree, "ict()")
   checkSolver(solver)
   nodes <- withGrownLabel(tree$nodes)
 
@@ -352,6 +353,7 @@ monotoneColumns <- function(X, monotone) {
 #' @export
 relabel <- function(tree, solver = "maxflow") {
   checkTree(tree)
+  checkClassification(tree, "relabel()")
   checkSolver(solver)
   # The labels from growing are kept once, also when a tree is relabelled again
   nodes <- withGrownLabel(tree$nodes)

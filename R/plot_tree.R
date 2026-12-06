@@ -56,6 +56,8 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
                               main = NULL, ...) {
 
   type <- match.arg(type)
+  checkTree(x)
+  checkClassification(x, "plot()")
 
   if (type == "partition") {
     if (is.null(X) || is.null(y)) {

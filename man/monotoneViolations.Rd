@@ -7,16 +7,19 @@
 monotoneViolations(tree)
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
 }
 \value{
 A data frame with one row per violating pair. \code{lower} and \code{upper}
 are the node numbers, \code{lowerLabel} and \code{upperLabel} are the labels of the
-two leaves.
+two leaves. For a regression tree the last two columns are \code{lowerValue}
+and \code{upperValue}, the fitted values of the two leaves.
 }
 \description{
 Selects the pairs from \code{\link[=leafOrder]{leafOrder()}} in which the first leaf has a higher
 label than the second leaf. A tree is monotone when there are no such pairs.
+For a regression tree the fitted values of the leaves take the place of the
+labels.
 }
 \examples{
 set.seed(1)

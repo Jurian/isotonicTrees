@@ -40,6 +40,7 @@
 #' @export
 pruneSequence <- function(tree) {
   checkTree(tree)
+  checkClassification(tree, "pruneSequence()")
   if (isTRUE(tree$control$relabelled)) {
     stop("pruneSequence() needs a grown tree, before relabel() or ict().", call. = FALSE)
   }

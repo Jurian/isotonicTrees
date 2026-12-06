@@ -4,29 +4,33 @@
 \alias{predict.isotonicTree}
 \title{Predict with a tree}
 \usage{
-\method{predict}{isotonicTree}(object, newdata, type = c("class", "node"), ...)
+\method{predict}{isotonicTree}(object, newdata, type = c("response", "node"), ...)
 }
 \arguments{
-\item{object}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+\item{object}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
 
 \item{newdata}{A data frame that holds every feature the tree was grown on.
 Other columns are ignored. A factor feature may be given as a factor or as
 a character vector, and all its values must be levels the tree was grown
 with. Missing values are not supported.}
 
-\item{type}{\code{"class"} returns the label of the leaf of every row, \code{"node"}
-returns the node number of that leaf.}
+\item{type}{\code{"response"} returns the prediction of the leaf of every row:
+its label for a classification tree and its fitted value for a regression
+tree. \code{"node"} returns the node number of the leaf.}
 
 \item{...}{Not used.}
 }
 \value{
-For \code{type = "class"} a factor with the classes of the tree as its
-levels, for \code{type = "node"} an integer vector. Both have one element per
-row of \code{newdata}.
+For \code{type = "response"} a factor with the classes of the tree as
+its levels, or a numeric vector for a regression tree. For
+\code{type = "node"} an integer vector. All have one element per row of
+\code{newdata}.
 }
 \description{
-Sends every row of new data down the tree and returns the label or the node
-number of the leaf it falls in. At a split on an ordered feature, a value
+Sends every row of new data down the tree and returns the prediction or the
+node number of the leaf it falls in. The prediction of a classification tree
+is the label of the leaf, that of a regression tree its fitted value. At a
+split on an ordered feature, a value
 below the split value goes to the left child and a value equal to the split
 value goes to the right child. At a split on an unordered factor, the levels
 listed in \code{splitLevels} go to the left child and all other levels, including

@@ -7,7 +7,7 @@
 leafOrder(tree)
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}}.}
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
 }
 \value{
 A data frame with the columns \code{lower} and \code{upper}. Each row holds the
@@ -22,7 +22,8 @@ two leaves must also overlap in every feature that is not monotone.
 }
 \details{
 A monotone tree gives the first leaf of every pair a label that is at most
-the label of the second leaf.
+the label of the second leaf. For a regression tree the same holds for the
+fitted values of the leaves.
 }
 \examples{
 # The volume of a tree increases with its girth and its height
