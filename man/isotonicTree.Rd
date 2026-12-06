@@ -4,7 +4,7 @@
 \alias{isotonicTree}
 \alias{isotonicTree.default}
 \alias{isotonicTree.formula}
-\title{Grow an isotonic classification tree}
+\title{Grow an isotonic classification or regression tree}
 \usage{
 isotonicTree(x, ...)
 
@@ -13,6 +13,7 @@ isotonicTree(x, ...)
   y,
   monotone = TRUE,
   minLeafSize = 7,
+  type = c("auto", "classification", "regression"),
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -26,6 +27,7 @@ isotonicTree(x, ...)
   data,
   monotone = TRUE,
   minLeafSize = 7,
+  type = c("auto", "classification", "regression"),
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -40,8 +42,9 @@ described above. Missing values are not supported.}
 
 \item{...}{Not used.}
 
-\item{y}{A factor with the class labels, one per row of \code{x}. The order of
-its levels is the order of the classes.}
+\item{y}{The response, one element per row of \code{x}: a factor with the class
+labels, whose levels give the order of the classes, or a numeric or
+integer vector.}
 
 \item{monotone}{The monotone features: \code{TRUE} for every feature that has an
 order, a logical vector with one element per feature, or the names of the
@@ -49,6 +52,9 @@ monotone features. A logical vector with names is matched to the features
 by name, and without names by position.}
 
 \item{minLeafSize}{The minimum number of observations in a leaf.}
+
+\item{type}{The type of the tree: \code{"auto"} to follow the response,
+\code{"classification"} or \code{"regression"}.}
 
 \item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
 \code{"none"} to keep the grown tree.}
@@ -67,14 +73,15 @@ grown.}
 }
 \value{
 An object of class \code{isotonicTree}, as described for
-\code{\link[=classificationTree]{classificationTree()}} and \code{\link[=ict]{ict()}}. With \code{prune = "cv"}, the element
+\code{\link[=classificationTree]{classificationTree()}}, \code{\link[=regressionTree]{regressionTree()}} and \code{\link[=ict]{ict()}}. With \code{prune = "cv"}, the element
 \code{control$prune} holds the cross-validation results described for
 \code{\link[=selectTree]{selectTree()}}.
 }
 \description{
-Grows a classification tree, selects its size and makes it monotone in the
-features marked as monotone, in a single call. The tree is grown by
-\code{\link[=classificationTree]{classificationTree()}}. With the default \code{prune = "cv"}, its size is then
+Grows a tree, selects its size and makes it monotone in the features marked
+as monotone, in a single call. The tree is grown by \code{\link[=classificationTree]{classificationTree()}}
+when the response is a factor and by \code{\link[=regressionTree]{regressionTree()}} when it is numeric.
+With the default \code{prune = "cv"}, its size is then
 selected by cross-validation over its cost-complexity pruning sequence, as
 \code{\link[=selectTree]{selectTree()}} describes, and the selected tree is made monotone by \code{\link[=ict]{ict()}}.
 This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
@@ -82,11 +89,24 @@ This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 the leaves and prunes sibling leaves that end up with the same label.
 }
 \details{
+The type of the tree follows the response. With the default
+\code{type = "auto"}, a factor gives a classification tree and a numeric or
+integer vector gives a regression tree. A classification tree is grown on
+the Gini index and judged by the absolute error between class positions, as
+in the paper. A regression tree is grown on the squared error, predicts the
+mean of a leaf, and is pruned and selected on the squared error. A response
+of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
+and gives a regression tree. Convert it with \code{\link[=factor]{factor()}} or \code{\link[=ordered]{ordered()}} to
+treat its values as classes. A message says so when the response holds at
+most 10 distinct values that are all whole numbers. Stating \code{type = "classification"} or
+\code{type = "regression"} makes the choice explicit, and the call fails when
+the response does not fit the stated type.
+
 Cross-validation splits the rows at random, so the tree depends on the
 state of the random number generator. Call \code{\link[=set.seed]{set.seed()}} first for a
 reproducible result.
 
-A feature is monotone when the class label is assumed to increase with it.
+A feature is monotone when the response is assumed to increase with it.
 With the default \code{monotone = TRUE} every feature that has an order is
 monotone: numeric, integer and logical features and factors of class
 \code{ordered}. A plain factor has no order (its levels are sorted
@@ -96,17 +116,18 @@ treated as ordered by its levels, with a warning. Convert such a factor
 with \code{\link[=ordered]{ordered()}} to state its order and to silence the warning.
 
 A split on a plain factor sends a subset of its levels to the left child,
-and the best subset is searched exactly. With two classes that takes one
-pass over the levels. With more classes every subset of the levels that
+and the best subset is searched exactly. With two classes, and in a
+regression tree, that takes one pass over the levels. With more classes
+every subset of the levels that
 occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
 doubles with every level. A factor with more than 20 levels can make growing
 the tree slow, and a message says so before the tree is grown. Converting
 the factor with \code{\link[=ordered]{ordered()}}, when its levels have an order, or grouping its
 levels into fewer, makes the search fast.
 
-The tree can be specified by a data frame of features and a factor of
-class labels, or by a formula and a data frame, as in
-\code{isotonicTree(class ~ ., data = credit)}. The formula takes the class label
+The tree can be specified by a data frame of features and a response, or
+by a formula and a data frame, as in
+\code{isotonicTree(class ~ ., data = credit)}. The formula takes the response
 on its left side and plain column names on its right side, with \code{.} for
 all other columns and \code{-} to leave a column out. Transformations such as
 \code{log(x)} and interactions are not supported, so that \code{\link[=predict]{predict()}} can work
@@ -124,6 +145,10 @@ predict(tree, data.frame(Girth = c(9, 14, 18), Height = c(70, 80, 80)))
 
 # The grown tree made monotone, without selecting its size
 isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3, prune = "none")
+
+# A numeric response gives a regression tree
+set.seed(1)
+isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3)
 }
 \seealso{
 \code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}, \code{\link[=selectTree]{selectTree()}}

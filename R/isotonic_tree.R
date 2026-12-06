@@ -1,19 +1,33 @@
-#' Grow an isotonic classification tree
+#' Grow an isotonic classification or regression tree
 #'
-#' Grows a classification tree, selects its size and makes it monotone in the
-#' features marked as monotone, in a single call. The tree is grown by
-#' [classificationTree()]. With the default `prune = "cv"`, its size is then
+#' Grows a tree, selects its size and makes it monotone in the features marked
+#' as monotone, in a single call. The tree is grown by [classificationTree()]
+#' when the response is a factor and by [regressionTree()] when it is numeric.
+#' With the default `prune = "cv"`, its size is then
 #' selected by cross-validation over its cost-complexity pruning sequence, as
 #' [selectTree()] describes, and the selected tree is made monotone by [ict()].
 #' This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 #' `prune = "none"`, [ict()] is applied to the grown tree itself. ICT relabels
 #' the leaves and prunes sibling leaves that end up with the same label.
 #'
+#' The type of the tree follows the response. With the default
+#' `type = "auto"`, a factor gives a classification tree and a numeric or
+#' integer vector gives a regression tree. A classification tree is grown on
+#' the Gini index and judged by the absolute error between class positions, as
+#' in the paper. A regression tree is grown on the squared error, predicts the
+#' mean of a leaf, and is pruned and selected on the squared error. A response
+#' of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
+#' and gives a regression tree. Convert it with [factor()] or [ordered()] to
+#' treat its values as classes. A message says so when the response holds at
+#' most 10 distinct values that are all whole numbers. Stating `type = "classification"` or
+#' `type = "regression"` makes the choice explicit, and the call fails when
+#' the response does not fit the stated type.
+#'
 #' Cross-validation splits the rows at random, so the tree depends on the
 #' state of the random number generator. Call [set.seed()] first for a
 #' reproducible result.
 #'
-#' A feature is monotone when the class label is assumed to increase with it.
+#' A feature is monotone when the response is assumed to increase with it.
 #' With the default `monotone = TRUE` every feature that has an order is
 #' monotone: numeric, integer and logical features and factors of class
 #' `ordered`. A plain factor has no order (its levels are sorted
@@ -23,17 +37,18 @@
 #' with [ordered()] to state its order and to silence the warning.
 #'
 #' A split on a plain factor sends a subset of its levels to the left child,
-#' and the best subset is searched exactly. With two classes that takes one
-#' pass over the levels. With more classes every subset of the levels that
+#' and the best subset is searched exactly. With two classes, and in a
+#' regression tree, that takes one pass over the levels. With more classes
+#' every subset of the levels that
 #' occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
 #' doubles with every level. A factor with more than 20 levels can make growing
 #' the tree slow, and a message says so before the tree is grown. Converting
 #' the factor with [ordered()], when its levels have an order, or grouping its
 #' levels into fewer, makes the search fast.
 #'
-#' The tree can be specified by a data frame of features and a factor of
-#' class labels, or by a formula and a data frame, as in
-#' `isotonicTree(class ~ ., data = credit)`. The formula takes the class label
+#' The tree can be specified by a data frame of features and a response, or
+#' by a formula and a data frame, as in
+#' `isotonicTree(class ~ ., data = credit)`. The formula takes the response
 #' on its left side and plain column names on its right side, with `.` for
 #' all other columns and `-` to leave a column out. Transformations such as
 #' `log(x)` and interactions are not supported, so that [predict()] can work
@@ -42,14 +57,17 @@
 #'
 #' @param x A data frame with one column per feature, or a formula as
 #'   described above. Missing values are not supported.
-#' @param y A factor with the class labels, one per row of `x`. The order of
-#'   its levels is the order of the classes.
+#' @param y The response, one element per row of `x`: a factor with the class
+#'   labels, whose levels give the order of the classes, or a numeric or
+#'   integer vector.
 #' @param data A data frame that holds the columns of the formula.
 #' @param monotone The monotone features: `TRUE` for every feature that has an
 #'   order, a logical vector with one element per feature, or the names of the
 #'   monotone features. A logical vector with names is matched to the features
 #'   by name, and without names by position.
 #' @param minLeafSize The minimum number of observations in a leaf.
+#' @param type The type of the tree: `"auto"` to follow the response,
+#'   `"classification"` or `"regression"`.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree.
 #' @param folds,se The number of parts for the cross-validation and the number
@@ -60,7 +78,7 @@
 #' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
-#'   [classificationTree()] and [ict()]. With `prune = "cv"`, the element
+#'   [classificationTree()], [regressionTree()] and [ict()]. With `prune = "cv"`, the element
 #'   `control$prune` holds the cross-validation results described for
 #'   [selectTree()].
 #' @seealso [predict.isotonicTree()], [plot.isotonicTree()], [selectTree()]
@@ -75,6 +93,10 @@
 #'
 #' # The grown tree made monotone, without selecting its size
 #' isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3, prune = "none")
+#'
+#' # A numeric response gives a regression tree
+#' set.seed(1)
+#' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3)
 #' @export
 isotonicTree <- function(x, ...) {
   UseMethod("isotonicTree")
@@ -82,17 +104,23 @@ isotonicTree <- function(x, ...) {
 
 #' @rdname isotonicTree
 #' @export
-isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, prune = c("cv", "none"), folds = 10,
-                                 se = 0, solver = "maxflow", verbose = FALSE, ...) {
+isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
+                                 type = c("auto", "classification", "regression"), prune = c("cv", "none"),
+                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE, ...) {
   chkDots(...)
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
   }
+  type <- responseType(y, match.arg(type))
   prune <- match.arg(prune)
   checkSolver(solver)
   monotoneCols <- monotoneColumns(x, monotone)
-  slowFactorMessage(x, y, monotoneCols)
-  grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
+  if (type == "regression") {
+    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose)
+  } else {
+    slowFactorMessage(x, y, monotoneCols)
+    grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
+  }
   if (prune == "none") {
     return(ict(grown, solver = solver))
   }
@@ -102,15 +130,60 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, prune =
 #' @rdname isotonicTree
 #' @importFrom stats terms
 #' @export
-isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, prune = c("cv", "none"), folds = 10,
-                                 se = 0, solver = "maxflow", verbose = FALSE, ...) {
+isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7,
+                                 type = c("auto", "classification", "regression"), prune = c("cv", "none"),
+                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE, ...) {
   chkDots(...)
   if (missing(data) || !is.data.frame(data)) {
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
   }
   frame <- formulaColumns(x, data)
-  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, prune = prune,
-                       folds = folds, se = se, solver = solver, verbose = verbose)
+  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, type = type,
+                       prune = prune, folds = folds, se = se, solver = solver, verbose = verbose)
+}
+
+# The type of tree for a response. A factor gives a classification tree and a
+# numeric or integer vector without a class gives a regression tree. A stated
+# type must fit the response.
+responseType <- function(y, type) {
+  found <- if (is.factor(y)) {
+    "classification"
+  } else if (is.numeric(y) && !is.object(y)) {
+    "regression"
+  } else {
+    stop("y must be a factor for a classification tree, or a numeric or integer vector for a regression tree.",
+         call. = FALSE)
+  }
+  if (type == "classification" && found == "regression") {
+    stop("A classification tree needs a factor as y. Convert a numeric y with factor() or ordered().", call. = FALSE)
+  }
+  if (type == "regression" && found == "classification") {
+    stop("A regression tree needs a numeric or integer vector as y.", call. = FALSE)
+  }
+  if (type == "auto" && found == "regression") {
+    classLikeMessage(y)
+  }
+  found
+}
+
+# The number of distinct values up to which a response of whole numbers is
+# taken to be a set of classes that was stored as numbers
+classLikeValues <- 10
+
+# Tells the user when a numeric response looks like class labels: only whole
+# numbers, with at most classLikeValues distinct values. A regression tree is
+# still grown, and the message says how to get a classification tree and how
+# to confirm the regression tree.
+classLikeMessage <- function(y) {
+  values <- sort(unique(y[is.finite(y)]))
+  classLike <- length(values) >= 1 && length(values) <= classLikeValues && all(values == round(values))
+  if (classLike) {
+    message("y is numeric, so a regression tree is grown, but it holds only ", length(values),
+            " distinct whole number", if (length(values) > 1) "s", " (", paste(values, collapse = ", "),
+            "), which look like classes. For a classification tree, convert y with factor() or ordered(). ",
+            "For a regression tree without this message, set type = \"regression\".")
+  }
+  invisible(classLike)
 }
 
 # The number of levels above which the search over the subsets of an
@@ -141,12 +214,12 @@ slowFactorMessage <- function(X, y, monotoneCols) {
   invisible(slow)
 }
 
-# Splits data into the features and the class labels that a formula names.
+# Splits data into the features and the response that a formula names.
 # Only plain column names are allowed, so that the features of a new data
 # set are found by their names.
 formulaColumns <- function(formula, data) {
   if (length(formula) != 3) {
-    stop("The formula needs the class label on its left side, as in class ~ .", call. = FALSE)
+    stop("The formula needs the response on its left side, as in class ~ .", call. = FALSE)
   }
   response <- formula[[2]]
   if (!is.name(response) || !(as.character(response) %in% names(data))) {
