@@ -15,7 +15,9 @@
 // splitColumn() picks the search that matches the column type. A real or
 // integer column is walked in ascending order, using the row order that was
 // computed once per tree, and a split is tried between every two neighbouring
-// rows with different values. A factor that is marked monotone is treated as
+// rows with different values. The summaries of the two sides (see Env in
+// class_defs.h) are updated one row at a time, so a column costs one pass
+// over the rows of the node. A factor that is marked monotone is treated as
 // ordinal and searched like an integer column on its level codes. Any other
 // factor is unordered: its class counts per level are computed once per node,
 // and only the levels that occur in the node take part. With two classes the
@@ -33,6 +35,7 @@
 
 #include <optional>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <set>
@@ -147,6 +150,30 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<
 // ---------------------------------------------------------------------------
 
 /**
+ * @brief Finds the best split of an ordered column.
+ *
+ * The rows of the node are walked in ascending order of the column, and a
+ * split is tried between every two neighbouring rows with different values.
+ * The summaries of the two sides are updated one row at a time, so the whole
+ * search takes one pass over the rows of the node. splitColumnReal() and
+ * splitColumnInteger() call this function with the values of their column.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex The row indices that belong to the node.
+ * @param i The index of the column to split.
+ * @param x The values of the column, a numeric or an integer vector.
+ * @param type The type that the returned split records for the column.
+ * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
+ */
+template <int RTYPE, typename Column>
+std::optional<SplitPoint> splitColumnOrdered(
+    const Env<RTYPE>* env,
+    const std::deque<size_t> &subIndex,
+    const size_t i,
+    const Column &x,
+    const SplitPoint::Type type);
+
+/**
  * @brief Returns the rows of a node in ascending order of one column.
  *
  * The ordering of the whole column is computed once per tree. This function
@@ -158,63 +185,104 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<
  * @return The row indices of the node, sorted by their value in column i.
  */
 template <int RTYPE>
-std::deque<size_t> sortedSubset(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
 
-  const std::vector<size_t> sorted_index = env->sortedColumns.getOrdering(i);
-  std::vector<bool> inNode(sorted_index.size(), false);
+  const std::vector<size_t> &ordering = env->sortedColumns.getOrdering(i);
+  const size_t n = subIndex.size();
+  const size_t total = ordering.size();
 
-  for (size_t row : subIndex) {
-    inNode[row] = true;
+  std::vector<size_t> ordered;
+  ordered.reserve(n);
+
+  // A small node sorts its own rows by their rank in the column, which takes
+  // about n log n steps. A large node picks its rows from the sorted column,
+  // which takes one pass over all rows of the data. The ranks are distinct, so
+  // both ways give the same order.
+  if (static_cast<double>(n) * (std::log2(static_cast<double>(n) + 1.0) + 1.0) < static_cast<double>(total)) {
+    const std::vector<size_t> &ranks = env->sortedColumns.getRanks(i);
+    ordered.assign(subIndex.begin(), subIndex.end());
+    std::sort(ordered.begin(), ordered.end(), [&ranks](const size_t a, const size_t b) { return ranks[a] < ranks[b]; });
+    return ordered;
   }
 
-  std::deque<size_t> ordered;
-  for (size_t row : sorted_index) {
+  std::vector<bool> inNode(total, false);
+  for (const size_t row : subIndex) {
+    inNode[row] = true;
+  }
+  for (const size_t row : ordering) {
     if (inNode[row]) ordered.push_back(row);
   }
 
   return ordered;
 }
 
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+template <int RTYPE, typename Column>
+std::optional<SplitPoint> splitColumnOrdered(
+    const Env<RTYPE>* env,
+    const std::deque<size_t> &subIndex,
+    const size_t i,
+    const Column &x,
+    const SplitPoint::Type type) {
 
   const size_t n = subIndex.size();
-  const Rcpp::NumericVector &x = env->X[i];
-  const std::deque<size_t> ordered = sortedSubset(env, subIndex, i);
+  const std::vector<size_t> ordered = sortedSubset(env, subIndex, i);
 
-  // The lower bucket collects the rows below the split, the upper bucket keeps the rest
-  std::deque<size_t> lower, upper(ordered);
+  // The lower summary collects the rows below the split, the upper summary
+  // keeps the rest. Moving one row updates both, so no candidate split needs
+  // a pass over the rows.
+  std::vector<double> lower = env->emptySummary();
+  std::vector<double> upper = env->emptySummary();
+  for (const size_t row : ordered) {
+    env->addRow(upper, row);
+  }
 
-  std::optional<SplitPoint> bestSplitPoint;
-  SplitPoint splitPoint(SplitPoint::Type::REAL);
-  double v1, v2; // Values at cursors 1 and 2
+  // The best split is remembered by the size of its lower side
+  bool found = false;
+  double bestCost = 0.0;
+  size_t bestLowerSize = 0;
 
   for (size_t j = 0; j + 1 < n; j++) {
 
-    // Every candidate split costs a pass over the node, so a large node needs its own interrupt points
-    if ((j & 1023) == 0) Rcpp::checkUserInterrupt();
+    if ((j & 4095) == 0) Rcpp::checkUserInterrupt();
 
-    v1 = x[ordered[j]];
-    v2 = x[ordered[j + 1]];
+    env->addRow(lower, ordered[j]);
+    env->removeRow(upper, ordered[j]);
 
-    lower.push_back(upper.front());
-    upper.pop_front();
+    const size_t lowerSize = j + 1;
+    const size_t upperSize = n - lowerSize;
 
-    if (v1 < v2 && lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
+    // A split lies between two neighbouring rows with different values
+    if (x[ordered[j]] < x[ordered[j + 1]] && lowerSize >= env->minLeafSize && upperSize >= env->minLeafSize) {
 
-      double c1 = env->computeCost(lower);
-      double c2 = env->computeCost(upper);
-      double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
+      const double c1 = env->costOfSummary(lower);
+      const double c2 = env->costOfSummary(upper);
+      const double cost = (c1 * (lowerSize / static_cast<double>(n))) + (c2 * (upperSize / static_cast<double>(n)));
 
-      // Use std::optional's has_value to check if we need to update the best split point
-      if (!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
-        splitPoint.setSplit(cost, v1, v2, lower, upper);
-        bestSplitPoint = splitPoint;  // Update the bestSplitPoint
+      if (!found || cost < bestCost) {
+        found = true;
+        bestCost = cost;
+        bestLowerSize = lowerSize;
       }
     }
   }
 
-  return bestSplitPoint;  // Return the optional containing the best split point, or empty if no valid split
+  if (!found) return std::nullopt;
+
+  // The rows are divided into the two children once, for the best split
+  const double leftValue = x[ordered[bestLowerSize - 1]];
+  const double rightValue = x[ordered[bestLowerSize]];
+  std::deque<size_t> bucket1(ordered.begin(), ordered.begin() + bestLowerSize);
+  std::deque<size_t> bucket2(ordered.begin() + bestLowerSize, ordered.end());
+
+  SplitPoint splitPoint(type);
+  splitPoint.setSplit(bestCost, leftValue, rightValue, std::move(bucket1), std::move(bucket2));
+  return splitPoint;
+}
+
+template <int RTYPE>
+std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+  const Rcpp::NumericVector &x = env->X[i];
+  return splitColumnOrdered(env, subIndex, i, x, SplitPoint::Type::REAL);
 }
 
 template <int RTYPE>
@@ -260,12 +328,14 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
   const Rcpp::CharacterVector levels = x.attr("levels");
   const size_t nLevels = levels.length();
 
-  // The class counts of every level in the node, from one pass over its rows
-  std::vector<std::vector<size_t>> levelCounts(nLevels, std::vector<size_t>(nClasses, 0));
+  // The summary of every level in the node, from one pass over its rows. For
+  // a classification tree a summary holds the class counts.
+  const size_t nSummary = env->emptySummary().size();
+  std::vector<std::vector<double>> levelCounts(nLevels, env->emptySummary());
   std::vector<size_t> levelSize(nLevels, 0);
   for (const size_t row : subIndex) {
     const size_t level = x[row] - 1;
-    levelCounts[level][env->y[row] - 1]++;
+    env->addRow(levelCounts[level], row);
     levelSize[level]++;
   }
 
@@ -278,34 +348,37 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
   const size_t m = present.size();
   if (m < 2) return std::nullopt;
 
-  std::vector<size_t> totalCounts(nClasses, 0);
+  // Summaries are additive, so the two sides of a split follow from the
+  // summaries of the levels by adding and subtracting them element by element
+  std::vector<double> totalCounts = env->emptySummary();
   for (const size_t level : present) {
-    for (size_t c = 0; c < nClasses; c++) totalCounts[c] += levelCounts[level][c];
+    for (size_t c = 0; c < nSummary; c++) totalCounts[c] += levelCounts[level][c];
   }
 
-  // The cost of the split with the given class counts on the left side
-  std::vector<size_t> rightCounts(nClasses, 0);
-  auto splitCost = [&](const std::vector<size_t> &leftCounts, const size_t leftSize) {
-    for (size_t c = 0; c < nClasses; c++) rightCounts[c] = totalCounts[c] - leftCounts[c];
+  // The cost of the split with the given summary on the left side
+  std::vector<double> rightCounts = env->emptySummary();
+  auto splitCost = [&](const std::vector<double> &leftCounts, const size_t leftSize) {
+    for (size_t c = 0; c < nSummary; c++) rightCounts[c] = totalCounts[c] - leftCounts[c];
     const double leftShare = leftSize / static_cast<double>(n);
-    return leftShare * env->costOfCounts(leftCounts) + (1.0 - leftShare) * env->costOfCounts(rightCounts);
+    return leftShare * env->costOfSummary(leftCounts) + (1.0 - leftShare) * env->costOfSummary(rightCounts);
   };
 
   // The best left side found, as a mark per present level
   std::vector<bool> bestLeft;
   double bestCost = 0.0;
-  std::vector<size_t> leftCounts(nClasses, 0);
+  std::vector<double> leftCounts = env->emptySummary();
 
   if (nClasses == 2) {
 
     // With two classes the impurity is the Gini index, and the best subset is
     // one of the m - 1 splits along the levels sorted by their share of the
-    // first class (Breiman et al., 1984, theorem 4.5)
+    // first class (Breiman et al., 1984, theorem 4.5). This branch reads the
+    // summary as class counts, so it is entered by classification trees only.
     std::vector<size_t> order(m);
     for (size_t j = 0; j < m; j++) order[j] = j;
     std::sort(order.begin(), order.end(), [&](const size_t a, const size_t b) {
-      const std::vector<size_t> &countsA = levelCounts[present[a]];
-      const std::vector<size_t> &countsB = levelCounts[present[b]];
+      const std::vector<double> &countsA = levelCounts[present[a]];
+      const std::vector<double> &countsB = levelCounts[present[b]];
       return countsA[0] * levelSize[present[b]] < countsB[0] * levelSize[present[a]];
     });
 
@@ -315,7 +388,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
       const size_t level = present[order[j]];
       left[order[j]] = true;
       leftSize += levelSize[level];
-      for (size_t c = 0; c < nClasses; c++) leftCounts[c] += levelCounts[level][c];
+      for (size_t c = 0; c < nSummary; c++) leftCounts[c] += levelCounts[level][c];
 
       if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
         const double cost = splitCost(leftCounts, leftSize);
@@ -350,10 +423,10 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
       left[moved] = !left[moved];
       if (left[moved]) {
         leftSize += levelSize[level];
-        for (size_t c = 0; c < nClasses; c++) leftCounts[c] += levelCounts[level][c];
+        for (size_t c = 0; c < nSummary; c++) leftCounts[c] += levelCounts[level][c];
       } else {
         leftSize -= levelSize[level];
-        for (size_t c = 0; c < nClasses; c++) leftCounts[c] -= levelCounts[level][c];
+        for (size_t c = 0; c < nSummary; c++) leftCounts[c] -= levelCounts[level][c];
       }
 
       if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
@@ -399,42 +472,8 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
 template <int RTYPE>
 std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
 
-  const size_t n = subIndex.size();
   const Rcpp::IntegerVector &x = env->X[i];
-  const std::deque<size_t> ordered = sortedSubset(env, subIndex, i);
-
-  // The lower bucket collects the rows below the split, the upper bucket keeps the rest
-  std::deque<size_t> lower, upper(ordered);
-
-  int v1, v2; // Values at cursors 1 and 2
-  std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the best split point
-  SplitPoint splitPoint(SplitPoint::Type::INTEGER);
-
-  for (size_t j = 0; j + 1 < n; j++) {
-
-    // Every candidate split costs a pass over the node, so a large node needs its own interrupt points
-    if ((j & 1023) == 0) Rcpp::checkUserInterrupt();
-
-    v1 = x[ordered[j]];
-    v2 = x[ordered[j + 1]];
-
-    lower.push_back(upper.front());
-    upper.pop_front();
-
-    if (v1 < v2 && lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
-
-      double c1 = env->computeCost(lower);
-      double c2 = env->computeCost(upper);
-      double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
-
-      if (!bestSplitPoint.has_value() || cost < bestSplitPoint->cost) {
-        splitPoint.setSplit(cost, v1, v2, lower, upper);
-        bestSplitPoint = splitPoint;  // Update the bestSplitPoint
-      }
-    }
-  }
-
-  return bestSplitPoint;
+  return splitColumnOrdered(env, subIndex, i, x, SplitPoint::Type::INTEGER);
 }
 
 template <int RTYPE>

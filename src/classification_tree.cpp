@@ -40,15 +40,24 @@ std::vector<size_t> ClassificationEnv::classCounts(const std::deque<size_t> &buc
   return counts;
 }
 
-double ClassificationEnv::computeCost(const std::deque<size_t> &bucket) const {
-  return this->costOfCounts(this->classCounts(bucket));
+std::vector<double> ClassificationEnv::emptySummary() const {
+  return std::vector<double>(this->nClasses, 0.0);
 }
 
-double ClassificationEnv::costOfCounts(const std::vector<size_t> &counts) const {
-  size_t n = 0;
-  for (const size_t count : counts) n += count;
+void ClassificationEnv::addRow(std::vector<double> &summary, const size_t row) const {
+  summary[this->y[row] - 1] += 1.0;  // Subtract 1 because y is 1-indexed
+}
 
-  if (n == 0) {
+void ClassificationEnv::removeRow(std::vector<double> &summary, const size_t row) const {
+  summary[this->y[row] - 1] -= 1.0;
+}
+
+double ClassificationEnv::costOfSummary(const std::vector<double> &counts) const {
+  // The counts are whole numbers, which a double holds exactly
+  double n = 0.0;
+  for (const double count : counts) n += count;
+
+  if (n == 0.0) {
     return 0.0; // The impurity is 0 if there are no elements
   }
 
@@ -59,10 +68,10 @@ double ClassificationEnv::costOfCounts(const std::vector<size_t> &counts) const 
   // the share of the observations with a class of at most i. That form takes
   // one pass over the classes.
   double impurity = 0.0;
-  size_t cumulative = 0;
+  double cumulative = 0.0;
   for (size_t c = 0; c + 1 < counts.size(); c++) {
     cumulative += counts[c];
-    const double share = cumulative / static_cast<double>(n);
+    const double share = cumulative / n;
     impurity += share * (1.0 - share);
   }
 

@@ -34,29 +34,45 @@ public:
   std::vector<size_t> classCounts(const std::deque<size_t> &bucket) const;
 
   /**
-   * @brief Calculates the impurity of a given bucket.
+   * @brief Returns the summary of an empty set of rows: a count of 0 for every class.
    *
-   * The impurity is the Gini index combined with absolute error of section
-   * 4.1 of the ICT paper: the sum of |j - k| P_j P_k over all ordered pairs of
-   * different classes j and k, where P_j is the share of class j in the
-   * bucket. It is computed as 2 * sum_i F_i (1 - F_i), with F_i the share of
-   * the classes up to i. With two classes it equals the ordinary Gini index.
+   * The summary of a set of rows in a classification tree is the number of
+   * rows of every class, in the order of the factor levels.
    *
-   * @param bucket A deque of size_t representing the indices of the samples in the bucket.
-   * @return The impurity of the bucket, 0 for an empty bucket.
+   * @return A vector with one zero per class.
    */
-  double computeCost(const std::deque<size_t> &bucket) const override;
+  std::vector<double> emptySummary() const override;
+
+  /**
+   * @brief Adds a row to the class counts of a set of rows.
+   *
+   * @param summary The class counts to update.
+   * @param row The index of the row that joins the set.
+   */
+  void addRow(std::vector<double> &summary, const size_t row) const override;
+
+  /**
+   * @brief Removes a row from the class counts of a set of rows.
+   *
+   * @param summary The class counts to update.
+   * @param row The index of the row that leaves the set.
+   */
+  void removeRow(std::vector<double> &summary, const size_t row) const override;
 
   /**
    * @brief Calculates the impurity of a set of rows from its class counts.
    *
-   * The same impurity as computeCost(), computed from the number of rows of
-   * every class.
+   * The impurity is the Gini index combined with absolute error of section
+   * 4.1 of the ICT paper: the sum of |j - k| P_j P_k over all ordered pairs of
+   * different classes j and k, where P_j is the share of class j in the
+   * set. It is computed as 2 * sum_i F_i (1 - F_i), with F_i the share of
+   * the classes up to i. With two classes it equals the ordinary Gini index.
+   * Env::computeCost() gives the same impurity for a set of row indices.
    *
-   * @param counts The number of rows of every class, in the order of the factor levels.
+   * @param summary The number of rows of every class, in the order of the factor levels.
    * @return The impurity, 0 when there are no rows.
    */
-  double costOfCounts(const std::vector<size_t> &counts) const override;
+  double costOfSummary(const std::vector<double> &summary) const override;
 
   /**
    * @brief Calculates the impurity and re-substitution error for a given bucket.

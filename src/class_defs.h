@@ -7,8 +7,8 @@
 // Env<RTYPE> holds the data and parameters of one call: the features, the
 // response, the minimum leaf size and a SortedColumns object with the row
 // order of every ordered column. It is abstract. A tree type derives from it
-// and supplies the cost of a set of rows, which makes the split search
-// independent of the response type.
+// and supplies an additive summary of a set of rows and the cost of such a
+// summary, which makes the split search independent of the response type.
 //
 // A Tree owns its Node objects and keeps them in order of creation. Every Node
 // knows its parent and children, the split that divides it and one
@@ -72,17 +72,45 @@ public:
   std::vector<std::vector<size_t>> columnOrderings;
 
   /**
+   * @brief Stores the rank of every row within each column.
+   *
+   * The rank of a row is its position in the sorted order of the column, so
+   * `columnRanks[c][columnOrderings[c][k]]` equals `k`. Sorting a few rows by
+   * their rank gives the same order as picking them from the sorted column.
+   */
+  std::vector<std::vector<size_t>> columnRanks;
+
+  /**
    * @brief Retrieves the sorted indices for a specified column.
    *
    * This method accesses the sorted indices for the column specified by the index `i`.
    * It uses the `columnIndex` map to find the position of the sorted indices in the `columnOrderings` vector.
+   * The vector is returned by reference, so that no copy is made for every node.
    *
    * @param i The index of the column for which to retrieve sorted indices.
    * @return A vector of size_t containing the indices in sorted order.
    *
    * @throws std::out_of_range if the column index `i` is not found in `columnIndex`.
    */
-  std::vector<size_t> getOrdering(const size_t i) const;
+  const std::vector<size_t> &getOrdering(const size_t i) const;
+
+  /**
+   * @brief Retrieves the rank of every row for a specified column.
+   *
+   * @param i The index of the column.
+   * @return A vector with the position of every row in the sorted order of the column.
+   *
+   * @throws std::out_of_range if the column index `i` is not found in `columnIndex`.
+   */
+  const std::vector<size_t> &getRanks(const size_t i) const;
+
+  /**
+   * @brief Stores the sorted order of a column together with the ranks that follow from it.
+   *
+   * @param i The index of the column.
+   * @param ordering The row indices of the column in sorted order.
+   */
+  void addOrdering(const size_t i, std::vector<size_t> ordering);
 
   /**
    * @brief Sort indices of a given vector in ascending order.
@@ -212,28 +240,65 @@ public:
   virtual ~Env() = default;
 
   /**
-   * @brief Computes the cost (impurity) of a set of rows.
+   * @brief Returns the summary of an empty set of rows.
+   *
+   * A summary holds what the cost of a set of rows depends on, as a vector of
+   * numbers. A classification tree uses the number of rows of every class. A
+   * tree type with a numeric response can use the number of rows, the sum and
+   * the sum of squares of the response.
+   *
+   * A summary must be additive: the summary of two disjoint sets of rows is
+   * the element-wise sum of their summaries. The split search relies on this.
+   * It moves one row at a time from one side of a split to the other, and it
+   * adds and subtracts the summaries of whole factor levels, so that the cost
+   * of a candidate split never needs a pass over the rows.
+   *
+   * @return The summary of a set without rows.
+   */
+  virtual std::vector<double> emptySummary() const = 0;
+
+  /**
+   * @brief Adds a row to the summary of a set of rows.
+   *
+   * @param summary The summary to update.
+   * @param row The index of the row that joins the set.
+   */
+  virtual void addRow(std::vector<double> &summary, const size_t row) const = 0;
+
+  /**
+   * @brief Removes a row from the summary of a set of rows.
+   *
+   * @param summary The summary to update.
+   * @param row The index of the row that leaves the set.
+   */
+  virtual void removeRow(std::vector<double> &summary, const size_t row) const = 0;
+
+  /**
+   * @brief Computes the cost (impurity) of a set of rows from its summary.
    *
    * Each tree type supplies its own cost, for example the impurity of the ICT paper for classification trees.
    * The split search uses this cost to compare candidate splits.
    *
+   * @param summary The summary of the set, as built by emptySummary(), addRow() and removeRow().
+   * @return The cost of the set, 0 for a set without rows.
+   */
+  virtual double costOfSummary(const std::vector<double> &summary) const = 0;
+
+  /**
+   * @brief Computes the cost (impurity) of a set of rows.
+   *
+   * Builds the summary of the rows and returns its cost.
+   *
    * @param bucket The row indices of the set.
    * @return The cost of the set.
    */
-  virtual double computeCost(const std::deque<size_t> &bucket) const = 0;
-
-  /**
-   * @brief Computes the cost (impurity) of a set of rows from its class counts.
-   *
-   * The search over the subsets of an unordered factor works on the class
-   * counts per level, so it needs the cost without the rows themselves. A
-   * classification tree computes computeCost() through this method. A tree
-   * type with a numeric response would need other summaries of a set of rows.
-   *
-   * @param counts The number of rows of every class, in the order of the classes.
-   * @return The cost of the set.
-   */
-  virtual double costOfCounts(const std::vector<size_t> &counts) const = 0;
+  double computeCost(const std::deque<size_t> &bucket) const {
+    std::vector<double> summary = this->emptySummary();
+    for (const size_t row : bucket) {
+      this->addRow(summary, row);
+    }
+    return this->costOfSummary(summary);
+  }
 
   /**
    * @brief Computes the statistics that a tree type stores for a node.

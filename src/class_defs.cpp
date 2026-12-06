@@ -18,7 +18,8 @@
 
 FeatureSpace::FeatureSpace() : isInfLeft(true), isInfRight(true), min(0), max(0) {}
 
-SortedColumns::SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols) : columnIndex(), columnOrderings() {
+SortedColumns::SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols)
+  : columnIndex(), columnOrderings(), columnRanks() {
   const size_t nFeatures = X.ncol();
 
   for (size_t i = 0; i < nFeatures; i++) {
@@ -26,8 +27,7 @@ SortedColumns::SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector
     switch (TYPEOF(X[i])) {
     case REALSXP: {
       Rcpp::NumericVector nv = X[i];
-      this->columnIndex[i] = this->columnOrderings.size();
-      this->columnOrderings.push_back(this->sort_index(nv));
+      this->addOrdering(i, this->sort_index(nv));
       break;
     }
     case INTSXP: {
@@ -36,16 +36,30 @@ SortedColumns::SortedColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector
 
       // Sort both integer and ordinal (factor) columns
       Rcpp::IntegerVector iv = X[i];
-      this->columnIndex[i] = this->columnOrderings.size();
-      this->columnOrderings.push_back(this->sort_index(iv));
+      this->addOrdering(i, this->sort_index(iv));
       break;
     }
     }
   }
 }
 
-std::vector<size_t> SortedColumns::getOrdering(const size_t i) const {
+void SortedColumns::addOrdering(const size_t i, std::vector<size_t> ordering) {
+  std::vector<size_t> ranks(ordering.size());
+  for (size_t k = 0; k < ordering.size(); k++) {
+    ranks[ordering[k]] = k;
+  }
+
+  this->columnIndex[i] = this->columnOrderings.size();
+  this->columnOrderings.push_back(std::move(ordering));
+  this->columnRanks.push_back(std::move(ranks));
+}
+
+const std::vector<size_t> &SortedColumns::getOrdering(const size_t i) const {
   return this->columnOrderings.at(this->columnIndex.at(i));
+}
+
+const std::vector<size_t> &SortedColumns::getRanks(const size_t i) const {
+  return this->columnRanks.at(this->columnIndex.at(i));
 }
 
 std::vector<size_t> SortedColumns::sort_index(const Rcpp::NumericVector &x) {
