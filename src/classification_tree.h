@@ -75,6 +75,26 @@ public:
   double costOfSummary(const std::vector<double> &summary) const override;
 
   /**
+   * @brief Whether the levels of an unordered factor can be sorted for the split search.
+   *
+   * With two classes the impurity is the Gini index, and the best subset of
+   * levels is one of the splits along the levels sorted by their share of the
+   * first class (Breiman et al., 1984, theorem 4.5). With more classes there
+   * is no such order.
+   *
+   * @return True when the labels have exactly two classes.
+   */
+  bool hasLevelOrder() const override;
+
+  /**
+   * @brief The share of the first class among the rows of a factor level.
+   *
+   * @param summary The class counts of the rows of the level.
+   * @return The share of the first class.
+   */
+  double levelKey(const std::vector<double> &summary) const override;
+
+  /**
    * @brief Calculates the impurity and re-substitution error for a given bucket.
    *
    * @param bucket A deque of size_t representing the indices of the samples in the bucket.
@@ -152,9 +172,8 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
  *
  * @param X A DataFrame containing the feature data. Each column represents a feature.
  * The arguments are validated before any node is created: the labels must be
- * a factor without missing values and with one element per row, the features
- * must pass checkFeatures() (utils.h), and the minimum leaf size must be a
- * whole number of at least 1.
+ * a factor without missing values, and the other arguments must pass
+ * checkGrowArguments() (utils.h).
  *
  * @param X A DataFrame containing the feature data. Each column represents a feature.
  * @param y The class labels, a factor. The length of this vector should match the number of rows in `X`.

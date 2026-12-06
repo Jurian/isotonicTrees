@@ -26,6 +26,8 @@ grown.}
 An object of class \code{isotonicTree}, a list with the following
 elements.
 
+\code{type} is \code{"classification"}.
+
 \code{nodes} is a data frame with one row per node, in the order in which the
 nodes were created. The columns \code{node}, \code{parent}, \code{left} and \code{right} give
 the structure of the tree, \code{leaf} marks the leaves and \code{n} is the number

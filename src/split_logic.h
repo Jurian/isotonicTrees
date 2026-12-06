@@ -19,12 +19,13 @@
 // class_defs.h) are updated one row at a time, so a column costs one pass
 // over the rows of the node. A factor that is marked monotone is treated as
 // ordinal and searched like an integer column on its level codes. Any other
-// factor is unordered: its class counts per level are computed once per node,
-// and only the levels that occur in the node take part. With two classes the
-// best subset is found exactly among m - 1 splits along the levels sorted by
-// their share of the first class. With more classes every subset of the m
+// factor is unordered: the summary of each level is computed once per node,
+// and only the levels that occur in the node take part. With two classes, or
+// with a numeric response, the best subset is found among m - 1 splits along
+// the levels sorted by a key that the tree type supplies: the share of the
+// first class, or the mean response. Otherwise every subset of the m
 // levels is tried, 2^(m-1) - 1 in all, in Gray-code order so that each costs
-// only an update of the class counts. That work still grows exponentially
+// only an update of the summary. That work still grows exponentially
 // with the number of levels. A level that is absent from the node goes to the
 // right child. A logical column has a single split, with FALSE on the left.
 //
@@ -73,16 +74,16 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
 /**
  * @brief Finds the best split of an unordered factor column.
  *
- * The class counts of every level are computed once for the node, and only
- * the m levels that occur in the node take part. With two classes, the best
- * subset is found exactly among the m - 1 splits along the levels sorted by
- * their share of the first class. With more classes, all 2^(m-1) - 1 subsets
- * are tried in Gray-code order, each at the cost of an update of the class
- * counts. The left side of the returned split holds at most half of the
- * present levels, and a level that is absent from the node goes to the right.
- * The search is exact in both cases. With more than two classes it needs
- * fewer than 64 present levels, which classificationTree() checks before the
- * tree is grown.
+ * The summary of every level is computed once for the node, and only the m
+ * levels that occur in the node take part. When the tree type has an order on
+ * the levels (Env::hasLevelOrder(): two classes, or a numeric response), the
+ * best subset is found among the m - 1 splits along the levels sorted by
+ * Env::levelKey(). Otherwise all 2^(m-1) - 1 subsets are tried in Gray-code
+ * order, each at the cost of an update of the summary. The left side of the
+ * returned split holds at most half of the present levels, and a level that
+ * is absent from the node goes to the right. Trying every subset needs fewer
+ * than 64 present levels, which classificationTree() checks before the tree
+ * is grown.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A deque of indices representing the subset of data to consider for splitting.
@@ -323,7 +324,6 @@ template <int RTYPE>
 std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
-  const size_t nClasses = env->nClasses;
   const Rcpp::IntegerVector &x = env->X[i];
   const Rcpp::CharacterVector levels = x.attr("levels");
   const size_t nLevels = levels.length();
@@ -368,19 +368,18 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
   double bestCost = 0.0;
   std::vector<double> leftCounts = env->emptySummary();
 
-  if (nClasses == 2) {
+  if (env->hasLevelOrder()) {
 
-    // With two classes the impurity is the Gini index, and the best subset is
-    // one of the m - 1 splits along the levels sorted by their share of the
-    // first class (Breiman et al., 1984, theorem 4.5). This branch reads the
-    // summary as class counts, so it is entered by classification trees only.
+    // The tree type supplies a key by which the levels can be sorted, so that
+    // the best subset is one of the m - 1 splits along the sorted levels. With
+    // two classes the key is the share of the first class (Breiman et al.,
+    // 1984, theorem 4.5), with a numeric response it is the mean.
+    std::vector<double> key(m);
+    for (size_t j = 0; j < m; j++) key[j] = env->levelKey(levelCounts[present[j]]);
+
     std::vector<size_t> order(m);
     for (size_t j = 0; j < m; j++) order[j] = j;
-    std::sort(order.begin(), order.end(), [&](const size_t a, const size_t b) {
-      const std::vector<double> &countsA = levelCounts[present[a]];
-      const std::vector<double> &countsB = levelCounts[present[b]];
-      return countsA[0] * levelSize[present[b]] < countsB[0] * levelSize[present[a]];
-    });
+    std::sort(order.begin(), order.end(), [&key](const size_t a, const size_t b) { return key[a] < key[b]; });
 
     size_t leftSize = 0;
     std::vector<bool> left(m, false);
@@ -401,7 +400,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
 
   } else {
 
-    // With more than two classes every subset is tried. The last present
+    // Without an order on the levels every subset is tried. The last present
     // level stays on the right, so that a subset and its complement are not
     // both tried. The subsets of the other levels are visited in Gray-code
     // order: each step moves one level from one side to the other, so the

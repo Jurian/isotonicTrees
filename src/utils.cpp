@@ -12,6 +12,8 @@
 // the R side carries them. printFeatureSpace() prints the bounds of a node for
 // the verbose output.
 
+#include <climits>
+#include <cmath>
 #include "utils.h"
 
 void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames) {
@@ -207,6 +209,34 @@ void checkFeatures(const Rcpp::DataFrame &X) {
       Rcpp::stop(name + " has missing values, which are not supported.");
     }
   }
+}
+
+size_t checkGrowArguments(
+    const Rcpp::DataFrame &X,
+    const R_xlen_t nResponses,
+    const Rcpp::LogicalVector &monotoneCols,
+    const double minLeafSize) {
+
+  if (nResponses != X.nrow()) {
+    Rcpp::stop("y must have one element per row of X.");
+  }
+  if (X.nrow() < 1) {
+    Rcpp::stop("X must have at least one row.");
+  }
+  if (monotoneCols.length() != X.ncol()) {
+    Rcpp::stop("monotoneCols must have one element per column of X.");
+  }
+  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(monotoneCols)))) {
+    Rcpp::stop("monotoneCols must not contain missing values.");
+  }
+  if (!R_FINITE(minLeafSize) || minLeafSize < 1 || minLeafSize > INT_MAX ||
+      minLeafSize != std::floor(minLeafSize)) {
+    Rcpp::stop("minLeafSize must be a whole number of at least 1.");
+  }
+
+  checkFeatures(X);
+
+  return static_cast<size_t>(minLeafSize);
 }
 
 Rcpp::List featureInfo(const Rcpp::DataFrame &X) {

@@ -24,8 +24,6 @@
 // access to the data of the current call. classificationTree() sets it at the
 // start of a call and clears it at the end.
 
-#include <climits>
-#include <cmath>
 #include "classification_tree.h"
 
 static ClassificationEnv* env;
@@ -76,6 +74,16 @@ double ClassificationEnv::costOfSummary(const std::vector<double> &counts) const
   }
 
   return 2.0 * impurity;
+}
+
+bool ClassificationEnv::hasLevelOrder() const {
+  return this->nClasses == 2;
+}
+
+double ClassificationEnv::levelKey(const std::vector<double> &counts) const {
+  double n = 0.0;
+  for (const double count : counts) n += count;
+  return counts[0] / n;
 }
 
 std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::deque<size_t> &bucket) const {
@@ -187,6 +195,8 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
+//'   `type` is `"classification"`.
+//'
 //'   `nodes` is a data frame with one row per node, in the order in which the
 //'   nodes were created. The columns `node`, `parent`, `left` and `right` give
 //'   the structure of the tree, `leaf` marks the leaves and `n` is the number
@@ -238,28 +248,10 @@ Rcpp::List classificationTree(
   }
   const Rcpp::IntegerVector labels(y);
 
-  if (labels.length() != X.nrow()) {
-    Rcpp::stop("y must have one element per row of X.");
-  }
-  if (X.nrow() < 1) {
-    Rcpp::stop("X must have at least one row.");
-  }
-  if (monotoneCols.length() != X.ncol()) {
-    Rcpp::stop("monotoneCols must have one element per column of X.");
-  }
-  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(monotoneCols)))) {
-    Rcpp::stop("monotoneCols must not contain missing values.");
-  }
+  const size_t leafSize = checkGrowArguments(X, labels.length(), monotoneCols, minLeafSize);
   if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
     Rcpp::stop("y must not contain missing values.");
   }
-  if (!R_FINITE(minLeafSize) || minLeafSize < 1 || minLeafSize > INT_MAX ||
-      minLeafSize != std::floor(minLeafSize)) {
-    Rcpp::stop("minLeafSize must be a whole number of at least 1.");
-  }
-  const size_t leafSize = static_cast<size_t>(minLeafSize);
-
-  checkFeatures(X);
 
   const Rcpp::CharacterVector classes = labels.attr("levels");
   const size_t nClasses = classes.length();
@@ -340,6 +332,7 @@ Rcpp::List classificationTree(
 
   // The tree object: the node table and everything needed to interpret it
   Rcpp::List result;
+  result["type"] = "classification";
   result["nodes"] = asDataFrame(columns, nNodes);
   result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
   result["monotone"] = monotone;

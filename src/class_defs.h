@@ -285,6 +285,29 @@ public:
   virtual double costOfSummary(const std::vector<double> &summary) const = 0;
 
   /**
+   * @brief Whether the levels of an unordered factor can be sorted for the split search.
+   *
+   * For some costs the best subset of the levels of an unordered factor is
+   * always one of the splits along the levels sorted by a key, so that m
+   * levels need m - 1 candidate splits. This holds for the Gini index with
+   * two classes and for the squared error of a numeric response. Without
+   * such an order every subset of the levels is tried.
+   *
+   * @return True when levelKey() gives such an order.
+   */
+  virtual bool hasLevelOrder() const = 0;
+
+  /**
+   * @brief The key by which the levels of an unordered factor are sorted.
+   *
+   * Only called when hasLevelOrder() is true.
+   *
+   * @param summary The summary of the rows of one level, which holds at least one row.
+   * @return The key of the level.
+   */
+  virtual double levelKey(const std::vector<double> &summary) const = 0;
+
+  /**
    * @brief Computes the cost (impurity) of a set of rows.
    *
    * Builds the summary of the rows and returns its cost.

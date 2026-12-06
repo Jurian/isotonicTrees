@@ -1,6 +1,7 @@
 test_that("a grown tree is an isotonicTree object with its classes, features and settings", {
   expect_s3_class(iris.tree, "isotonicTree")
-  expect_identical(names(iris.tree), c("nodes", "leafOrder", "monotone", "classes", "features", "control"))
+  expect_identical(names(iris.tree), c("type", "nodes", "leafOrder", "monotone", "classes", "features", "control"))
+  expect_identical(iris.tree$type, "classification")
   expect_s3_class(iris.tree$nodes, "data.frame")
   expect_identical(iris.tree$classes, levels(iris.y))
   expect_identical(names(iris.tree$features), names(iris.X))

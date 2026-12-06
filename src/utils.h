@@ -93,6 +93,26 @@ Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
 void checkFeatures(const Rcpp::DataFrame &X);
 
 /**
+ * @brief Check the arguments that every tree type receives for growing a tree.
+ *
+ * Stops with a clear message unless there is one response per row, at least
+ * one row, one value without missing values per column in `monotoneCols`, a
+ * minimum leaf size that is a whole number of at least 1, and features that
+ * pass checkFeatures(). The response itself is checked by the tree type.
+ *
+ * @param X The feature data.
+ * @param nResponses The number of elements of the response.
+ * @param monotoneCols Logical vector indicating which columns are monotone.
+ * @param minLeafSize The minimum leaf size as it was passed from R.
+ * @return The minimum leaf size as a whole number.
+ */
+size_t checkGrowArguments(
+    const Rcpp::DataFrame &X,
+    const R_xlen_t nResponses,
+    const Rcpp::LogicalVector &monotoneCols,
+    const double minLeafSize);
+
+/**
  * @brief Describe the features a tree was grown on.
  *
  * The description travels with the tree to the R side, so that the tree knows
