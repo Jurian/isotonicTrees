@@ -178,6 +178,40 @@ test_that("ICT on its own result and on a relabelled tree gives the same tree", 
   expect_identical(kept$control$ict, list(rounds = 0L, merged = 0L))
 })
 
+test_that("ICT predicts the same values as the first relabelling of its input tree", {
+  # ICT prunes in nodes whose leaves were pooled by the isotonic regression, so
+  # the result is the relabelled tree in a smaller form. A mean that happens to
+  # equal the value of a sibling would break this, which needs an exact tie.
+  grid <- expand.grid(a = seq(0, 1, 0.1), b = seq(0, 1, 0.1), c = c(0.2, 0.8), f = factor(letters[1:4]))
+  pruned <- 0
+  for (minLeafSize in c(4, 8, 20)) {
+    sequence <- pruneSequence(regressionTree(ictr.X, ictr.y, ictr.monotone, minLeafSize))
+    for (alpha in sequence$steps$alpha) {
+      tree <- pruneTree(sequence, alpha)
+      relabelled <- relabel(tree)
+      result <- ict(tree)
+      expect_equal(predict(result, ictr.X), predict(relabelled, ictr.X))
+      expect_equal(predict(result, grid), predict(relabelled, grid))
+      pruned <- pruned + (sum(result$nodes$leaf) < sum(tree$nodes$leaf))
+    }
+  }
+  expect_gt(pruned, 0)
+})
+
+test_that("ICT predicts the same values as the first relabelling on the benchmark data", {
+  skipWithout("MASS")
+  cases <- list(list(X = boston.X, y = boston.response, monotone = rep(TRUE, ncol(boston.X))),
+                list(X = boston.X, y = boston.response, monotone = rep(c(TRUE, FALSE), length.out = ncol(boston.X))),
+                list(X = cpus.X, y = cpus.response, monotone = rep(TRUE, ncol(cpus.X))))
+  for (case in cases) {
+    sequence <- pruneSequence(regressionTree(case$X, case$y, case$monotone, 7))
+    for (alpha in sequence$steps$alpha) {
+      tree <- pruneTree(sequence, alpha)
+      expect_equal(predict(ict(tree), case$X), predict(relabel(tree), case$X))
+    }
+  }
+})
+
 test_that("a solver written in R gives the same tree as the exact solver", {
   skipWithout("quadprog")
   custom <- ict(ictr.grown, solver = isotonicRegressionQP)
