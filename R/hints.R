@@ -44,26 +44,6 @@ classLikeHint <- function(y) {
          "For a regression tree without this hint, set type = \"regression\".")
 }
 
-# The hint that names the order of the classes when the response is a plain
-# factor whose order was probably not chosen: three or more levels in
-# alphabetical order, which is what factor() gives for a character vector.
-# With two levels a wrong order only swaps the direction, levels that are all
-# numbers sort as intended in most cases, and levels in another order were
-# set on purpose, as cut() or factor(levels = ) do. An ordered factor states
-# its order and gets no hint.
-classOrderHint <- function(y) {
-  classes <- levels(y)
-  numbers <- suppressWarnings(!anyNA(as.numeric(classes)))
-  doubtful <- !is.ordered(y) && length(classes) >= 3 && !numbers && !is.unsorted(classes)
-  if (!doubtful) {
-    return(character(0))
-  }
-  paste0("y is a factor without a stated order, so its classes are ordered by its levels: ",
-         paste(classes, collapse = " < "), ". The levels are in alphabetical order, which factor() gives by ",
-         "default. If the classes have another order, state it with factor(y, levels = ...) or ",
-         "ordered(y, levels = ...). To confirm this order and silence this hint, convert y with ordered().")
-}
-
 # The hint for plain factors among the features when monotone is left at its
 # default TRUE: they are left out of the constraint, since their levels carry
 # no order.

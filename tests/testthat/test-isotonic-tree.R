@@ -113,47 +113,23 @@ test_that("a regression tree is always made monotone directly, with a message wh
   expect_identical(conditionsOf(isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "loop")), character(0))
 })
 
-test_that("a plain factor response with levels in alphabetical order gets a message that names the order", {
-  showHints()
-  set.seed(4)
-  n <- 120
-  X <- data.frame(a = runif(n), b = runif(n))
-  score <- X$a + X$b + rnorm(n, sd = 0.3)
-  words <- as.character(cut(score, 3, labels = c("low", "medium", "high")))
-  grow <- function(y) isotonicTree(X, y, minLeafSize = 8, prune = "none")
-
-  # factor() sorts the levels: high < low < medium
-  expect_message(grow(factor(words)), "ordered by its levels: high < low < medium")
-  expect_message(grow(factor(words)), "factor\\(y, levels = ...\\)")
-
-  # A stated order, an ordered factor, two classes and levels that are numbers
-  expect_identical(conditionsOf(grow(factor(words, levels = c("low", "medium", "high")))), character(0))
-  expect_identical(conditionsOf(grow(ordered(words))), character(0))
-  expect_identical(conditionsOf(grow(factor(ifelse(score > 1, "yes", "no")))), character(0))
-  expect_identical(conditionsOf(grow(factor(as.integer(cut(score, 4))))), character(0))
-
-  # The message does not change the tree
-  expect_identical(suppressMessages(grow(factor(words)))$nodes, grow(ordered(words))$nodes)
-  expect_identical(classOrderHint(ordered(words)), character(0))
-})
-
 test_that("the hints of a call come as one message that can be switched off", {
   set.seed(4)
   n <- 120
   X <- data.frame(a = runif(n), f = factor(sample(c("u", "v"), n, replace = TRUE)))
-  y <- factor(as.character(cut(X$a + rnorm(n, sd = 0.3), 3, labels = c("low", "medium", "high"))))
+  y <- as.numeric(cut(X$a + rnorm(n, sd = 0.3), 3))
   grow <- function() isotonicTree(X, y, minLeafSize = 8, prune = "none")
 
   # Hints are off during the tests
   expect_identical(conditionsOf(grow()), character(0))
 
-  # Two hints, the order of the classes and the plain factor, in one message
+  # Two hints, the response that looks like classes and the plain factor, in one message
   showHints()
   expect_identical(conditionsOf(grow()), "message")
   text <- capture_messages(grow())
   expect_length(text, 1)
   expect_match(text, "isotonicTree\\(\\) has 2 hints:")
-  expect_match(text, "- y is a factor without a stated order")
+  expect_match(text, "- y is numeric, so a regression tree is grown")
   expect_match(text, "- Plain factors are not constrained to be monotone: f")
   expect_match(text, "options\\(isotonicTrees.hints = FALSE\\)")
 
@@ -167,9 +143,15 @@ test_that("the hints of a call come as one message that can be switched off", {
   # A single hint comes without the list
   single <- capture_messages(isotonicTree(X["a"], y, minLeafSize = 8, prune = "none"))
   expect_false(grepl("has [0-9]+ hints", single))
-  expect_match(single, "^y is a factor without a stated order")
+  expect_match(single, "^y is numeric, so a regression tree is grown")
+
+  # The order of the classes of a factor response gives no hint. print() shows it.
+  words <- factor(c("low", "medium", "high")[y])
+  expect_identical(conditionsOf(tree <- isotonicTree(X["a"], words, minLeafSize = 8, prune = "none")), character(0))
+  expect_true(any(capture.output(print(tree)) == "Classes: high < low < medium "))
 
   # The hints do not change the tree
+  shown <- suppressMessages(grow())
   options(isotonicTrees.hints = FALSE)
-  expect_identical(grow()$nodes, suppressMessages({ options(isotonicTrees.hints = TRUE); grow() })$nodes)
+  expect_identical(grow()$nodes, shown$nodes)
 })

@@ -111,9 +111,8 @@ the response does not fit the stated type.
 
 The classes of a factor are ordered by its levels, for a plain factor and
 for an ordered one alike. \code{\link[=factor]{factor()}} puts the levels of a character vector
-in alphabetical order, so that \code{"high"} comes before \code{"low"}. A hint
-names the order that is used when the response is a plain factor with
-three or more levels in alphabetical order that are not all numbers. State
+in alphabetical order, so that \code{"high"} comes before \code{"low"}. The printed
+tree shows the order that is used on its line \code{Classes}. State
 the order with \code{factor(y, levels = ...)}, or convert the response with
 \code{\link[=ordered]{ordered()}} to confirm it.
 
@@ -161,8 +160,7 @@ column of \code{data} instead.
 \section{Hints}{
 
 Some input is valid and probably not what was meant: a numeric response
-that looks like class labels, a factor response whose classes are in
-alphabetical order, plain factors among the features, a factor with many
+that looks like class labels, plain factors among the features, a factor with many
 levels that makes growing slow, or fewer rows than parts for the
 cross-validation. \code{isotonicTree()} then gives a hint that says what it
 does and how to state the choice. All hints of a call come as one message,

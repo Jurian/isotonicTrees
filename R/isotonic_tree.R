@@ -25,9 +25,8 @@
 #'
 #' The classes of a factor are ordered by its levels, for a plain factor and
 #' for an ordered one alike. [factor()] puts the levels of a character vector
-#' in alphabetical order, so that `"high"` comes before `"low"`. A hint
-#' names the order that is used when the response is a plain factor with
-#' three or more levels in alphabetical order that are not all numbers. State
+#' in alphabetical order, so that `"high"` comes before `"low"`. The printed
+#' tree shows the order that is used on its line `Classes`. State
 #' the order with `factor(y, levels = ...)`, or convert the response with
 #' [ordered()] to confirm it.
 #'
@@ -74,8 +73,7 @@
 #'
 #' @section Hints:
 #' Some input is valid and probably not what was meant: a numeric response
-#' that looks like class labels, a factor response whose classes are in
-#' alphabetical order, plain factors among the features, a factor with many
+#' that looks like class labels, plain factors among the features, a factor with many
 #' levels that makes growing slow, or fewer rows than parts for the
 #' cross-validation. `isotonicTree()` then gives a hint that says what it
 #' does and how to state the choice. All hints of a call come as one message,
@@ -156,7 +154,6 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
   # The hints of this call are given together, before the tree is grown
   giveHints(c(
     if (type == "regression" && stated == "auto") classLikeHint(y),
-    if (type == "classification") classOrderHint(y),
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     if (prune == "cv") foldsHint(rows, folds)
