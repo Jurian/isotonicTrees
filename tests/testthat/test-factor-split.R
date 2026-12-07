@@ -87,21 +87,23 @@ test_that("a level that did not occur in a node goes to the right child", {
   expect_identical(predict(tree, newRow, type = "node"), nodes$node[k])
 })
 
-test_that("a message warns about an unordered factor with many levels", {
+test_that("a hint warns about an unordered factor with many levels", {
+  showHints()
   many <- data.frame(f = factor(paste0("l", rep(1:30, 2))), z = 1:60)
   four <- factor(rep(c("a", "b", "c", "d"), 15))
   two <- factor(rep(c("a", "b"), 30))
-  expect_message(slowFactorMessage(many, four, c(FALSE, TRUE)), "'f' \\(30 levels\\)")
-  expect_message(slowFactorMessage(many, four, c(FALSE, TRUE)), "536,870,911")
-  expect_silent(slowFactorMessage(many, two, c(FALSE, TRUE)))
-  expect_silent(slowFactorMessage(many, four, c(TRUE, TRUE)))
-  expect_silent(slowFactorMessage(transform(many, f = factor(paste0("l", rep(1:20, 3)))), four, c(FALSE, TRUE)))
+  expect_match(slowFactorHint(many, four, c(FALSE, TRUE)), "'f' \\(30 levels\\)")
+  expect_match(slowFactorHint(many, four, c(FALSE, TRUE)), "536,870,911")
+  expect_identical(slowFactorHint(many, two, c(FALSE, TRUE)), character(0))
+  expect_identical(slowFactorHint(many, four, c(TRUE, TRUE)), character(0))
+  expect_identical(slowFactorHint(transform(many, f = factor(paste0("l", rep(1:20, 3)))), four, c(FALSE, TRUE)),
+                   character(0))
   # Only the levels that occur in the data count
-  expect_silent(slowFactorMessage(transform(many, f = factor(rep(c("l1", "l2"), 30), levels = paste0("l", 1:30))),
-                                  four, c(FALSE, TRUE)))
+  expect_identical(slowFactorHint(transform(many, f = factor(rep(c("l1", "l2"), 30), levels = paste0("l", 1:30))),
+                                  four, c(FALSE, TRUE)), character(0))
   # An ordered factor is constrained by default, so it is searched along its order
   ordered <- transform(many, f = factor(f, ordered = TRUE))
-  expect_identical(slowFactorMessage(ordered, four, c(TRUE, TRUE)), character(0))
+  expect_identical(slowFactorHint(ordered, four, c(TRUE, TRUE)), character(0))
 
   set.seed(25)
   data <- randomFactorData(n = 150, nLevels = 21, nClasses = 3)

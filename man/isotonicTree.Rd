@@ -64,7 +64,7 @@ by name, and without names by position.}
 \item{folds, se}{The number of parts for the cross-validation and the number
 of standard errors of the selection rule, as described for
 \code{\link[=selectTree]{selectTree()}}. Used only with \code{prune = "cv"}. When the data has fewer
-rows than \code{folds}, one part per row is used and a message says so.}
+rows than \code{folds}, one part per row is used and a hint says so.}
 
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
@@ -104,14 +104,14 @@ in the paper. A regression tree is grown on the squared error, predicts the
 mean of a leaf, and is pruned and selected on the squared error. A response
 of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
 and gives a regression tree. Convert it with \code{\link[=factor]{factor()}} or \code{\link[=ordered]{ordered()}} to
-treat its values as classes. A message says so when the response holds at
+treat its values as classes. A hint says so when the response holds at
 most 10 distinct values that are all whole numbers. Stating \code{type = "classification"} or
 \code{type = "regression"} makes the choice explicit, and the call fails when
 the response does not fit the stated type.
 
 The classes of a factor are ordered by its levels, for a plain factor and
 for an ordered one alike. \code{\link[=factor]{factor()}} puts the levels of a character vector
-in alphabetical order, so that \code{"high"} comes before \code{"low"}. A message
+in alphabetical order, so that \code{"high"} comes before \code{"low"}. A hint
 names the order that is used when the response is a plain factor with
 three or more levels in alphabetical order that are not all numbers. State
 the order with \code{factor(y, levels = ...)}, or convert the response with
@@ -126,7 +126,7 @@ With the default \code{monotone = TRUE} every feature that has an order is
 monotone: numeric, integer and logical features and factors of class
 \code{ordered}. A plain factor has no order (its levels are sorted
 alphabetically by default), so it is left out of the constraint, and a
-message names it. A plain factor that is marked monotone explicitly is
+hint names it. A plain factor that is marked monotone explicitly is
 treated as ordered by its levels, with a warning. Convert such a factor
 with \code{\link[=ordered]{ordered()}} to state its order and to silence the warning.
 
@@ -136,7 +136,7 @@ regression tree, that takes one pass over the levels. With more classes
 every subset of the levels that
 occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
 doubles with every level. A factor with more than 20 levels can make growing
-the tree slow, and a message says so before the tree is grown. Converting
+the tree slow, and a hint says so before the tree is grown. Converting
 the factor with \code{\link[=ordered]{ordered()}}, when its levels have an order, or grouping its
 levels into fewer, makes the search fast.
 
@@ -158,6 +158,20 @@ all other columns and \code{-} to leave a column out. Transformations such as
 on the original columns of new data. Compute a transformed feature as a
 column of \code{data} instead.
 }
+\section{Hints}{
+
+Some input is valid and probably not what was meant: a numeric response
+that looks like class labels, a factor response whose classes are in
+alphabetical order, plain factors among the features, a factor with many
+levels that makes growing slow, or fewer rows than parts for the
+cross-validation. \code{isotonicTree()} then gives a hint that says what it
+does and how to state the choice. All hints of a call come as one message,
+before the tree is grown. \code{options(isotonicTrees.hints = FALSE)} switches
+hints off. A hint is a message of class \code{isotonicTreesHint}, so
+\code{suppressMessages(expr, classes = "isotonicTreesHint")} silences the hints
+of one call and lets other messages through.
+}
+
 \examples{
 # The volume of a tree increases with its girth and its height
 volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))

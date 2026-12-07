@@ -8,6 +8,7 @@ itr.y <- itr.X$a + itr.X$b + (itr.X$f %in% c("a", "b")) * 0.5 + rnorm(itr.n, sd 
 itr.data <- cbind(itr.X, y = itr.y)
 
 test_that("a numeric response gives a regression tree and a factor a classification tree", {
+  showHints()
   set.seed(62)
   expect_message(tree <- isotonicTree(itr.X, itr.y), "Plain factors are not constrained")
   expect_s3_class(tree, "isotonicTree")
@@ -81,6 +82,7 @@ test_that("a response that is neither a factor nor numeric is refused", {
 })
 
 test_that("a numeric response that looks like classes gives a helpful message", {
+  showHints()
   X <- itr.X[c("a", "b")]
   outcome <- as.numeric(itr.y > 1)
   expect_message(tree <- isotonicTree(X, outcome, prune = "none"),
@@ -105,6 +107,7 @@ test_that("a numeric response that looks like classes gives a helpful message", 
 })
 
 test_that("data with fewer rows than folds uses one part per row and says so", {
+  showHints()
   X <- itr.X[1:8, c("a", "b")]
   set.seed(65)
   expect_message(tree <- isotonicTree(X, itr.y[1:8], minLeafSize = 2), "8 rows, fewer than the 10 parts")

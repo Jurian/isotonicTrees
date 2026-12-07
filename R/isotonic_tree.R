@@ -18,14 +18,14 @@
 #' mean of a leaf, and is pruned and selected on the squared error. A response
 #' of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
 #' and gives a regression tree. Convert it with [factor()] or [ordered()] to
-#' treat its values as classes. A message says so when the response holds at
+#' treat its values as classes. A hint says so when the response holds at
 #' most 10 distinct values that are all whole numbers. Stating `type = "classification"` or
 #' `type = "regression"` makes the choice explicit, and the call fails when
 #' the response does not fit the stated type.
 #'
 #' The classes of a factor are ordered by its levels, for a plain factor and
 #' for an ordered one alike. [factor()] puts the levels of a character vector
-#' in alphabetical order, so that `"high"` comes before `"low"`. A message
+#' in alphabetical order, so that `"high"` comes before `"low"`. A hint
 #' names the order that is used when the response is a plain factor with
 #' three or more levels in alphabetical order that are not all numbers. State
 #' the order with `factor(y, levels = ...)`, or convert the response with
@@ -40,7 +40,7 @@
 #' monotone: numeric, integer and logical features and factors of class
 #' `ordered`. A plain factor has no order (its levels are sorted
 #' alphabetically by default), so it is left out of the constraint, and a
-#' message names it. A plain factor that is marked monotone explicitly is
+#' hint names it. A plain factor that is marked monotone explicitly is
 #' treated as ordered by its levels, with a warning. Convert such a factor
 #' with [ordered()] to state its order and to silence the warning.
 #'
@@ -50,7 +50,7 @@
 #' every subset of the levels that
 #' occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
 #' doubles with every level. A factor with more than 20 levels can make growing
-#' the tree slow, and a message says so before the tree is grown. Converting
+#' the tree slow, and a hint says so before the tree is grown. Converting
 #' the factor with [ordered()], when its levels have an order, or grouping its
 #' levels into fewer, makes the search fast.
 #'
@@ -72,6 +72,18 @@
 #' on the original columns of new data. Compute a transformed feature as a
 #' column of `data` instead.
 #'
+#' @section Hints:
+#' Some input is valid and probably not what was meant: a numeric response
+#' that looks like class labels, a factor response whose classes are in
+#' alphabetical order, plain factors among the features, a factor with many
+#' levels that makes growing slow, or fewer rows than parts for the
+#' cross-validation. `isotonicTree()` then gives a hint that says what it
+#' does and how to state the choice. All hints of a call come as one message,
+#' before the tree is grown. `options(isotonicTrees.hints = FALSE)` switches
+#' hints off. A hint is a message of class `isotonicTreesHint`, so
+#' `suppressMessages(expr, classes = "isotonicTreesHint")` silences the hints
+#' of one call and lets other messages through.
+#'
 #' @param x A data frame with one column per feature, or a formula as
 #'   described above. Missing values are not supported.
 #' @param y The response, one element per row of `x`: a factor with the class
@@ -90,7 +102,7 @@
 #' @param folds,se The number of parts for the cross-validation and the number
 #'   of standard errors of the selection rule, as described for
 #'   [selectTree()]. Used only with `prune = "cv"`. When the data has fewer
-#'   rows than `folds`, one part per row is used and a message says so.
+#'   rows than `folds`, one part per row is used and a hint says so.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
 #' @param ictMethod The `method` of [ict()] for a classification tree:
@@ -133,31 +145,34 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
   }
-  type <- responseType(y, match.arg(type))
+  stated <- match.arg(type)
+  type <- responseType(y, stated)
   prune <- match.arg(prune)
   ictMethod <- match.arg(ictMethod)
   checkSolver(solver)
   monotoneCols <- monotoneColumns(x, monotone)
+  rows <- nrow(x)
+
+  # The hints of this call are given together, before the tree is grown
+  giveHints(c(
+    if (type == "regression" && stated == "auto") classLikeHint(y),
+    if (type == "classification") classOrderHint(y),
+    plainFactorHint(x, monotone),
+    if (type == "classification") slowFactorHint(x, y, monotoneCols),
+    if (prune == "cv") foldsHint(rows, folds)
+  ))
+
   if (type == "regression") {
     grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose)
   } else {
-    classOrderMessage(y)
-    slowFactorMessage(x, y, monotoneCols)
     grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
-  }
-  if (prune == "none") {
-    return(ictWith(grown, solver, ictMethod))
   }
 
   # Cross-validation needs at least two rows and at most one part per row
-  rows <- nrow(x)
-  if (rows < 2) {
-    message("The data has a single row, so the size of the tree is not selected by cross-validation.")
+  if (prune == "none" || rows < 2) {
     return(ictWith(grown, solver, ictMethod))
   }
   if (is.numeric(folds) && length(folds) == 1 && !is.na(folds) && folds > rows) {
-    message("The data has ", rows, " rows, fewer than the ", folds, " parts of the cross-validation, so ", rows,
-            " parts are used, one per row. Set folds to silence this message.")
     folds <- rows
   }
   selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver, ictMethod = ictMethod)
@@ -197,78 +212,7 @@ responseType <- function(y, type) {
   if (type == "regression" && found == "classification") {
     stop("A regression tree needs a numeric or integer vector as y.", call. = FALSE)
   }
-  if (type == "auto" && found == "regression") {
-    classLikeMessage(y)
-  }
   found
-}
-
-# The number of distinct values up to which a response of whole numbers is
-# taken to be a set of classes that was stored as numbers
-classLikeValues <- 10
-
-# Tells the user when a numeric response looks like class labels: only whole
-# numbers, with at most classLikeValues distinct values. A regression tree is
-# still grown, and the message says how to get a classification tree and how
-# to confirm the regression tree.
-classLikeMessage <- function(y) {
-  values <- sort(unique(y[is.finite(y)]))
-  classLike <- length(values) >= 1 && length(values) <= classLikeValues && all(values == round(values))
-  if (classLike) {
-    message("y is numeric, so a regression tree is grown, but it holds only ", length(values),
-            " distinct whole number", if (length(values) > 1) "s", " (", paste(values, collapse = ", "),
-            "), which look like classes. For a classification tree, convert y with factor() or ordered(). ",
-            "For a regression tree without this message, set type = \"regression\".")
-  }
-  invisible(classLike)
-}
-
-# Tells the user which order of the classes is used when the response is a
-# plain factor whose order was probably not chosen: three or more levels in
-# alphabetical order, which is what factor() gives for a character vector.
-# With two levels a wrong order only swaps the direction, levels that are all
-# numbers sort as intended in most cases, and levels in another order were
-# set on purpose, as cut() or factor(levels = ) do. An ordered factor states
-# its order and gets no message.
-classOrderMessage <- function(y) {
-  classes <- levels(y)
-  numbers <- suppressWarnings(!anyNA(as.numeric(classes)))
-  doubtful <- !is.ordered(y) && length(classes) >= 3 && !numbers && !is.unsorted(classes)
-  if (doubtful) {
-    message("y is a factor without a stated order, so its classes are ordered by its levels: ",
-            paste(classes, collapse = " < "), ". The levels are in alphabetical order, which factor() gives by ",
-            "default. If the classes have another order, state it with factor(y, levels = ...) or ",
-            "ordered(y, levels = ...). To confirm this order and silence this message, convert y with ordered().")
-  }
-  invisible(doubtful)
-}
-
-# The number of levels above which the search over the subsets of an
-# unordered factor becomes slow. One split of a node then tries more than
-# 2^20 subsets, which takes a noticeable time per node, and cross-validation
-# repeats it for every fold.
-slowFactorLevels <- 20
-
-# Tells the user before growing when an unordered factor will make the split
-# search slow: a factor that is not constrained, with more levels in the data
-# than slowFactorLevels, when there are more than two classes. With two
-# classes the search takes a shortcut and stays fast.
-slowFactorMessage <- function(X, y, monotoneCols) {
-  if (nlevels(y) <= 2) {
-    return(invisible(character(0)))
-  }
-  present <- vapply(X, function(x) if (is.factor(x)) length(unique(x[!is.na(x)])) else 0L, integer(1))
-  slow <- names(X)[!monotoneCols & present > slowFactorLevels]
-  if (length(slow) > 0) {
-    subsets <- format(2^(present[slow] - 1) - 1, big.mark = ",", scientific = FALSE, trim = TRUE)
-    message("The unordered factor", if (length(slow) > 1) "s", " ",
-            paste0("'", slow, "' (", present[slow], " levels)", collapse = ", "),
-            " will make growing the tree slow: a split on ", if (length(slow) > 1) "such a factor" else "it",
-            " tries every subset of its levels, up to ", paste(subsets, collapse = " and "),
-            " in a node. The result is exact, so please wait, or convert the factor with ordered() if its levels ",
-            "have an order, or group its levels into fewer.")
-  }
-  invisible(slow)
 }
 
 # Splits data into the features and the response that a formula names.
@@ -377,8 +321,8 @@ ict <- function(tree, solver = "maxflow", method = c("loop", "direct")) {
 
   if (treeType(tree) == "regression") {
     if (stated && method == "loop") {
-      message("A regression tree is always made monotone by the direct method, so method = \"loop\" is not used. ",
-              "The method can be chosen for a classification tree.")
+      giveHints(paste0("A regression tree is always made monotone by the direct method, so method = \"loop\" is not ",
+                       "used. The method can be chosen for a classification tree."))
     }
     nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
     result <- ictLoopRegression(tree, if (is.function(solver)) solver else NULL)
@@ -447,7 +391,8 @@ checkSolver <- function(solver) {
 }
 
 # Turns the argument monotone of isotonicTree() into one logical value per
-# column of X, and tells the user how plain factors are treated.
+# column of X, and warns when a plain factor is marked monotone. The hint for
+# plain factors that the default leaves out is written by plainFactorHint().
 monotoneColumns <- function(X, monotone) {
   features <- names(X)
   plain <- vapply(X, function(x) is.factor(x) && !is.ordered(x), logical(1))
@@ -461,10 +406,6 @@ monotoneColumns <- function(X, monotone) {
   } else if (is.logical(monotone) && !anyNA(monotone) && length(monotone) %in% c(1, length(features))) {
     # The default leaves plain factors out, since their levels carry no order
     if (identical(monotone, TRUE)) {
-      if (any(plain)) {
-        message("Plain factors are not constrained to be monotone: ", paste(features[plain], collapse = ", "),
-                ". Convert a factor with ordered() to constrain it.")
-      }
       return(!plain)
     }
     # A named vector is matched to the columns by name
