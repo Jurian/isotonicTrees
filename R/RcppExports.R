@@ -79,8 +79,8 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE)
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose)
 }
 
-ictLoop <- function(tree, solver) {
-    .Call(`_isotonicTrees_ictLoop`, tree, solver)
+ictLoop <- function(tree, solver, direct) {
+    .Call(`_isotonicTrees_ictLoop`, tree, solver, direct)
 }
 
 ictLoopRegression <- function(tree, solver) {

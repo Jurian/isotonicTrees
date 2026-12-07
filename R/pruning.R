@@ -197,6 +197,9 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   above the lowest cross-validated error: 0 selects the lowest error, 1
 #'   applies the one-standard-error rule.
 #' @inheritParams relabel
+#' @param ictMethod The `method` of [ict()] for a classification tree:
+#'   `"loop"` for the algorithm of the paper or `"direct"` for a single
+#'   relabelling, which is faster. Not used for a regression tree.
 #' @return The selected tree after [ict()]. Its element `control$prune` is a
 #'   list with the `method` (`"cv"`), the number of `folds`, `se`, the
 #'   selected complexity `alpha`, the `fold` of every row, and `table`, a data
@@ -215,11 +218,12 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' set.seed(1)
 #' selectTree(pruneSequence(grown), X, volume, folds = 5)
 #' @export
-selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
+selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("loop", "direct")) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }
   checkSolver(solver)
+  ictMethod <- match.arg(ictMethod)
   tree <- sequence$tree
   regression <- treeType(tree) == "regression"
   features <- names(tree$features)
@@ -261,7 +265,7 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
     grown <- grow(X[!out, , drop = FALSE], y[!out], unname(tree$monotone), tree$control$minLeafSize)
     foldSequence <- pruneSequence(grown)
     for (k in seq_len(nSteps)) {
-      pruned <- ict(pruneTree(foldSequence, if (is.finite(at[k])) at[k] else .Machine$double.xmax), solver = solver)
+      pruned <- ictWith(pruneTree(foldSequence, if (is.finite(at[k])) at[k] else .Machine$double.xmax), solver, ictMethod)
       predicted <- predict(pruned, X[out, , drop = FALSE])
       errors[out, k] <- if (regression) (predicted - y[out])^2 else abs(as.integer(predicted) - as.integer(y[out]))
     }
@@ -285,7 +289,7 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow") {
   cvError <- meanShare * scale
   cvSE <- seShare * scale
 
-  ictTrees <- lapply(steps$alpha, function(alpha) ict(pruneTree(sequence, alpha), solver = solver))
+  ictTrees <- lapply(steps$alpha, function(alpha) ictWith(pruneTree(sequence, alpha), solver, ictMethod))
   result <- ictTrees[[selected]]
   result$control$prune <- list(
     method = "cv",

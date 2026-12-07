@@ -85,6 +85,9 @@
 #'   rows than `folds`, one part per row is used and a message says so.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
+#' @param ictMethod The `method` of [ict()] for a classification tree:
+#'   `"loop"` for the algorithm of the paper or `"direct"` for a single
+#'   relabelling, which is faster. Not used for a regression tree.
 #' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
@@ -116,13 +119,15 @@ isotonicTree <- function(x, ...) {
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
                                  type = c("auto", "classification", "regression"), prune = c("cv", "none"),
-                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE, ...) {
+                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
+                                 ictMethod = c("loop", "direct"), ...) {
   chkDots(...)
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
   }
   type <- responseType(y, match.arg(type))
   prune <- match.arg(prune)
+  ictMethod <- match.arg(ictMethod)
   checkSolver(solver)
   monotoneCols <- monotoneColumns(x, monotone)
   if (type == "regression") {
@@ -132,21 +137,21 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
     grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
   }
   if (prune == "none") {
-    return(ict(grown, solver = solver))
+    return(ictWith(grown, solver, ictMethod))
   }
 
   # Cross-validation needs at least two rows and at most one part per row
   rows <- nrow(x)
   if (rows < 2) {
     message("The data has a single row, so the size of the tree is not selected by cross-validation.")
-    return(ict(grown, solver = solver))
+    return(ictWith(grown, solver, ictMethod))
   }
   if (is.numeric(folds) && length(folds) == 1 && !is.na(folds) && folds > rows) {
     message("The data has ", rows, " rows, fewer than the ", folds, " parts of the cross-validation, so ", rows,
             " parts are used, one per row. Set folds to silence this message.")
     folds <- rows
   }
-  selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver)
+  selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver, ictMethod = ictMethod)
 }
 
 #' @rdname isotonicTree
@@ -154,14 +159,15 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7,
                                  type = c("auto", "classification", "regression"), prune = c("cv", "none"),
-                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE, ...) {
+                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
+                                 ictMethod = c("loop", "direct"), ...) {
   chkDots(...)
   if (missing(data) || !is.data.frame(data)) {
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
   }
   frame <- formulaColumns(x, data)
   isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, type = type,
-                       prune = prune, folds = folds, se = se, solver = solver, verbose = verbose)
+                       prune = prune, folds = folds, se = se, solver = solver, verbose = verbose, ictMethod = ictMethod)
 }
 
 # The type of tree for a response. A factor gives a classification tree and a
@@ -282,25 +288,46 @@ formulaColumns <- function(formula, data) {
 #' The pruned tree keeps the node numbers of the grown tree, so the numbers
 #' have gaps where nodes were removed.
 #'
+#' With `method = "direct"` the leaves are relabelled once, and a pruned node
+#' becomes a leaf with the label that its two children share. The pruned tree
+#' then predicts exactly what the relabelled tree predicts, so it is monotone
+#' without a further round and has the lowest absolute error on the training
+#' data of all monotone relabellings of the tree. This takes one relabelling
+#' where the loop of the paper takes one per round. In the comparisons made
+#' so far, on the Boston housing and CPU performance data and on simulated
+#' data, both methods gave the same tree. A proof that they always agree is
+#' not known, so the loop of the paper is the default.
+#'
 #' For a regression tree the fitted values of the leaves take the place of the
 #' labels. Relabelling pools leaves that violate the order, and pooled leaves
 #' get exactly the same value. Every internal node whose two children are
-#' leaves with the same value is pruned and becomes a leaf with the mean of
-#' its own observations. Sibling leaves that do not violate the order keep
-#' different values and are not pruned, so ICT undoes the splits that go
-#' against the monotone direction and keeps the others. Two values count as
+#' leaves with the same value is pruned and becomes a leaf with that value.
+#' Sibling leaves that were not pooled keep
+#' different values and are not pruned, so ICT removes the splits between
+#' leaves that the relabelling gave the same value and keeps the others. A
+#' regression tree is always handled by the direct method: for the squared
+#' error the relabelling is unique, and the loop of the paper ends with the
+#' same tree, except when the mean of a pruned node happens to equal the value
+#' of its sibling. The result predicts what the relabelled tree predicts and
+#' has the lowest squared error on the training data of all monotone
+#' relabellings of the tree. Two values count as
 #' the same when they differ by at most one millionth of the range of the leaf
 #' means, so that a solver with that accuracy gives the same tree as the exact
 #' one.
 #'
 #' @inheritParams relabel
+#' @param method How a pruned node of a classification tree is labelled:
+#'   `"loop"` for the algorithm of the paper, where the node gets the label of
+#'   its own observations and the steps repeat, or `"direct"` for a single
+#'   relabelling, where the node keeps the label of its children. A regression
+#'   tree is always handled by the direct method.
 #' @return The tree after ICT. The column `label` of `nodes` holds the new
 #'   labels, the column `grownLabel` the labels from growing. For a regression
 #'   tree the columns are `value` and `grownValue`. A node that
 #'   became a leaf has no split any more. `leafOrder` holds the order on the
 #'   remaining leaves. The element `control` records `relabelled = TRUE`, the
-#'   solver, and `ict`, a list with the number of relabelling `rounds` and the
-#'   number of pruned nodes, `merged`.
+#'   solver, and `ict`, a list with the number of relabelling `rounds`, the
+#'   number of pruned nodes, `merged`, and the `method`.
 #' @examples
 #' # Noisy labels that increase with a and b on average
 #' set.seed(1)
@@ -313,17 +340,23 @@ formulaColumns <- function(formula, data) {
 #' pruned
 #' monotoneViolations(pruned)
 #' @export
-ict <- function(tree, solver = "maxflow") {
+ict <- function(tree, solver = "maxflow", method = c("loop", "direct")) {
   checkTree(tree)
   checkSolver(solver)
+  stated <- !missing(method)
+  method <- match.arg(method)
 
   if (treeType(tree) == "regression") {
+    if (stated && method == "loop") {
+      message("A regression tree is always made monotone by the direct method, so method = \"loop\" is not used. ",
+              "The method can be chosen for a classification tree.")
+    }
     nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
     result <- ictLoopRegression(tree, if (is.function(solver)) solver else NULL)
     nodes$value <- result$value
   } else {
     nodes <- withGrownLabel(tree$nodes)
-    result <- ictLoop(tree, if (is.function(solver)) solver else NULL)
+    result <- ictLoop(tree, if (is.function(solver)) solver else NULL, method == "direct")
     nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
   }
 
@@ -335,8 +368,18 @@ ict <- function(tree, solver = "maxflow") {
   tree$leafOrder <- data.frame(lower = result$lower, upper = result$upper)
   tree$control$relabelled <- TRUE
   tree$control$solver <- if (is.function(solver)) "custom" else solver
-  tree$control$ict <- list(rounds = result$rounds, merged = result$merged)
+  tree$control$ict <- list(rounds = result$rounds, merged = result$merged,
+                           method = if (treeType(tree) == "regression") "direct" else method)
   tree
+}
+
+# Runs ict() with the method that a caller chose for classification trees. A
+# regression tree has a single method, so the choice is left out for it.
+ictWith <- function(tree, solver, ictMethod) {
+  if (treeType(tree) == "regression") {
+    return(ict(tree, solver = solver))
+  }
+  ict(tree, solver = solver, method = ictMethod)
 }
 
 # Turns the rows of a node table marked by becomesLeaf into leaves: they lose

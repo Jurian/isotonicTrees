@@ -4,13 +4,19 @@
 \alias{ict}
 \title{Make a tree monotone with the ICT algorithm}
 \usage{
-ict(tree, solver = "maxflow")
+ict(tree, solver = "maxflow", method = c("loop", "direct"))
 }
 \arguments{
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
 
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
+
+\item{method}{How a pruned node of a classification tree is labelled:
+\code{"loop"} for the algorithm of the paper, where the node gets the label of
+its own observations and the steps repeat, or \code{"direct"} for a single
+relabelling, where the node keeps the label of its children. A regression
+tree is always handled by the direct method.}
 }
 \value{
 The tree after ICT. The column \code{label} of \code{nodes} holds the new
@@ -18,8 +24,8 @@ labels, the column \code{grownLabel} the labels from growing. For a regression
 tree the columns are \code{value} and \code{grownValue}. A node that
 became a leaf has no split any more. \code{leafOrder} holds the order on the
 remaining leaves. The element \code{control} records \code{relabelled = TRUE}, the
-solver, and \code{ict}, a list with the number of relabelling \code{rounds} and the
-number of pruned nodes, \code{merged}.
+solver, and \code{ict}, a list with the number of relabelling \code{rounds}, the
+number of pruned nodes, \code{merged}, and the \code{method}.
 }
 \description{
 Runs the ICT algorithm (Algorithm 1 of van de Kamp, Feelders and Barile,
@@ -37,13 +43,29 @@ it has sibling leaves with the same label. This follows the paper.
 The pruned tree keeps the node numbers of the grown tree, so the numbers
 have gaps where nodes were removed.
 
+With \code{method = "direct"} the leaves are relabelled once, and a pruned node
+becomes a leaf with the label that its two children share. The pruned tree
+then predicts exactly what the relabelled tree predicts, so it is monotone
+without a further round and has the lowest absolute error on the training
+data of all monotone relabellings of the tree. This takes one relabelling
+where the loop of the paper takes one per round. In the comparisons made
+so far, on the Boston housing and CPU performance data and on simulated
+data, both methods gave the same tree. A proof that they always agree is
+not known, so the loop of the paper is the default.
+
 For a regression tree the fitted values of the leaves take the place of the
 labels. Relabelling pools leaves that violate the order, and pooled leaves
 get exactly the same value. Every internal node whose two children are
-leaves with the same value is pruned and becomes a leaf with the mean of
-its own observations. Sibling leaves that do not violate the order keep
-different values and are not pruned, so ICT undoes the splits that go
-against the monotone direction and keeps the others. Two values count as
+leaves with the same value is pruned and becomes a leaf with that value.
+Sibling leaves that were not pooled keep
+different values and are not pruned, so ICT removes the splits between
+leaves that the relabelling gave the same value and keeps the others. A
+regression tree is always handled by the direct method: for the squared
+error the relabelling is unique, and the loop of the paper ends with the
+same tree, except when the mean of a pruned node happens to equal the value
+of its sibling. The result predicts what the relabelled tree predicts and
+has the lowest squared error on the training data of all monotone
+relabellings of the tree. Two values count as
 the same when they differ by at most one millionth of the range of the leaf
 means, so that a solver with that accuracy gives the same tree as the exact
 one.

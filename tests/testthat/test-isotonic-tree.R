@@ -74,3 +74,39 @@ test_that("by default the size of the tree is selected by cross-validation", {
   expect_output(print(viaFormula), "1 SE rule")
   expect_error(isotonicTree(boston.X, boston.y, prune = "holdout"), "should be one of")
 })
+
+test_that("isotonicTree() passes the ICT method on to ict()", {
+  set.seed(8)
+  n <- 300
+  X <- data.frame(a = runif(n), b = runif(n))
+  y <- cut(X$a + X$b + rnorm(n, sd = 0.8), 4, labels = c("c1", "c2", "c3", "c4"))
+
+  loop <- isotonicTree(X, y, minLeafSize = 8, prune = "none")
+  direct <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "direct")
+  expect_identical(loop$control$ict$method, "loop")
+  expect_identical(direct$control$ict$method, "direct")
+  expect_identical(predict(direct, X), predict(relabel(classificationTree(X, y, c(TRUE, TRUE), 8)), X))
+
+  set.seed(3)
+  selected <- isotonicTree(y ~ a + b, data = data.frame(X, y = y), minLeafSize = 8, folds = 5, ictMethod = "direct")
+  expect_identical(selected$control$ict$method, "direct")
+  expect_equal(nrow(monotoneViolations(selected)), 0)
+  expect_error(isotonicTree(X, y, ictMethod = "other"))
+})
+
+test_that("a regression tree is always made monotone directly, with a message when the loop is asked for", {
+  set.seed(8)
+  n <- 300
+  X <- data.frame(a = runif(n), b = runif(n))
+  y <- X$a + X$b + rnorm(n, sd = 0.8)
+  grown <- regressionTree(X, y, c(TRUE, TRUE), 8)
+
+  expect_message(asked <- ict(grown, method = "loop"), "always made monotone by the direct method")
+  expect_identical(conditionsOf(ict(grown)), character(0))
+  expect_identical(conditionsOf(ict(grown, method = "direct")), character(0))
+  expect_identical(asked$nodes, ict(grown)$nodes)
+  expect_identical(asked$control$ict$method, "direct")
+
+  # isotonicTree() leaves the method out for a regression tree
+  expect_identical(conditionsOf(isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "loop")), character(0))
+})

@@ -19,6 +19,7 @@ isotonicTree(x, ...)
   se = 0,
   solver = "maxflow",
   verbose = FALSE,
+  ictMethod = c("loop", "direct"),
   ...
 )
 
@@ -33,6 +34,7 @@ isotonicTree(x, ...)
   se = 0,
   solver = "maxflow",
   verbose = FALSE,
+  ictMethod = c("loop", "direct"),
   ...
 )
 }
@@ -69,6 +71,10 @@ exact solver, or a function as described above.}
 
 \item{verbose}{Whether the splits and leaves are printed while the tree is
 grown.}
+
+\item{ictMethod}{The \code{method} of \code{\link[=ict]{ict()}} for a classification tree:
+\code{"loop"} for the algorithm of the paper or \code{"direct"} for a single
+relabelling, which is faster. Not used for a regression tree.}
 
 \item{data}{A data frame that holds the columns of the formula.}
 }

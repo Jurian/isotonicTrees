@@ -4,7 +4,15 @@
 \alias{selectTree}
 \title{Select a tree from a pruning sequence by cross-validation}
 \usage{
-selectTree(sequence, X, y, folds = 10, se = 0, solver = "maxflow")
+selectTree(
+  sequence,
+  X,
+  y,
+  folds = 10,
+  se = 0,
+  solver = "maxflow",
+  ictMethod = c("loop", "direct")
+)
 }
 \arguments{
 \item{sequence}{A pruning sequence returned by \code{\link[=pruneSequence]{pruneSequence()}}.}
@@ -22,6 +30,10 @@ applies the one-standard-error rule.}
 
 \item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
 exact solver, or a function as described above.}
+
+\item{ictMethod}{The \code{method} of \code{\link[=ict]{ict()}} for a classification tree:
+\code{"loop"} for the algorithm of the paper or \code{"direct"} for a single
+relabelling, which is faster. Not used for a regression tree.}
 }
 \value{
 The selected tree after \code{\link[=ict]{ict()}}. Its element \code{control$prune} is a

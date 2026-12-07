@@ -9,7 +9,7 @@
 // current leaves as a set of pairs of rows. Every round checks the order for
 // a violating pair. If there is one, the current leaves are relabelled.
 // Pruning then merges every pair of sibling leaves with the same label into
-// their parent, which gets the label of its own observations, and continues
+// their parent, which gets a label as described below, and continues
 // while new pairs arise. Merging does not change the labels of other leaves,
 // so the pairs can be merged in any order. In the order on the leaves, the
 // parent takes the place of its merged children, which is applied once per
@@ -22,7 +22,17 @@
 // how a merged parent is labelled. ictLoop() supplies them for class labels,
 // with monotoneLabels() from relabel.h and the smallest median of the class
 // counts. ictLoopRegression() supplies them for fitted values, with
-// monotoneValues() and the mean of a node.
+// monotoneValues().
+//
+// The label of a merged parent decides how many rounds there are. In the
+// algorithm as published the parent gets the label of its own observations,
+// which can violate the order again, so that a further round follows. In the
+// direct version the parent keeps the label that its two children share. The
+// pruned tree then predicts what the relabelled tree predicted, so it is
+// monotone and the loop ends after one round. ictLoop() offers both, and
+// ictLoopRegression() always works directly: for the squared error the
+// relabelling is unique, and both versions end with the same tree unless a
+// mean of a merged parent happens to equal the value of its sibling.
 //
 // Both functions return what changed. ict() in R removes the pruned nodes
 // from the node table and clears the split of every node that became a leaf.
@@ -164,7 +174,8 @@ static IctState readState(const Rcpp::List &tree) {
  *   current leaves and the order on them as pairs of positions in those rows.
  * @param sameLabel Whether the leaves in two rows have the same label.
  * @param labelMerged Labels the node in a row that has just become a leaf,
- *   from its own observations.
+ *   from its own observations or from its two children, which are still
+ *   labelled.
  */
 static void runRounds(
     IctState &state,
@@ -295,7 +306,7 @@ static Rcpp::List stateResult(const IctState &state) {
 }
 
 // [[Rcpp::export]]
-Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];
@@ -330,7 +341,11 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver) {
       }
     },
     [&](const int l, const int r) { return labelOf[l] == labelOf[r]; },
-    [&](const int k) { labelOf[k] = smallestMedian(ownCounts(k)); }
+    [&](const int k) {
+      // The direct version keeps the label that the two children share. The
+      // tree then stays monotone, and the loop ends after this round.
+      labelOf[k] = direct ? labelOf[state.leftRow[k]] : smallestMedian(ownCounts(k));
+    }
   );
 
   Rcpp::List result = stateResult(state);
@@ -386,7 +401,18 @@ Rcpp::List ictLoopRegression(const Rcpp::List &tree, const Rcpp::RObject &solver
       const double difference = valueOf[l] - valueOf[r];
       return difference <= margin && -difference <= margin;
     },
-    [&](const int k) { valueOf[k] = mean[k]; }
+    [&](const int k) {
+      // The merged node keeps the value that its two children share. With the
+      // exact solver the two values are identical. Values that are the same
+      // within the margin are replaced by their weighted mean.
+      const int l = state.leftRow[k];
+      const int r = state.rightRow[k];
+      if (valueOf[l] == valueOf[r]) {
+        valueOf[k] = valueOf[l];
+      } else {
+        valueOf[k] = (size[l] * valueOf[l] + size[r] * valueOf[r]) / (size[l] + size[r]);
+      }
+    }
   );
 
   Rcpp::List result = stateResult(state);

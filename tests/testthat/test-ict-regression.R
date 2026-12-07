@@ -11,9 +11,11 @@ ictr.tree <- ict(ictr.grown)
 
 # A literal version of the ICT loop in R, on the node table of a grown
 # regression tree: relabel the current leaves by the isotonic regression of
-# their means, merge sibling leaves with equal values into their parent, which
-# gets its own mean, and repeat while the tree violates the order
-referenceIct <- function(tree) {
+# their means, merge sibling leaves with equal values into their parent, and
+# repeat while the tree violates the order. With direct = FALSE the parent
+# gets its own mean, as in the algorithm of the ICT paper. With direct = TRUE
+# it keeps the value of its children, which is what ict() does.
+referenceIct <- function(tree, direct = TRUE) {
   nodes <- tree$nodes
   mean <- nodes$value
   value <- nodes$value
@@ -44,7 +46,7 @@ referenceIct <- function(tree) {
       children <- nodes$node[c(leftRow[k], rightRow[k])]
       kept[c(leftRow[k], rightRow[k])] <- FALSE
       leaf[k] <- TRUE
-      value[k] <- mean[k]
+      value[k] <- if (direct) value[leftRow[k]] else mean[k]
       order$lower[order$lower %in% children] <- nodes$node[k]
       order$upper[order$upper %in% children] <- nodes$node[k]
       order <- unique(order[order$lower != order$upper, ])
@@ -102,11 +104,21 @@ test_that("ICT on a regression tree follows the algorithm step by step", {
     expect_identical(result$nodes$leaf, reference$leaf)
     expect_identical(result$nodes$value, reference$value)
     expect_identical(sortPairs(result$leafOrder), reference$order)
-    expect_equal(result$control$ict, list(rounds = reference$rounds, merged = reference$merged))
+    expect_equal(result$control$ict, list(rounds = reference$rounds, merged = reference$merged, method = "direct"))
+    expect_equal(reference$rounds, 1)
+
+    # The loop of the ICT paper, where a merged node gets its own mean, needs
+    # more rounds and ends with the same tree
+    published <- referenceIct(grown, direct = FALSE)
+    expect_gte(published$rounds, reference$rounds)
+    expect_identical(published$node, reference$node)
+    expect_identical(published$leaf, reference$leaf)
+    expect_equal(published$value, reference$value)
+    expect_identical(published$order, reference$order)
   }
 })
 
-test_that("no sibling leaves with the same value are left, and merged nodes have their own mean", {
+test_that("no sibling leaves with the same value are left, and merged nodes keep the value of their children", {
   nodes <- ictr.tree$nodes
   inner <- nodes[!nodes$leaf, ]
   left <- match(inner$left, nodes$node)
@@ -119,9 +131,15 @@ test_that("no sibling leaves with the same value are left, and merged nodes have
   expect_identical(nodes$grownValue, grown$value[match(nodes$node, grown$node)])
   expect_identical(nodes$sse, grown$sse[match(nodes$node, grown$node)])
 
-  # A node that became a leaf carries a value of the final relabelling or its own mean
+  # A node that became a leaf carries the value that the relabelling gave to
+  # the leaves below it
   became <- nodes$leaf & !grown$leaf[match(nodes$node, grown$node)]
   expect_gt(sum(became), 0)
+  relabelledValue <- predict(relabel(ictr.grown), ictr.X)
+  endsIn <- predict(ictr.tree, ictr.X, type = "node")
+  for (k in which(became)) {
+    expect_true(all(relabelledValue[endsIn == nodes$node[k]] == nodes$value[k]))
+  }
 })
 
 test_that("the values of the result are the isotonic regression of the means of its leaves", {
@@ -163,7 +181,7 @@ test_that("a monotone regression tree is returned unchanged", {
   result <- ict(increasing)
   expect_identical(result$nodes[names(increasing$nodes)], increasing$nodes)
   expect_identical(result$leafOrder, increasing$leafOrder)
-  expect_identical(result$control$ict, list(rounds = 0L, merged = 0L))
+  expect_identical(result$control$ict, list(rounds = 0L, merged = 0L, method = "direct"))
 })
 
 test_that("ICT on its own result and on a relabelled tree gives the same tree", {
@@ -175,13 +193,13 @@ test_that("ICT on its own result and on a relabelled tree gives the same tree", 
   relabelled <- relabel(ictr.grown)
   kept <- ict(relabelled)
   expect_identical(kept$nodes, relabelled$nodes)
-  expect_identical(kept$control$ict, list(rounds = 0L, merged = 0L))
+  expect_identical(kept$control$ict, list(rounds = 0L, merged = 0L, method = "direct"))
 })
 
 test_that("ICT predicts the same values as the first relabelling of its input tree", {
-  # ICT prunes in nodes whose leaves were pooled by the isotonic regression, so
-  # the result is the relabelled tree in a smaller form. A mean that happens to
-  # equal the value of a sibling would break this, which needs an exact tie.
+  # ICT prunes in nodes whose leaves were pooled by the isotonic regression,
+  # and a pruned node keeps the value of its leaves, so the result is the
+  # relabelled tree in a smaller form.
   grid <- expand.grid(a = seq(0, 1, 0.1), b = seq(0, 1, 0.1), c = c(0.2, 0.8), f = factor(letters[1:4]))
   pruned <- 0
   for (minLeafSize in c(4, 8, 20)) {
