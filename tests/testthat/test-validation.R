@@ -3,7 +3,7 @@
 set.seed(11)
 valid.n <- 120
 valid.X <- data.frame(u = runif(valid.n), v = runif(valid.n))
-valid.y <- factor(sample(c("a", "b", "c"), valid.n, replace = TRUE), levels = c("a", "b", "c"))
+valid.y <- factor(sample(c("a", "b", "c"), valid.n, replace = TRUE), levels = c("a", "b", "c"), ordered = TRUE)
 
 test_that("a missing value in a feature is refused for every feature type", {
   columns <- list(
@@ -64,7 +64,7 @@ test_that("monotoneCols must be free of missing values", {
 test_that("a node of a single class is not searched", {
   # Thirty levels would need 2^29 subsets per node if the search ran
   X <- data.frame(f = factor(sample(sprintf("L%02d", 1:30), valid.n, replace = TRUE)), u = valid.X$u)
-  pure <- factor(rep("a", valid.n), levels = c("a", "b", "c"))
+  pure <- factor(rep("a", valid.n), levels = c("a", "b", "c"), ordered = TRUE)
   tree <- classificationTree(X, pure, c(FALSE, TRUE), 2)
   expect_equal(nrow(tree$nodes), 1)
 
@@ -109,7 +109,7 @@ test_that("the formula accepts column names that are not syntactic names", {
 test_that("the order on the leaves of pruned and ICT trees follows from their bounds", {
   set.seed(12)
   X <- data.frame(a = runif(300), b = runif(300))
-  y <- cut(X$a + X$b + rnorm(300, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"))
+  y <- cut(X$a + X$b + rnorm(300, sd = 0.5), 4, labels = c("c1", "c2", "c3", "c4"), ordered_result = TRUE)
   grown <- classificationTree(X, y, c(TRUE, TRUE), 6)
   sequence <- pruneSequence(grown)
   expect_gt(nrow(sequence$steps), 3)

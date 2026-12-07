@@ -48,9 +48,11 @@ ordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(
 # Pre-processing as in section 5.2 of the ICT paper. The data come from MASS,
 # so the tests that use them are skipped without it.
 
-# A numeric response is cut into four classes of roughly equal size
+# A numeric response is cut into four classes of roughly equal size. The
+# factor is ordered, which states the order of the classes.
 fourClasses <- function(response) {
-  cut(response, breaks = quantile(response, 0:4 / 4), include.lowest = TRUE, labels = c("q1", "q2", "q3", "q4"))
+  cut(response, breaks = quantile(response, 0:4 / 4), include.lowest = TRUE, labels = c("q1", "q2", "q3", "q4"),
+      ordered_result = TRUE)
 }
 
 # A feature with a decreasing relation to the response is flipped, so that

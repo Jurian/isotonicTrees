@@ -79,7 +79,7 @@ test_that("isotonicTree() passes the ICT method on to ict()", {
   set.seed(8)
   n <- 300
   X <- data.frame(a = runif(n), b = runif(n))
-  y <- cut(X$a + X$b + rnorm(n, sd = 0.8), 4, labels = c("c1", "c2", "c3", "c4"))
+  y <- cut(X$a + X$b + rnorm(n, sd = 0.8), 4, labels = c("c1", "c2", "c3", "c4"), ordered_result = TRUE)
 
   loop <- isotonicTree(X, y, minLeafSize = 8, prune = "none")
   direct <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "direct")
@@ -109,4 +109,27 @@ test_that("a regression tree is always made monotone directly, with a message wh
 
   # isotonicTree() leaves the method out for a regression tree
   expect_identical(conditionsOf(isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "loop")), character(0))
+})
+
+test_that("a plain factor response with levels in alphabetical order gets a message that names the order", {
+  set.seed(4)
+  n <- 120
+  X <- data.frame(a = runif(n), b = runif(n))
+  score <- X$a + X$b + rnorm(n, sd = 0.3)
+  words <- as.character(cut(score, 3, labels = c("low", "medium", "high")))
+  grow <- function(y) isotonicTree(X, y, minLeafSize = 8, prune = "none")
+
+  # factor() sorts the levels: high < low < medium
+  expect_message(grow(factor(words)), "ordered by its levels: high < low < medium")
+  expect_message(grow(factor(words)), "factor\\(y, levels = ...\\)")
+
+  # A stated order, an ordered factor, two classes and levels that are numbers
+  expect_identical(conditionsOf(grow(factor(words, levels = c("low", "medium", "high")))), character(0))
+  expect_identical(conditionsOf(grow(ordered(words))), character(0))
+  expect_identical(conditionsOf(grow(factor(ifelse(score > 1, "yes", "no")))), character(0))
+  expect_identical(conditionsOf(grow(factor(as.integer(cut(score, 4))))), character(0))
+
+  # The message does not change the tree
+  expect_identical(suppressMessages(grow(factor(words)))$nodes, grow(ordered(words))$nodes)
+  expect_true(classOrderMessage(ordered(words)) == FALSE)
 })

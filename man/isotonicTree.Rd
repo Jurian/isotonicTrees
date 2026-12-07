@@ -109,6 +109,14 @@ most 10 distinct values that are all whole numbers. Stating \code{type = "classi
 \code{type = "regression"} makes the choice explicit, and the call fails when
 the response does not fit the stated type.
 
+The classes of a factor are ordered by its levels, for a plain factor and
+for an ordered one alike. \code{\link[=factor]{factor()}} puts the levels of a character vector
+in alphabetical order, so that \code{"high"} comes before \code{"low"}. A message
+names the order that is used when the response is a plain factor with
+three or more levels in alphabetical order that are not all numbers. State
+the order with \code{factor(y, levels = ...)}, or convert the response with
+\code{\link[=ordered]{ordered()}} to confirm it.
+
 Cross-validation splits the rows at random, so the tree depends on the
 state of the random number generator. Call \code{\link[=set.seed]{set.seed()}} first for a
 reproducible result.

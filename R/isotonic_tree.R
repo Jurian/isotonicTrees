@@ -23,6 +23,14 @@
 #' `type = "regression"` makes the choice explicit, and the call fails when
 #' the response does not fit the stated type.
 #'
+#' The classes of a factor are ordered by its levels, for a plain factor and
+#' for an ordered one alike. [factor()] puts the levels of a character vector
+#' in alphabetical order, so that `"high"` comes before `"low"`. A message
+#' names the order that is used when the response is a plain factor with
+#' three or more levels in alphabetical order that are not all numbers. State
+#' the order with `factor(y, levels = ...)`, or convert the response with
+#' [ordered()] to confirm it.
+#'
 #' Cross-validation splits the rows at random, so the tree depends on the
 #' state of the random number generator. Call [set.seed()] first for a
 #' reproducible result.
@@ -133,6 +141,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
   if (type == "regression") {
     grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose)
   } else {
+    classOrderMessage(y)
     slowFactorMessage(x, y, monotoneCols)
     grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
   }
@@ -212,6 +221,26 @@ classLikeMessage <- function(y) {
             "For a regression tree without this message, set type = \"regression\".")
   }
   invisible(classLike)
+}
+
+# Tells the user which order of the classes is used when the response is a
+# plain factor whose order was probably not chosen: three or more levels in
+# alphabetical order, which is what factor() gives for a character vector.
+# With two levels a wrong order only swaps the direction, levels that are all
+# numbers sort as intended in most cases, and levels in another order were
+# set on purpose, as cut() or factor(levels = ) do. An ordered factor states
+# its order and gets no message.
+classOrderMessage <- function(y) {
+  classes <- levels(y)
+  numbers <- suppressWarnings(!anyNA(as.numeric(classes)))
+  doubtful <- !is.ordered(y) && length(classes) >= 3 && !numbers && !is.unsorted(classes)
+  if (doubtful) {
+    message("y is a factor without a stated order, so its classes are ordered by its levels: ",
+            paste(classes, collapse = " < "), ". The levels are in alphabetical order, which factor() gives by ",
+            "default. If the classes have another order, state it with factor(y, levels = ...) or ",
+            "ordered(y, levels = ...). To confirm this order and silence this message, convert y with ordered().")
+  }
+  invisible(doubtful)
 }
 
 # The number of levels above which the search over the subsets of an
