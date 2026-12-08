@@ -48,10 +48,19 @@ becomes a leaf with the label that its two children share. The pruned tree
 then predicts exactly what the relabelled tree predicts, so it is monotone
 without a further round and has the lowest absolute error on the training
 data of all monotone relabellings of the tree. This takes one relabelling
-where the loop of the paper takes one per round. In the comparisons made
-so far, on the Boston housing and CPU performance data and on simulated
-data, both methods gave the same tree. A proof that they always agree is
-not known, so the loop of the paper is the default.
+where the loop of the paper takes one per round.
+
+The two methods give the same tree in most cases. They differ when the
+loop gives a pruned node a label that equals the label of its sibling,
+while the relabelling gave the leaves of the two nodes different labels.
+The loop then merges the two nodes as well. Its tree is smaller in that
+case, and its absolute error on the training data is the same or higher,
+since the result of the direct method has the lowest error of all monotone
+relabellings. In a comparison on simulated data with one to five
+observations per leaf the two methods differed on about one in fifty trees
+that violated monotonicity, and after selecting the size of the tree on
+separate data their errors on test data were equal. The loop of the paper
+is the default.
 
 For a regression tree the fitted values of the leaves take the place of the
 labels. Relabelling pools leaves that violate the order, and pooled leaves

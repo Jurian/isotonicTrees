@@ -130,9 +130,9 @@ test_that("the direct method predicts what the relabelled tree predicts", {
   expect_error(ict(iris.tree, method = "other"))
 })
 
-test_that("the direct method and the loop of the paper give the same tree on the trees tried", {
-  # This holds for every tree tried so far. A proof for the absolute error is
-  # not known, so a failure here would be a finding about the two methods.
+test_that("the direct method and the loop of the paper give the same tree on these trees", {
+  # The two methods agree on most trees, among them the trees of this test.
+  # The next test shows a tree on which they differ.
   skipWithout("MASS")
   sameTree <- function(grown) {
     direct <- ict(grown, method = "direct")
@@ -158,4 +158,50 @@ test_that("the direct method and the loop of the paper give the same tree on the
     withRounds <- withRounds + (sameTree(grown) > 1)
   }
   expect_gte(withRounds, 1)
+})
+
+test_that("the loop of the paper can merge nodes that the relabelling keeps apart", {
+  # The root splits on x2 into B (below, node 2) and A (above, node 3). B
+  # splits on x1 into z (4) and u (5), A splits on x1 into s (6) and p (7),
+  # and p splits on x1 into tl (8) and tr (9). u precedes tl and tr and is
+  # unrelated to s. u holds class 3 and every other leaf holds class 1.
+  classes <- c("1", "2", "3")
+  counts <- rbind(c(30, 0, 21), c(10, 0, 21), c(20, 0, 0), c(10, 0, 0), c(0, 0, 21),
+                  c(10, 0, 0), c(10, 0, 0), c(5, 0, 0), c(5, 0, 0))
+  tree <- structure(list(
+    nodes = data.frame(
+      node = 1:9, parent = c(NA, 1L, 1L, 2L, 2L, 3L, 3L, 7L, 7L),
+      left = c(2L, 4L, 6L, NA, NA, NA, 8L, NA, NA), right = c(3L, 5L, 7L, NA, NA, NA, 9L, NA, NA),
+      leaf = c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE),
+      n = as.integer(rowSums(counts)),
+      label = factor(classes[apply(counts, 1, smallestMedianOf)], levels = classes),
+      n_1 = counts[, 1], n_2 = counts[, 2], n_3 = counts[, 3]
+    ),
+    leafOrder = data.frame(lower = c(4L, 4L, 4L, 4L, 5L, 5L, 6L, 6L, 8L),
+                           upper = c(5L, 6L, 8L, 9L, 8L, 9L, 8L, 9L, 9L)),
+    monotone = c(x1 = TRUE, x2 = TRUE), classes = classes,
+    features = list(x1 = list(type = "numeric", levels = NULL), x2 = list(type = "numeric", levels = NULL)),
+    control = list(minLeafSize = 1L)
+  ), class = "isotonicTree")
+  labelsOf <- function(tree) setNames(as.character(tree$nodes$label[tree$nodes$leaf]), tree$nodes$node[tree$nodes$leaf])
+
+  # Relabelling raises tl and tr to the class of u, at the cost of 10 observations two classes off
+  relabelled <- relabel(tree)
+  expect_identical(labelsOf(relabelled), c("4" = "1", "5" = "3", "6" = "1", "8" = "3", "9" = "3"))
+  expect_equal(absoluteError(relabelled), 20)
+
+  # The direct method merges tl and tr into p with their label
+  direct <- ict(tree, method = "direct")
+  expect_identical(labelsOf(direct), c("4" = "1", "5" = "3", "6" = "1", "7" = "3"))
+  expect_equal(absoluteError(direct), 20)
+  expect_equal(direct$control$ict$rounds, 1)
+
+  # The loop gives p its own label 1, which is the label of its sibling s, so
+  # it merges p and s into A. The next round raises all of A to class 3.
+  loop <- ict(tree, method = "loop")
+  expect_identical(labelsOf(loop), c("3" = "3", "4" = "1", "5" = "3"))
+  expect_equal(absoluteError(loop), 40)
+  expect_equal(loop$control$ict$rounds, 2)
+  expect_equal(nrow(monotoneViolations(loop)), 0)
+  expect_equal(nrow(monotoneViolations(direct)), 0)
 })
