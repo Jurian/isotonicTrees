@@ -88,6 +88,16 @@ and `ict()` relabels and prunes them. A tree can also be selected on a
 separate validation set, as in the paper, by predicting that set with the
 ICT version of every tree of the sequence.
 
+For a classification tree, `ictMethod = "direct"` makes the tree monotone
+with a single relabelling, in which a pruned node keeps the label that its
+two children share. This is faster than the loop of the paper, which relabels
+the leaves once per round, and the resulting tree has the lowest absolute
+error on the training data of all monotone relabellings of the tree. The two
+methods give the same tree in most cases. When they differ, the tree of the
+loop is smaller and its error on the training data is the same or higher.
+The loop of the paper is the default, and regression trees are always handled
+by the direct method.
+
 ## Current state
 
 The package grows classification trees with the split criterion of the paper,

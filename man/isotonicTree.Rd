@@ -88,12 +88,17 @@ An object of class \code{isotonicTree}, as described for
 Grows a tree, selects its size and makes it monotone in the features marked
 as monotone, in a single call. The tree is grown by \code{\link[=classificationTree]{classificationTree()}}
 when the response is a factor and by \code{\link[=regressionTree]{regressionTree()}} when it is numeric.
-With the default \code{prune = "cv"}, its size is then
-selected by cross-validation over its cost-complexity pruning sequence, as
-\code{\link[=selectTree]{selectTree()}} describes, and the selected tree is made monotone by \code{\link[=ict]{ict()}}.
+With the default \code{prune = "cv"}, every tree of its cost-complexity pruning
+sequence is made monotone by \code{\link[=ict]{ict()}}, and the size of the tree is selected
+by cross-validation on the errors of these monotone trees, as
+\code{\link[=selectTree]{selectTree()}} describes.
 This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 \code{prune = "none"}, \code{\link[=ict]{ict()}} is applied to the grown tree itself. ICT relabels
-the leaves and prunes sibling leaves that end up with the same label.
+the leaves and prunes sibling leaves that end up with the same label. A
+grown tree that is already monotone is returned unchanged with
+\code{prune = "none"}, so sibling leaves with the same label can remain in it.
+The pruning sequence of the default removes such leaves, since a split
+between them does not lower the error.
 }
 \details{
 The type of the tree follows the response. With the default

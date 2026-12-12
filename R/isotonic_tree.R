@@ -3,12 +3,17 @@
 #' Grows a tree, selects its size and makes it monotone in the features marked
 #' as monotone, in a single call. The tree is grown by [classificationTree()]
 #' when the response is a factor and by [regressionTree()] when it is numeric.
-#' With the default `prune = "cv"`, its size is then
-#' selected by cross-validation over its cost-complexity pruning sequence, as
-#' [selectTree()] describes, and the selected tree is made monotone by [ict()].
+#' With the default `prune = "cv"`, every tree of its cost-complexity pruning
+#' sequence is made monotone by [ict()], and the size of the tree is selected
+#' by cross-validation on the errors of these monotone trees, as
+#' [selectTree()] describes.
 #' This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 #' `prune = "none"`, [ict()] is applied to the grown tree itself. ICT relabels
-#' the leaves and prunes sibling leaves that end up with the same label.
+#' the leaves and prunes sibling leaves that end up with the same label. A
+#' grown tree that is already monotone is returned unchanged with
+#' `prune = "none"`, so sibling leaves with the same label can remain in it.
+#' The pruning sequence of the default removes such leaves, since a split
+#' between them does not lower the error.
 #'
 #' The type of the tree follows the response. With the default
 #' `type = "auto"`, a factor gives a classification tree and a numeric or
