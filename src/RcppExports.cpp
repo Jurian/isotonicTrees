@@ -63,6 +63,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// reducedPairs
+Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix& pairs);
+RcppExport SEXP _isotonicTrees_reducedPairs(SEXP nElementsSEXP, SEXP pairsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const int >::type nElements(nElementsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type pairs(pairsSEXP);
+    rcpp_result_gen = Rcpp::wrap(reducedPairs(nElements, pairs));
+    return rcpp_result_gen;
+END_RCPP
+}
 // predictLeaves
 Rcpp::IntegerVector predictLeaves(const Rcpp::List& tree, const Rcpp::List& newdata, const int nRows);
 RcppExport SEXP _isotonicTrees_predictLeaves(SEXP treeSEXP, SEXP newdataSEXP, SEXP nRowsSEXP) {
@@ -143,6 +155,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_ictLoop", (DL_FUNC) &_isotonicTrees_ictLoop, 3},
     {"_isotonicTrees_ictLoopRegression", (DL_FUNC) &_isotonicTrees_ictLoopRegression, 2},
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
+    {"_isotonicTrees_reducedPairs", (DL_FUNC) &_isotonicTrees_reducedPairs, 2},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},
     {"_isotonicTrees_pruningSequenceRegression", (DL_FUNC) &_isotonicTrees_pruningSequenceRegression, 1},

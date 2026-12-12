@@ -57,7 +57,12 @@ The antitonic regression is computed by the exact solver of
 function with the arguments \code{values}, \code{weights} and \code{pairs} of
 \code{\link[=isotonicRegression]{isotonicRegression()}} that returns one fitted value per element, such as
 \code{\link[=isotonicRegressionQP]{isotonicRegressionQP()}}. It is called once per class threshold, with
-\code{pairs} as a two-column matrix of element positions counted from 1. A
+\code{pairs} as a two-column matrix of element positions counted from 1. The
+pairs it receives are a part of the order on the leaves: a pair that
+follows from two other pairs, as the pair of leaves \code{a} and \code{c} follows
+from the pairs of \code{a} and \code{b} and of \code{b} and \code{c}, is left out. The
+regression has the same solution on the remaining pairs, and on a large
+tree they are a small fraction of all pairs. A
 solver that is accurate to within \verb{1 / (4n)} gives the same labels as the
 exact one. A less accurate solver can give a different labelling.
 }

@@ -130,6 +130,10 @@ isotonicRegression <- function(values, weights, pairs) {
     .Call(`_isotonicTrees_isotonicRegression`, values, weights, pairs)
 }
 
+reducedPairs <- function(nElements, pairs) {
+    .Call(`_isotonicTrees_reducedPairs`, nElements, pairs)
+}
+
 predictLeaves <- function(tree, newdata, nRows) {
     .Call(`_isotonicTrees_predictLeaves`, tree, newdata, nRows)
 }

@@ -9,6 +9,11 @@
 // reversed. The solver runs once per class threshold. A leaf is allocated to
 // the first threshold at which its adjusted share reaches one half.
 //
+// Most pairs of the order follow from other pairs: when a precedes b and b
+// precedes c, the pair of a and c constrains nothing. reducePairs() of
+// order_reduction.h removes such pairs before the solver runs, which leaves
+// the solution as it is and saves most of the time on a large tree.
+//
 // The solver is the exact solver of isotonic_regression.h, unless the user
 // passes an R function. Such a function is called back through
 // Rcpp::Function with the pairs as a matrix counted from 1, and its result is
@@ -31,6 +36,7 @@
 #include <vector>
 #include "relabel.h"
 #include "isotonic_regression.h"
+#include "order_reduction.h"
 
 /**
  * @brief Run a solver written in R and check its result.
@@ -115,12 +121,14 @@ std::vector<int> monotoneLabels(
   }
 
   // The constraints of the solver: the share of the later leaf is at most
-  // that of the earlier leaf, so every pair of the order is reversed
+  // that of the earlier leaf, so every pair of the order is reversed. Pairs
+  // that follow from two other pairs are left out.
   std::vector<std::pair<size_t, size_t>> pairs;
   pairs.reserve(order.size());
   for (const std::pair<size_t, size_t> &pair : order) {
     pairs.emplace_back(pair.second, pair.first);
   }
+  pairs = reducePairs(nLeaves, pairs);
 
   // The same constraints for a solver written in R: a matrix counted from 1
   Rcpp::IntegerMatrix pairMatrix(pairs.size(), 2);
@@ -265,18 +273,21 @@ std::vector<double> monotoneValues(
   }
 
   // The fitted value of an earlier leaf is at most that of a later leaf, so
-  // the pairs of the order are the constraints of the solver as they are
+  // the pairs of the order are the constraints of the solver as they are.
+  // Pairs that follow from two other pairs are left out.
+  const std::vector<std::pair<size_t, size_t>> pairs = reducePairs(nLeaves, order);
+
   std::vector<double> fitted;
   if (custom) {
-    Rcpp::IntegerMatrix pairMatrix(order.size(), 2);
-    for (size_t p = 0; p < order.size(); p++) {
-      pairMatrix(p, 0) = static_cast<int>(order[p].first + 1);
-      pairMatrix(p, 1) = static_cast<int>(order[p].second + 1);
+    Rcpp::IntegerMatrix pairMatrix(pairs.size(), 2);
+    for (size_t p = 0; p < pairs.size(); p++) {
+      pairMatrix(p, 0) = static_cast<int>(pairs[p].first + 1);
+      pairMatrix(p, 1) = static_cast<int>(pairs[p].second + 1);
     }
     const Rcpp::NumericVector weightVector(weights.begin(), weights.end());
     fitted = callSolver(Rcpp::Function(solver), values, weightVector, pairMatrix);
   } else {
-    fitted = solveIsotonicRegression(values, weights, order);
+    fitted = solveIsotonicRegression(values, weights, pairs);
   }
 
   // A break of the order by a rounding error is removed by raising the later
@@ -294,7 +305,7 @@ std::vector<double> monotoneValues(
     Rcpp::checkUserInterrupt();
     changed = false;
 
-    for (const std::pair<size_t, size_t> &pair : order) {
+    for (const std::pair<size_t, size_t> &pair : pairs) {
       const double excess = fitted[pair.first] - fitted[pair.second];
       if (excess > 0.0) {
         if (excess > allowed) {

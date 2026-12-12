@@ -476,7 +476,12 @@ monotoneColumns <- function(X, monotone) {
 #' function with the arguments `values`, `weights` and `pairs` of
 #' [isotonicRegression()] that returns one fitted value per element, such as
 #' [isotonicRegressionQP()]. It is called once per class threshold, with
-#' `pairs` as a two-column matrix of element positions counted from 1. A
+#' `pairs` as a two-column matrix of element positions counted from 1. The
+#' pairs it receives are a part of the order on the leaves: a pair that
+#' follows from two other pairs, as the pair of leaves `a` and `c` follows
+#' from the pairs of `a` and `b` and of `b` and `c`, is left out. The
+#' regression has the same solution on the remaining pairs, and on a large
+#' tree they are a small fraction of all pairs. A
 #' solver that is accurate to within `1 / (4n)` gives the same labels as the
 #' exact one. A less accurate solver can give a different labelling.
 #'

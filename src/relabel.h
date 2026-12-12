@@ -61,6 +61,9 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  * which the fitted value of the first column must be at most that of the
  * second. It must return one finite fitted value per leaf.
  *
+ * Either solver receives the pairs that reducePairs() of order_reduction.h
+ * keeps, which have the same solution as all pairs of the order.
+ *
  * @param counts The class counts of every leaf: counts[l][c] is the number of
  *   observations of class c + 1 in leaf l. Every leaf must hold at least one
  *   observation.
@@ -88,7 +91,9 @@ std::vector<int> monotoneLabels(
  * function is given as solver. That function is called once with the
  * arguments of isotonicRegression() in R: the values, the leaf sizes and a
  * two-column matrix of leaf positions, counted from 1, in which the fitted
- * value of the first column must be at most that of the second.
+ * value of the first column must be at most that of the second. Either
+ * solver receives the pairs that reducePairs() of order_reduction.h keeps,
+ * which have the same solution as all pairs of the order.
  *
  * A solver can break the order by a rounding error. Such a break is removed
  * by raising the later leaf of the pair to the value of the earlier leaf,

@@ -1,0 +1,178 @@
+// order_reduction.cpp
+//
+// Reduces the pairs of an order to the pairs that do not follow from two
+// other pairs.
+//
+// BitTable holds a relation between n elements as n rows of n bits. It is
+// private to this file. reducePairs() fills two tables: for every element the
+// elements that come after it, and the elements that come before it. A pair
+// (a, c) follows from two other pairs when some element comes after a and
+// before c, which is a test on two rows, a word of 64 elements at a time. The
+// test stops at the first such element. In the order on the leaves of a tree
+// nearly every pair has one, so the reduction takes far less time than the
+// isotonic regression on all pairs.
+//
+// Removing pairs is safe only in an order without cycles, so hasCycle() checks
+// the order first, by removing the elements one by one as soon as nothing
+// comes before them any more.
+//
+// reducedPairs() gives the R side access to the reduction for the tests.
+
+#include <cstdint>
+#include <new>
+#include <Rcpp.h>
+#include "order_reduction.h"
+
+namespace {
+
+/**
+ * A relation between n elements, stored as n rows of n bits.
+ */
+class BitTable {
+public:
+  explicit BitTable(size_t nElements)
+    : words((nElements + 63) / 64), bits(((nElements + 63) / 64) * nElements, 0) {}
+
+  bool get(size_t row, size_t column) const {
+    return (this->bits[row * this->words + column / 64] >> (column % 64)) & 1;
+  }
+
+  void set(size_t row, size_t column) {
+    this->bits[row * this->words + column / 64] |= static_cast<uint64_t>(1) << (column % 64);
+  }
+
+  // The words of a row, 64 elements per word
+  const uint64_t* row(size_t row) const {
+    return &this->bits[row * this->words];
+  }
+
+  // The number of words in a row
+  const size_t words;
+
+private:
+  std::vector<uint64_t> bits;
+};
+
+/**
+ * Tell whether a relation holds a cycle.
+ *
+ * @param after For every element the elements that come after it.
+ * @param waiting For every element the number of elements that come before
+ *   it. The vector is used up.
+ * @return True when some elements precede each other in a circle.
+ */
+bool hasCycle(const BitTable &after, std::vector<size_t> &waiting) {
+
+  const size_t nElements = waiting.size();
+
+  // The elements that nothing comes before
+  std::vector<size_t> ready;
+  for (size_t element = 0; element < nElements; element++) {
+    if (waiting[element] == 0) ready.push_back(element);
+  }
+
+  // Removing an element frees the elements that only waited for it. In an
+  // order without cycles every element is removed in the end.
+  size_t removed = 0;
+  while (!ready.empty()) {
+    const size_t element = ready.back();
+    ready.pop_back();
+    removed++;
+
+    const uint64_t* row = after.row(element);
+    for (size_t w = 0; w < after.words; w++) {
+      if (row[w] == 0) continue;
+
+      for (size_t bit = 0; bit < 64; bit++) {
+        if ((row[w] >> bit) & 1) {
+          const size_t later = w * 64 + bit;
+          waiting[later]--;
+          if (waiting[later] == 0) ready.push_back(later);
+        }
+      }
+    }
+  }
+
+  return removed < nElements;
+}
+
+} // namespace
+
+std::vector<std::pair<size_t, size_t>> reducePairs(
+    const size_t nElements,
+    const std::vector<std::pair<size_t, size_t>> &pairs) {
+
+  if (pairs.size() <= 2 * nElements) return pairs;
+
+  try {
+    BitTable after(nElements), before(nElements);
+    std::vector<size_t> waiting(nElements, 0);
+
+    for (const std::pair<size_t, size_t> &pair : pairs) {
+      if (pair.first >= nElements || pair.second >= nElements) {
+        Rcpp::stop("A pair of the order refers to an element that does not exist.");
+      }
+      if (pair.first != pair.second && !after.get(pair.first, pair.second)) {
+        after.set(pair.first, pair.second);
+        before.set(pair.second, pair.first);
+        waiting[pair.second]++;
+      }
+    }
+
+    if (hasCycle(after, waiting)) return pairs;
+
+    std::vector<std::pair<size_t, size_t>> reduced;
+    for (size_t p = 0; p < pairs.size(); p++) {
+      if ((p & 1048575) == 0) Rcpp::checkUserInterrupt();
+
+      const std::pair<size_t, size_t> &pair = pairs[p];
+      if (pair.first == pair.second) continue;
+
+      // The pair follows from two others when an element lies between the two
+      const uint64_t* afterFirst = after.row(pair.first);
+      const uint64_t* beforeSecond = before.row(pair.second);
+      bool follows = false;
+      for (size_t w = 0; w < after.words; w++) {
+        if (afterFirst[w] & beforeSecond[w]) {
+          follows = true;
+          break;
+        }
+      }
+
+      if (!follows) reduced.push_back(pair);
+    }
+
+    return reduced;
+
+  } catch (const std::bad_alloc&) {
+    return pairs;
+  }
+}
+
+// The reduction for the R side, with positions counted from 1. Used by the
+// tests.
+// [[Rcpp::export]]
+Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix &pairs) {
+
+  if (nElements < 0 || pairs.ncol() != 2) {
+    Rcpp::stop("pairs must be a matrix with two columns.");
+  }
+
+  std::vector<std::pair<size_t, size_t>> given;
+  given.reserve(pairs.nrow());
+  for (int p = 0; p < pairs.nrow(); p++) {
+    if (pairs(p, 0) < 1 || pairs(p, 0) > nElements || pairs(p, 1) < 1 || pairs(p, 1) > nElements) {
+      Rcpp::stop("A pair of the order refers to an element that does not exist.");
+    }
+    given.emplace_back(pairs(p, 0) - 1, pairs(p, 1) - 1);
+  }
+
+  const std::vector<std::pair<size_t, size_t>> reduced = reducePairs(static_cast<size_t>(nElements), given);
+
+  Rcpp::IntegerMatrix result(reduced.size(), 2);
+  for (size_t p = 0; p < reduced.size(); p++) {
+    result(p, 0) = static_cast<int>(reduced[p].first + 1);
+    result(p, 1) = static_cast<int>(reduced[p].second + 1);
+  }
+  return result;
+}
