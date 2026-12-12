@@ -22,8 +22,8 @@ tree is always handled by the direct method.}
 The tree after ICT. The column \code{label} of \code{nodes} holds the new
 labels, the column \code{grownLabel} the labels from growing. For a regression
 tree the columns are \code{value} and \code{grownValue}. A node that
-became a leaf has no split any more. \code{leafOrder} holds the order on the
-remaining leaves. The element \code{control} records \code{relabelled = TRUE}, the
+became a leaf has no split any more. \code{leafOrder} holds the pairs that the
+tree keeps of the order on the remaining leaves (see \code{\link[=leafOrder]{leafOrder()}}). The element \code{control} records \code{relabelled = TRUE}, the
 solver, and \code{ict}, a list with the number of relabelling \code{rounds}, the
 number of pruned nodes, \code{merged}, and the \code{method}.
 }

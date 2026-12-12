@@ -10,7 +10,18 @@
 #' the label of the second leaf. For a regression tree the same holds for the
 #' fitted values of the leaves.
 #'
+#' The tree object itself keeps a part of these pairs, in its element
+#' `leafOrder`: the pairs that do not follow from two other pairs. When leaf
+#' `a` precedes `b` and `b` precedes `c`, a monotone tree labels `a` at most as
+#' high as `c` whether or not that pair is listed, so the pair of `a` and `c`
+#' is left out. The kept pairs are enough to make a tree monotone and to test
+#' whether it is, and there are far fewer of them. `leafOrder()` computes all
+#' pairs from the bounds of the leaves in the node table. The number of pairs
+#' can grow with the square of the number of leaves.
+#'
 #' @param tree A tree returned by [classificationTree()] or [regressionTree()].
+#' @param reduced Whether to return the pairs that the tree object keeps
+#'   in place of all pairs.
 #' @return A data frame with the columns `lower` and `upper`. Each row holds the
 #'   node numbers of a pair of leaves in which `lower` precedes `upper`.
 #' @examples
@@ -20,10 +31,53 @@
 #' grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
 #' # Every pair of leaves in which the first lies below the second
 #' leafOrder(grown)
+#' # The pairs that the others follow from
+#' leafOrder(grown, reduced = TRUE)
 #' @export
-leafOrder <- function(tree) {
+leafOrder <- function(tree, reduced = FALSE) {
   checkTree(tree)
-  tree$leafOrder
+  if (reduced || !hasBounds(tree)) {
+    return(tree$leafOrder)
+  }
+  pairs <- nodeLeafOrder(tree)
+  data.frame(lower = pairs$lower, upper = pairs$upper)
+}
+
+# Whether the node table holds the bounds of every feature, from which the
+# order on the leaves can be computed. A tree object built by hand can lack
+# them. Its element leafOrder then counts as the whole order.
+hasBounds <- function(tree) {
+  features <- names(tree$features)
+  length(features) > 0 && all(c(paste0(features, "_min"), paste0(features, "_max")) %in% names(tree$nodes))
+}
+
+# For every row of the node table the number that must not decrease along the
+# order on the leaves: the class code of the label, or the fitted value of a
+# regression tree.
+nodeRank <- function(tree) {
+  if (treeType(tree) == "regression") tree$nodes$value else as.numeric(as.integer(tree$nodes$label))
+}
+
+# Whether no pair of leaves violates monotonicity. The pairs that the tree
+# object keeps decide this, since all other pairs follow from them.
+isMonotone <- function(tree) {
+  rank <- nodeRank(tree)
+  at <- match(c(tree$leafOrder$lower, tree$leafOrder$upper), tree$nodes$node)
+  pairs <- nrow(tree$leafOrder)
+  !any(rank[at[seq_len(pairs)]] > rank[at[pairs + seq_len(pairs)]])
+}
+
+# The pairs of leaves that violate monotonicity, as a list with the node
+# numbers `lower` and `upper` and with `pairs`, the number of pairs in the
+# whole order.
+violatingPairs <- function(tree) {
+  rank <- nodeRank(tree)
+  if (hasBounds(tree)) {
+    return(nodeViolations(tree, rank))
+  }
+  order <- tree$leafOrder
+  violating <- rank[match(order$lower, tree$nodes$node)] > rank[match(order$upper, tree$nodes$node)]
+  list(lower = order$lower[violating], upper = order$upper[violating], pairs = nrow(order))
 }
 
 # Stops with a clear message when the argument is no tree object.
@@ -57,7 +111,7 @@ treeTitle <- function(tree) {
   if (!any(tree$monotone)) {
     return(kind)
   }
-  paste0(kind, if (nrow(monotoneViolations(tree)) > 0) ", not monotone" else ", monotone")
+  paste0(kind, if (isMonotone(tree)) ", monotone" else ", not monotone")
 }
 
 # The title of a partition plot, built from the title of the tree
@@ -91,7 +145,8 @@ print.isotonicTree <- function(x, ...) {
     cat("Classes:", paste(x$classes, collapse = " < "), "\n")
   }
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
-  cat("Violating leaf pairs:", nrow(monotoneViolations(x)), "of", nrow(x$leafOrder), "\n")
+  violations <- violatingPairs(x)
+  cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
   relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
   if (relabelled) {
     changed <- nodes$leaf & (if (regression) nodes$value != nodes$grownValue else nodes$label != nodes$grownLabel)
@@ -255,30 +310,24 @@ prepareFeature <- function(values, info, feature) {
 #' monotoneViolations(relabel(grown))
 #' @export
 monotoneViolations <- function(tree) {
-  order <- leafOrder(tree)
+  checkTree(tree)
+  pairs <- violatingPairs(tree)
   nodes <- tree$nodes
 
   if (treeType(tree) == "regression") {
-    lowerValue <- nodes$value[match(order$lower, nodes$node)]
-    upperValue <- nodes$value[match(order$upper, nodes$node)]
-    violating <- lowerValue > upperValue
     return(data.frame(
-      lower = order$lower[violating],
-      upper = order$upper[violating],
-      lowerValue = lowerValue[violating],
-      upperValue = upperValue[violating]
+      lower = pairs$lower,
+      upper = pairs$upper,
+      lowerValue = nodes$value[match(pairs$lower, nodes$node)],
+      upperValue = nodes$value[match(pairs$upper, nodes$node)]
     ))
   }
 
-  lowerLabel <- nodes$label[match(order$lower, nodes$node)]
-  upperLabel <- nodes$label[match(order$upper, nodes$node)]
-  violating <- as.integer(lowerLabel) > as.integer(upperLabel)
-
   data.frame(
-    lower = order$lower[violating],
-    upper = order$upper[violating],
-    lowerLabel = lowerLabel[violating],
-    upperLabel = upperLabel[violating]
+    lower = pairs$lower,
+    upper = pairs$upper,
+    lowerLabel = nodes$label[match(pairs$lower, nodes$node)],
+    upperLabel = nodes$label[match(pairs$upper, nodes$node)]
   )
 }
 

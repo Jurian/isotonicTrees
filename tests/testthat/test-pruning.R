@@ -97,7 +97,7 @@ test_that("a pruned tree is a consistent tree that ICT can make monotone", {
       pruned <- pruneTree(sequence, alpha)
       expect_s3_class(pruned, "isotonicTree")
       expect_identical(pruned$control$alpha, alpha)
-      expect_identical(sortPairs(pruned$leafOrder), orderFromBounds(pruned))
+      expect_identical(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
       expectConsistentPredictions(pruned, case$X, case$y)
       expect_equal(nrow(monotoneViolations(ict(pruned))), 0)
     }

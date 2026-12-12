@@ -63,6 +63,29 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// nodeLeafOrder
+Rcpp::List nodeLeafOrder(const Rcpp::List& tree);
+RcppExport SEXP _isotonicTrees_nodeLeafOrder(SEXP treeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
+    rcpp_result_gen = Rcpp::wrap(nodeLeafOrder(tree));
+    return rcpp_result_gen;
+END_RCPP
+}
+// nodeViolations
+Rcpp::List nodeViolations(const Rcpp::List& tree, const Rcpp::NumericVector& rank);
+RcppExport SEXP _isotonicTrees_nodeViolations(SEXP treeSEXP, SEXP rankSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type rank(rankSEXP);
+    rcpp_result_gen = Rcpp::wrap(nodeViolations(tree, rank));
+    return rcpp_result_gen;
+END_RCPP
+}
 // reducedPairs
 Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix& pairs);
 RcppExport SEXP _isotonicTrees_reducedPairs(SEXP nElementsSEXP, SEXP pairsSEXP) {
@@ -155,6 +178,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_ictLoop", (DL_FUNC) &_isotonicTrees_ictLoop, 3},
     {"_isotonicTrees_ictLoopRegression", (DL_FUNC) &_isotonicTrees_ictLoopRegression, 2},
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
+    {"_isotonicTrees_nodeLeafOrder", (DL_FUNC) &_isotonicTrees_nodeLeafOrder, 1},
+    {"_isotonicTrees_nodeViolations", (DL_FUNC) &_isotonicTrees_nodeViolations, 2},
     {"_isotonicTrees_reducedPairs", (DL_FUNC) &_isotonicTrees_reducedPairs, 2},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},

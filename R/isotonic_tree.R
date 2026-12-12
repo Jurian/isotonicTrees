@@ -59,13 +59,15 @@
 #' levels into fewer, makes the search fast.
 #'
 #' The order on the leaves holds every pair of leaves of which one lies below
-#' the other in the monotone features, so its size can grow with the square
-#' of the number of leaves. A tree with a few hundred leaves is handled in
-#' well under a second. A tree with more than ten thousand leaves, which a
-#' small `minLeafSize` gives on several hundred thousand rows, has tens of
-#' millions of pairs, needs several hundred megabytes for them, and takes
-#' minutes in [ict()]. A larger `minLeafSize` keeps the tree and the time
-#' small.
+#' the other in the monotone features, so the number of pairs can grow with
+#' the square of the number of leaves. The tree keeps the pairs that do not
+#' follow from two other pairs, which are enough to make it monotone, and the
+#' isotonic regression works on those. Their number is usually close to the
+#' number of leaves. Every pair of leaves is still compared once when the tree is
+#' grown, and [leafOrder()], [monotoneViolations()], printing and plotting go
+#' through all pairs again. A tree with more than ten thousand leaves, which
+#' a small `minLeafSize` gives on several hundred thousand rows, has tens of
+#' millions of them. A larger `minLeafSize` keeps the tree and the time small.
 #'
 #' The tree can be specified by a data frame of features and a response, or
 #' by a formula and a data frame, as in
@@ -308,8 +310,8 @@ formulaColumns <- function(formula, data) {
 #' @return The tree after ICT. The column `label` of `nodes` holds the new
 #'   labels, the column `grownLabel` the labels from growing. For a regression
 #'   tree the columns are `value` and `grownValue`. A node that
-#'   became a leaf has no split any more. `leafOrder` holds the order on the
-#'   remaining leaves. The element `control` records `relabelled = TRUE`, the
+#'   became a leaf has no split any more. `leafOrder` holds the pairs that the
+#'   tree keeps of the order on the remaining leaves (see [leafOrder()]). The element `control` records `relabelled = TRUE`, the
 #'   solver, and `ict`, a list with the number of relabelling `rounds`, the
 #'   number of pruned nodes, `merged`, and the `method`.
 #' @examples
@@ -514,7 +516,7 @@ relabel <- function(tree, solver = "maxflow") {
   # The labels from growing are kept once, also when a tree is relabelled again
   nodes <- if (regression) withGrownLabel(tree$nodes, "value", "grownValue") else withGrownLabel(tree$nodes)
 
-  if (nrow(monotoneViolations(tree)) > 0) {
+  if (!isMonotone(tree)) {
     if (regression) {
       nodes$value <- relabelValues(tree, if (is.function(solver)) solver else NULL)
     } else {

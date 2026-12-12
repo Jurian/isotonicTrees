@@ -42,7 +42,8 @@ smallest median of its class distribution. The \verb{n_<class>} columns hold
 the class counts and \code{gini} holds the impurity of the node under the
 split criterion.
 
-\code{leafOrder} is the order on the leaves that \code{\link[=leafOrder]{leafOrder()}} returns.
+\code{leafOrder} holds the pairs of the order on the leaves that do not follow
+from two other pairs. \code{\link[=leafOrder]{leafOrder()}} returns all pairs.
 
 \code{monotone} is the value of \code{monotoneCols}, named by feature.
 

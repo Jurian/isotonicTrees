@@ -53,7 +53,8 @@
 #'   the class counts and `gini` holds the impurity of the node under the
 #'   split criterion.
 #'
-#'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+#'   `leafOrder` holds the pairs of the order on the leaves that do not follow
+#'   from two other pairs. [leafOrder()] returns all pairs.
 #'
 #'   `monotone` is the value of `monotoneCols`, named by feature.
 #'
@@ -130,6 +131,14 @@ isotonicRegression <- function(values, weights, pairs) {
     .Call(`_isotonicTrees_isotonicRegression`, values, weights, pairs)
 }
 
+nodeLeafOrder <- function(tree) {
+    .Call(`_isotonicTrees_nodeLeafOrder`, tree)
+}
+
+nodeViolations <- function(tree, rank) {
+    .Call(`_isotonicTrees_nodeViolations`, tree, rank)
+}
+
 reducedPairs <- function(nElements, pairs) {
     .Call(`_isotonicTrees_reducedPairs`, nElements, pairs)
 }
@@ -190,7 +199,8 @@ pruningSequenceRegression <- function(tree) {
 #'   response over its observations, and `sse` is the sum of squared
 #'   deviations of the response from that mean.
 #'
-#'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+#'   `leafOrder` holds the pairs of the order on the leaves that do not follow
+#'   from two other pairs. [leafOrder()] returns all pairs.
 #'
 #'   `monotone` is the value of `monotoneCols`, named by feature.
 #'

@@ -145,13 +145,15 @@ the factor with \code{\link[=ordered]{ordered()}}, when its levels have an order
 levels into fewer, makes the search fast.
 
 The order on the leaves holds every pair of leaves of which one lies below
-the other in the monotone features, so its size can grow with the square
-of the number of leaves. A tree with a few hundred leaves is handled in
-well under a second. A tree with more than ten thousand leaves, which a
-small \code{minLeafSize} gives on several hundred thousand rows, has tens of
-millions of pairs, needs several hundred megabytes for them, and takes
-minutes in \code{\link[=ict]{ict()}}. A larger \code{minLeafSize} keeps the tree and the time
-small.
+the other in the monotone features, so the number of pairs can grow with
+the square of the number of leaves. The tree keeps the pairs that do not
+follow from two other pairs, which are enough to make it monotone, and the
+isotonic regression works on those. Their number is usually close to the
+number of leaves. Every pair of leaves is still compared once when the tree is
+grown, and \code{\link[=leafOrder]{leafOrder()}}, \code{\link[=monotoneViolations]{monotoneViolations()}}, printing and plotting go
+through all pairs again. A tree with more than ten thousand leaves, which
+a small \code{minLeafSize} gives on several hundred thousand rows, has tens of
+millions of them. A larger \code{minLeafSize} keeps the tree and the time small.
 
 The tree can be specified by a data frame of features and a response, or
 by a formula and a data frame, as in

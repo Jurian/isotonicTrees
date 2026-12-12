@@ -16,6 +16,11 @@
 // the order first, by removing the elements one by one as soon as nothing
 // comes before them any more.
 //
+// reducedOrder() does the same for an order that is given as a test on two
+// elements. It fills the tables from the test and never holds all pairs, so
+// it needs the memory of the two tables only. The grower uses it for the
+// order on the leaves that a tree object keeps.
+//
 // reducedPairs() gives the R side access to the reduction for the tests.
 
 #include <cstdint>
@@ -96,7 +101,84 @@ bool hasCycle(const BitTable &after, std::vector<size_t> &waiting) {
   return removed < nElements;
 }
 
+/**
+ * Tell whether a pair follows from two other pairs.
+ *
+ * @param after For every element the elements that come after it.
+ * @param before For every element the elements that come before it.
+ * @param first The first element of the pair.
+ * @param second The second element of the pair.
+ * @return True when some element comes after the first and before the second.
+ */
+bool follows(const BitTable &after, const BitTable &before, size_t first, size_t second) {
+  const uint64_t* afterFirst = after.row(first);
+  const uint64_t* beforeSecond = before.row(second);
+
+  for (size_t w = 0; w < after.words; w++) {
+    if (afterFirst[w] & beforeSecond[w]) return true;
+  }
+  return false;
+}
+
 } // namespace
+
+std::vector<std::pair<size_t, size_t>> reducedOrder(
+    const size_t nElements,
+    const std::function<bool(size_t, size_t)> &precedes) {
+
+  std::vector<std::pair<size_t, size_t>> pairs;
+
+  try {
+    BitTable after(nElements), before(nElements);
+    std::vector<size_t> waiting(nElements, 0);
+
+    for (size_t a = 0; a < nElements; a++) {
+      // The comparison of all pairs is quadratic in the number of elements
+      Rcpp::checkUserInterrupt();
+
+      for (size_t c = 0; c < nElements; c++) {
+        if (a != c && precedes(a, c)) {
+          after.set(a, c);
+          before.set(c, a);
+          waiting[c]++;
+        }
+      }
+    }
+
+    // With a cycle every pair is kept, since removing pairs could then lose a
+    // constraint
+    const bool cyclic = hasCycle(after, waiting);
+
+    for (size_t a = 0; a < nElements; a++) {
+      Rcpp::checkUserInterrupt();
+
+      const uint64_t* row = after.row(a);
+      for (size_t w = 0; w < after.words; w++) {
+        if (row[w] == 0) continue;
+
+        for (size_t bit = 0; bit < 64; bit++) {
+          const size_t c = w * 64 + bit;
+          if (((row[w] >> bit) & 1) && (cyclic || !follows(after, before, a, c))) {
+            pairs.emplace_back(a, c);
+          }
+        }
+      }
+    }
+
+  } catch (const std::bad_alloc&) {
+    // Without the memory for the tables every pair is kept
+    pairs.clear();
+    for (size_t a = 0; a < nElements; a++) {
+      Rcpp::checkUserInterrupt();
+
+      for (size_t c = 0; c < nElements; c++) {
+        if (a != c && precedes(a, c)) pairs.emplace_back(a, c);
+      }
+    }
+  }
+
+  return pairs;
+}
 
 std::vector<std::pair<size_t, size_t>> reducePairs(
     const size_t nElements,
@@ -128,18 +210,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
       const std::pair<size_t, size_t> &pair = pairs[p];
       if (pair.first == pair.second) continue;
 
-      // The pair follows from two others when an element lies between the two
-      const uint64_t* afterFirst = after.row(pair.first);
-      const uint64_t* beforeSecond = before.row(pair.second);
-      bool follows = false;
-      for (size_t w = 0; w < after.words; w++) {
-        if (afterFirst[w] & beforeSecond[w]) {
-          follows = true;
-          break;
-        }
-      }
-
-      if (!follows) reduced.push_back(pair);
+      if (!follows(after, before, pair.first, pair.second)) reduced.push_back(pair);
     }
 
     return reduced;

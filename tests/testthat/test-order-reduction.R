@@ -11,10 +11,17 @@ closureOf <- function(n, pairs) {
   }
 }
 
-# The order on the leaves of a tree as a matrix of leaf positions
-leafPairs <- function(tree) {
+# The order on the leaves of a tree as a matrix of leaf positions: all pairs,
+# or the pairs that the tree object keeps
+leafPairs <- function(tree, reduced = FALSE) {
   leafNodes <- tree$nodes$node[tree$nodes$leaf]
-  cbind(match(tree$leafOrder$lower, leafNodes), match(tree$leafOrder$upper, leafNodes))
+  order <- leafOrder(tree, reduced = reduced)
+  cbind(match(order$lower, leafNodes), match(order$upper, leafNodes))
+}
+
+# A matrix of pairs with its rows sorted
+sortRows <- function(pairs) {
+  pairs[order(pairs[, 1], pairs[, 2]), , drop = FALSE]
 }
 
 # Trees of every kind on simulated data: all features monotone, one feature
@@ -66,6 +73,48 @@ test_that("the order on the leaves of a tree has no cycles and keeps its closure
     expect_lt(nrow(reduced), nrow(pairs) / 2)
     expect_identical(closureOf(n, reduced), closure)
   }
+})
+
+test_that("a grown tree keeps the reduction of the order that leafOrder() computes from its bounds", {
+  for (tree in reduction.trees) {
+    n <- sum(tree$nodes$leaf)
+    pairs <- leafPairs(tree)
+    kept <- leafPairs(tree, reduced = TRUE)
+
+    expect_identical(leafOrder(tree, reduced = TRUE), tree$leafOrder)
+    expect_gt(nrow(pairs), 2 * n)
+    expect_identical(sortRows(kept), sortRows(reducedPairs(n, pairs)))
+  }
+})
+
+test_that("the pairs that a tree keeps after pruning and after ICT give the order of its leaves", {
+  for (tree in reduction.trees) {
+    sequence <- pruneSequence(tree)
+    middle <- sequence$steps$alpha[ceiling(nrow(sequence$steps) / 2)]
+    for (changed in list(ict(tree), pruneTree(sequence, middle), ict(pruneTree(sequence, middle)))) {
+      n <- sum(changed$nodes$leaf)
+      pairs <- leafPairs(changed)
+      kept <- leafPairs(changed, reduced = TRUE)
+
+      expect_false(anyNA(kept))
+      expect_true(all(paste(kept[, 1], kept[, 2]) %in% paste(pairs[, 1], pairs[, 2])))
+      expect_identical(closureOf(n, kept), closureOf(n, pairs))
+      expect_identical(isMonotone(changed), nrow(monotoneViolations(changed)) == 0)
+    }
+  }
+})
+
+test_that("printing and the violations of a tree count all pairs of the order", {
+  tree <- reduction.trees$monotone
+  all <- leafOrder(tree)
+  rank <- as.integer(tree$nodes$label)
+  violating <- rank[match(all$lower, tree$nodes$node)] > rank[match(all$upper, tree$nodes$node)]
+
+  expect_gt(sum(violating), 0)
+  expect_identical(sortPairs(monotoneViolations(tree)[c("lower", "upper")]), sortPairs(all[violating, ]))
+  expect_output(print(tree), paste("Violating leaf pairs:", sum(violating), "of", nrow(all)))
+  expect_false(isMonotone(tree))
+  expect_true(isMonotone(relabel(tree)))
 })
 
 test_that("the isotonic regression on the reduced pairs equals that on all pairs", {

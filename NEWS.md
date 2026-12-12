@@ -12,6 +12,8 @@ This is the first release of the package. It implements the Isotonic Classificat
 
 * The isotonic regression behind the relabelling is solved exactly by a maximum-flow algorithm. Another solver can be supplied as a function, and `isotonicRegressionQP()` shows one written in R with the quadprog package.
 
+* A tree keeps only the pairs of the order on its leaves that do not follow from two other pairs, and the isotonic regression works on those. The result is the same as with all pairs, with far less time and memory on a large tree. `leafOrder()` and `monotoneViolations()` still report all pairs, which they compute from the bounds of the leaves, and `leafOrder(tree, reduced = TRUE)` shows the pairs that the tree keeps.
+
 * `ict()` has a `method` argument for classification trees. The default `"loop"` is the algorithm of the paper. With `"direct"` the leaves are relabelled once and a pruned node keeps the label of its children, which takes one isotonic regression per class threshold where the loop takes one per round. `isotonicTree()` and `selectTree()` pass the choice on as `ictMethod`. Regression trees are always handled directly.
 
 * `isotonicTree()` gives hints for input that is valid and probably not what was meant, such as a numeric response that looks like class labels or a plain factor among the features. All hints of a call come as one message of class `isotonicTreesHint`, and `options(isotonicTrees.hints = FALSE)` switches them off.

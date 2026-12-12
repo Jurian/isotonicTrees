@@ -4,10 +4,13 @@
 \alias{leafOrder}
 \title{The order on the leaves of a tree}
 \usage{
-leafOrder(tree)
+leafOrder(tree, reduced = FALSE)
 }
 \arguments{
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
+
+\item{reduced}{Whether to return the pairs that the tree object keeps
+in place of all pairs.}
 }
 \value{
 A data frame with the columns \code{lower} and \code{upper}. Each row holds the
@@ -24,6 +27,15 @@ two leaves must also overlap in every feature that is not monotone.
 A monotone tree gives the first leaf of every pair a label that is at most
 the label of the second leaf. For a regression tree the same holds for the
 fitted values of the leaves.
+
+The tree object itself keeps a part of these pairs, in its element
+\code{leafOrder}: the pairs that do not follow from two other pairs. When leaf
+\code{a} precedes \code{b} and \code{b} precedes \code{c}, a monotone tree labels \code{a} at most as
+high as \code{c} whether or not that pair is listed, so the pair of \code{a} and \code{c}
+is left out. The kept pairs are enough to make a tree monotone and to test
+whether it is, and there are far fewer of them. \code{leafOrder()} computes all
+pairs from the bounds of the leaves in the node table. The number of pairs
+can grow with the square of the number of leaves.
 }
 \examples{
 # The volume of a tree increases with its girth and its height
@@ -32,4 +44,6 @@ X <- trees[c("Girth", "Height")]
 grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
 # Every pair of leaves in which the first lies below the second
 leafOrder(grown)
+# The pairs that the others follow from
+leafOrder(grown, reduced = TRUE)
 }

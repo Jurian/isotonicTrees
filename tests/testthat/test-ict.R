@@ -43,8 +43,8 @@ expectICT <- function(grown, X, y) {
   result <- ict(grown)
   reference <- referenceICT(grown)
   expect_identical(result$nodes, reference$nodes)
-  expect_identical(sortPairs(result$leafOrder), sortPairs(reference$leafOrder))
-  expect_identical(sortPairs(result$leafOrder), orderFromBounds(result))
+  expect_identical(sortPairs(leafOrder(result)), sortPairs(leafOrder(reference)))
+  expect_identical(sortPairs(leafOrder(result)), orderFromBounds(result))
   expect_equal(nrow(monotoneViolations(result)), 0)
   if (nrow(monotoneViolations(grown)) > 0) expect_equal(equalSiblings(result), 0)
   expect_equal(sum(result$nodes$leaf), sum(grown$nodes$leaf) - result$control$ict$merged)
@@ -55,7 +55,7 @@ expectICT <- function(grown, X, y) {
 test_that("the order computed from the bounds agrees with the order of the grower", {
   skipWithout("MASS")
   for (grown in list(iris.tree, boston.tree, cpus.tree, rooms.tree)) {
-    expect_identical(orderFromBounds(grown), sortPairs(grown$leafOrder))
+    expect_identical(orderFromBounds(grown), sortPairs(leafOrder(grown)))
   }
 })
 
@@ -113,7 +113,7 @@ expectDirect <- function(grown, X, y) {
   expect_identical(predict(result, X), predict(relabelled, X))
   expect_equal(absoluteError(result), absoluteError(relabelled))
   expect_equal(nrow(monotoneViolations(result)), 0)
-  expect_identical(sortPairs(result$leafOrder), orderFromBounds(result))
+  expect_identical(sortPairs(leafOrder(result)), orderFromBounds(result))
   if (violating) expect_equal(equalSiblings(result), 0)
   expect_equal(sum(result$nodes$leaf), sum(grown$nodes$leaf) - result$control$ict$merged)
   expectConsistentPredictions(result, X, y)
@@ -139,7 +139,7 @@ test_that("the direct method and the loop of the paper give the same tree on the
     loop <- ict(grown)
     expect_identical(loop$control$ict$method, "loop")
     expect_identical(direct$nodes, loop$nodes)
-    expect_identical(sortPairs(direct$leafOrder), sortPairs(loop$leafOrder))
+    expect_identical(sortPairs(leafOrder(direct)), sortPairs(leafOrder(loop)))
     loop$control$ict$rounds
   }
   for (benchmark in benchmarks) {

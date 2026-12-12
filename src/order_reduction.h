@@ -1,14 +1,17 @@
 // order_reduction.h
 //
 // Declares reducePairs(), which removes from the pairs of an order the pairs
-// that follow from other pairs. The isotonic regression has the same solution
-// on the remaining pairs and needs far less time for it. The interface uses
-// standard library types only. The implementation is in order_reduction.cpp.
+// that follow from other pairs, and reducedOrder(), which finds the remaining
+// pairs of an order that is given as a test on two elements. The isotonic
+// regression has the same solution on the remaining pairs and needs far less
+// time for it. The interface uses standard library types only. The
+// implementation is in order_reduction.cpp.
 
 #ifndef ORDER_REDUCTION_H
 #define ORDER_REDUCTION_H
 
 #include <cstddef>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -43,5 +46,24 @@
 std::vector<std::pair<size_t, size_t>> reducePairs(
     size_t nElements,
     const std::vector<std::pair<size_t, size_t>> &pairs);
+
+/**
+ * @brief Compute the pairs of an order that do not follow from two other pairs.
+ *
+ * The order is given as a test on two elements. The result is what
+ * reducePairs() keeps of all pairs that pass the test, found without holding
+ * all pairs. Every pair is kept when the order holds a cycle and when the
+ * memory for the two tables of nElements squared bits is not available.
+ *
+ * @param nElements The number of elements.
+ * @param precedes Whether the element in the first position precedes the
+ *   element in the second position. It is called once for every pair of
+ *   distinct positions below nElements.
+ * @return The pairs (a, b) of positions, counted from 0, in which a precedes
+ *   b and no element lies between the two, sorted by a and then by b.
+ */
+std::vector<std::pair<size_t, size_t>> reducedOrder(
+    size_t nElements,
+    const std::function<bool(size_t, size_t)> &precedes);
 
 #endif // ORDER_REDUCTION_H

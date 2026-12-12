@@ -210,7 +210,8 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::deque<size_t> &sub
 //'   response over its observations, and `sse` is the sum of squared
 //'   deviations of the response from that mean.
 //'
-//'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+//'   `leafOrder` holds the pairs of the order on the leaves that do not follow
+//'   from two other pairs. [leafOrder()] returns all pairs.
 //'
 //'   `monotone` is the value of `monotoneCols`, named by feature.
 //'

@@ -211,7 +211,8 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> 
 //'   the class counts and `gini` holds the impurity of the node under the
 //'   split criterion.
 //'
-//'   `leafOrder` is the order on the leaves that [leafOrder()] returns.
+//'   `leafOrder` holds the pairs of the order on the leaves that do not follow
+//'   from two other pairs. [leafOrder()] returns all pairs.
 //'
 //'   `monotone` is the value of `monotoneCols`, named by feature.
 //'

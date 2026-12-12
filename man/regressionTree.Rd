@@ -41,7 +41,8 @@ the node. \code{value} is the fitted value of the node, the mean of the
 response over its observations, and \code{sse} is the sum of squared
 deviations of the response from that mean.
 
-\code{leafOrder} is the order on the leaves that \code{\link[=leafOrder]{leafOrder()}} returns.
+\code{leafOrder} holds the pairs of the order on the leaves that do not follow
+from two other pairs. \code{\link[=leafOrder]{leafOrder()}} returns all pairs.
 
 \code{monotone} is the value of \code{monotoneCols}, named by feature.
 

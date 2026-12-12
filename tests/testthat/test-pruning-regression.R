@@ -171,7 +171,7 @@ test_that("a pruned regression tree is a consistent tree that ICT can make monot
       expect_equal(as.numeric(tapply(case$y, at, mean)[as.character(leaves$node)]), leaves$value)
 
       if (all(vapply(case$X, is.numeric, logical(1)))) {
-        expect_identical(sortPairs(pruned$leafOrder), orderFromBounds(pruned))
+        expect_identical(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
       }
       expect_equal(nrow(monotoneViolations(ict(pruned))), 0)
     }

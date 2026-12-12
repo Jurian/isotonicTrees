@@ -117,11 +117,11 @@ test_that("the order on the leaves of pruned and ICT trees follows from their bo
   mergedSomewhere <- FALSE
   for (alpha in sequence$steps$alpha) {
     pruned <- pruneTree(sequence, alpha)
-    expect_identical(sortPairs(pruned$leafOrder), orderFromBounds(pruned))
+    expect_identical(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
     expect_equal(anyDuplicated(pruned$leafOrder), 0)
 
     monotone <- ict(pruned)
-    expect_identical(sortPairs(monotone$leafOrder), orderFromBounds(monotone))
+    expect_identical(sortPairs(leafOrder(monotone)), orderFromBounds(monotone))
     expect_equal(nrow(monotoneViolations(monotone)), 0)
     mergedSomewhere <- mergedSomewhere || monotone$control$ict$merged > 1
   }
