@@ -149,11 +149,20 @@ the other in the monotone features, so the number of pairs can grow with
 the square of the number of leaves. The tree keeps the pairs that do not
 follow from two other pairs, which are enough to make it monotone, and the
 isotonic regression works on those. Their number is usually close to the
-number of leaves. Every pair of leaves is still compared once when the tree is
-grown, and \code{\link[=leafOrder]{leafOrder()}}, \code{\link[=monotoneViolations]{monotoneViolations()}}, printing and plotting go
-through all pairs again. A tree with more than ten thousand leaves, which
-a small \code{minLeafSize} gives on several hundred thousand rows, has tens of
-millions of them. A larger \code{minLeafSize} keeps the tree and the time small.
+number of leaves. Finding them compares every pair of leaves when the tree
+is grown, and in our measurements that time grew about eightfold when the
+number of leaves doubled. On simulated data with two monotone features and
+\code{minLeafSize = 7}, on a desktop computer, growing a tree of 11,000 leaves
+from 100,000 rows took 2 seconds, a tree of 45,000 leaves from 400,000 rows
+took a minute and a half, and a tree of 90,000 leaves from 800,000 rows took
+12 minutes and 2 GB of memory. Making the grown tree monotone took less
+than 10 seconds in each case. \code{\link[=leafOrder]{leafOrder()}} and \code{\link[=monotoneViolations]{monotoneViolations()}}
+return all pairs, which numbered 33 million at 11,000 leaves and 500 million
+at 45,000 leaves, where they took several GB of memory. Printing counts
+the pairs without storing them. With the default \code{prune = "cv"}, which
+grows and prunes a tree in every fold, 20,000 rows of the same data took
+about 20 seconds for a classification in four classes and about 2 minutes
+for a regression. A larger \code{minLeafSize} keeps the tree and the time small.
 
 The tree can be specified by a data frame of features and a response, or
 by a formula and a data frame, as in
