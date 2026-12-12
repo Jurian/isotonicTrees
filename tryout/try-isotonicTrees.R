@@ -173,9 +173,21 @@ many <- factor(sample(paste0("level", 1:22), n, replace = TRUE))
 system.time(isotonicTree(data.frame(size, many), grade, minLeafSize = 10, prune = "none"))
 
 # Een eigen solver voor de isotonic regression: een functie met de argumenten
-# values, weights en pairs. isotonicRegressionQP() gebruikt quadprog en geeft
-# dezelfde labels als de ingebouwde max-flow solver.
-ict(grown, solver = isotonicRegressionQP)
+# values, weights en pairs, die per element een fitted value teruggeeft. Deze
+# solver gebruikt quadprog en geeft dezelfde labels als de ingebouwde max-flow
+# solver. Elke kolom van de constraint matrix zegt voor een pair dat
+# fitted[upper] - fitted[lower] minstens 0 is.
+quadraticSolver <- function(values, weights, pairs) {
+  n <- length(values)
+  constraints <- matrix(0, nrow = n, ncol = nrow(pairs))
+  constraints[cbind(pairs[, 1], seq_len(nrow(pairs)))] <- -1
+  constraints[cbind(pairs[, 2], seq_len(nrow(pairs)))] <- 1
+  quadprog::solve.QP(
+    Dmat = diag(weights, nrow = n), dvec = weights * values,
+    Amat = constraints, bvec = rep(0, nrow(pairs))
+  )$solution
+}
+ict(grown, solver = quadraticSolver)
 
 
 # ---------------------------------------------------------------------------

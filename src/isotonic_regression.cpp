@@ -332,8 +332,15 @@ static std::vector<std::pair<size_t, size_t>> readPairs(const Rcpp::RObject &pai
 //' The antitonic regression, in which the fitted values decrease along the
 //' order, is obtained by passing the two columns of `pairs` in reverse.
 //'
-//' A function with these three arguments and this return value can serve as a
-//' solver. [isotonicRegressionQP()] is a second one.
+//' The pairs are used as they are given, and the time and memory grow with
+//' their number. A pair that follows from two other pairs, as the pair of `a`
+//' and `c` follows from the pairs of `a` and `b` and of `b` and `c`, can be
+//' left out without changing the solution. [relabel()], [ict()] and
+//' [isotonicTree()] leave such pairs out before they call a solver.
+//'
+//' A function with these three arguments and this return value can serve as
+//' the solver of [relabel()], [ict()] and [isotonicTree()]. The last example
+//' shows one written in R.
 //'
 //' @param values A numeric vector with the value of every element.
 //' @param weights A numeric vector with a positive weight for every element,
@@ -355,6 +362,23 @@ static std::vector<std::pair<size_t, size_t>> readPairs(const Rcpp::RObject &pai
 //' # The share must decrease along the order, so the pairs are reversed.
 //' # The second and third leaf are pooled to 1/4.
 //' isotonicRegression(share, size, order[, 2:1])
+//'
+//' # A solver written in R, which solves the regression as a quadratic program
+//' # with the quadprog package. Every column of the constraint matrix states
+//' # for one pair that fitted[upper] - fitted[lower] is at least 0.
+//' quadraticSolver <- function(values, weights, pairs) {
+//'   n <- length(values)
+//'   constraints <- matrix(0, nrow = n, ncol = nrow(pairs))
+//'   constraints[cbind(pairs[, 1], seq_len(nrow(pairs)))] <- -1
+//'   constraints[cbind(pairs[, 2], seq_len(nrow(pairs)))] <- 1
+//'   quadprog::solve.QP(
+//'     Dmat = diag(weights, nrow = n), dvec = weights * values,
+//'     Amat = constraints, bvec = rep(0, nrow(pairs))
+//'   )$solution
+//' }
+//' if (requireNamespace("quadprog", quietly = TRUE)) {
+//'   quadraticSolver(share, size, order[, 2:1])
+//' }
 //' @export
 // [[Rcpp::export]]
 Rcpp::NumericVector isotonicRegression(

@@ -55,8 +55,9 @@ break is an error.
 The antitonic regression is computed by the exact solver of
 \code{\link[=isotonicRegression]{isotonicRegression()}} unless another solver is given. A solver is a
 function with the arguments \code{values}, \code{weights} and \code{pairs} of
-\code{\link[=isotonicRegression]{isotonicRegression()}} that returns one fitted value per element, such as
-\code{\link[=isotonicRegressionQP]{isotonicRegressionQP()}}. It is called once per class threshold, with
+\code{\link[=isotonicRegression]{isotonicRegression()}} that returns one fitted value per element. The
+examples of \code{\link[=isotonicRegression]{isotonicRegression()}} show one written in R. It is called
+once per class threshold, with
 \code{pairs} as a two-column matrix of element positions counted from 1. The
 pairs it receives are a part of the order on the leaves: a pair that
 follows from two other pairs, as the pair of leaves \code{a} and \code{c} follows

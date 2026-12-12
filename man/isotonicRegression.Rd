@@ -37,8 +37,15 @@ constraint. That part is found as a minimum cut in a flow network.
 The antitonic regression, in which the fitted values decrease along the
 order, is obtained by passing the two columns of \code{pairs} in reverse.
 
-A function with these three arguments and this return value can serve as a
-solver. \code{\link[=isotonicRegressionQP]{isotonicRegressionQP()}} is a second one.
+The pairs are used as they are given, and the time and memory grow with
+their number. A pair that follows from two other pairs, as the pair of \code{a}
+and \code{c} follows from the pairs of \code{a} and \code{b} and of \code{b} and \code{c}, can be
+left out without changing the solution. \code{\link[=relabel]{relabel()}}, \code{\link[=ict]{ict()}} and
+\code{\link[=isotonicTree]{isotonicTree()}} leave such pairs out before they call a solver.
+
+A function with these three arguments and this return value can serve as
+the solver of \code{\link[=relabel]{relabel()}}, \code{\link[=ict]{ict()}} and \code{\link[=isotonicTree]{isotonicTree()}}. The last example
+shows one written in R.
 }
 \examples{
 # The example of section 4.2 of the ICT paper: four leaves in a total order,
@@ -50,4 +57,21 @@ order <- cbind(lower = 1:3, upper = 2:4)
 # The share must decrease along the order, so the pairs are reversed.
 # The second and third leaf are pooled to 1/4.
 isotonicRegression(share, size, order[, 2:1])
+
+# A solver written in R, which solves the regression as a quadratic program
+# with the quadprog package. Every column of the constraint matrix states
+# for one pair that fitted[upper] - fitted[lower] is at least 0.
+quadraticSolver <- function(values, weights, pairs) {
+  n <- length(values)
+  constraints <- matrix(0, nrow = n, ncol = nrow(pairs))
+  constraints[cbind(pairs[, 1], seq_len(nrow(pairs)))] <- -1
+  constraints[cbind(pairs[, 2], seq_len(nrow(pairs)))] <- 1
+  quadprog::solve.QP(
+    Dmat = diag(weights, nrow = n), dvec = weights * values,
+    Amat = constraints, bvec = rep(0, nrow(pairs))
+  )$solution
+}
+if (requireNamespace("quadprog", quietly = TRUE)) {
+  quadraticSolver(share, size, order[, 2:1])
+}
 }

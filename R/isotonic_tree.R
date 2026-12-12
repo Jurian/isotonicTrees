@@ -476,8 +476,9 @@ monotoneColumns <- function(X, monotone) {
 #' The antitonic regression is computed by the exact solver of
 #' [isotonicRegression()] unless another solver is given. A solver is a
 #' function with the arguments `values`, `weights` and `pairs` of
-#' [isotonicRegression()] that returns one fitted value per element, such as
-#' [isotonicRegressionQP()]. It is called once per class threshold, with
+#' [isotonicRegression()] that returns one fitted value per element. The
+#' examples of [isotonicRegression()] show one written in R. It is called
+#' once per class threshold, with
 #' `pairs` as a two-column matrix of element positions counted from 1. The
 #' pairs it receives are a part of the order on the leaves: a pair that
 #' follows from two other pairs, as the pair of leaves `a` and `c` follows
