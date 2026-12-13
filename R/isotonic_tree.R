@@ -64,19 +64,18 @@
 #' follow from two other pairs, which are enough to make it monotone, and the
 #' isotonic regression works on those. Their number is usually close to the
 #' number of leaves. Finding them compares every pair of leaves when the tree
-#' is grown, and in our measurements that time grew about eightfold when the
-#' number of leaves doubled. On simulated data with two monotone features and
-#' `minLeafSize = 7`, on a desktop computer, growing a tree of 11,000 leaves
-#' from 100,000 rows took 2 seconds, a tree of 45,000 leaves from 400,000 rows
-#' took a minute and a half, and a tree of 90,000 leaves from 800,000 rows took
-#' 12 minutes and 2 GB of memory. Making the grown tree monotone took less
-#' than 10 seconds in each case. [leafOrder()] and [monotoneViolations()]
-#' return all pairs, which numbered 33 million at 11,000 leaves and 500 million
-#' at 45,000 leaves, where they took several GB of memory. Printing counts
-#' the pairs without storing them. With the default `prune = "cv"`, which
-#' grows and prunes a tree in every fold, 20,000 rows of the same data took
-#' about 20 seconds for a classification in four classes and about 2 minutes
-#' for a regression. A larger `minLeafSize` keeps the tree and the time small.
+#' is grown, so the time depends on the number of leaves of the grown tree,
+#' before any pruning. With `minLeafSize` as the only limit, noisy data can
+#' give one leaf for every 9 or 10 rows. In our measurements on simulated data
+#' a tree of 11,000 leaves was grown in about a second, a tree of 45,000 leaves
+#' in about a minute, and a tree of 90,000 leaves in several minutes with 2 GB
+#' of memory. Making the grown tree monotone took less than 10 seconds in each
+#' case. [leafOrder()] and [monotoneViolations()] return all pairs, which
+#' numbered 33 million at 11,000 leaves and 500 million at 45,000 leaves, where
+#' they took several GB of memory. Printing counts the pairs without storing
+#' them. The default `prune = "cv"` grows and prunes a tree in every fold. On
+#' data with many rows a larger `minLeafSize` keeps the grown tree and the time
+#' small, and leaves of a few observations add little there.
 #'
 #' The tree can be specified by a data frame of features and a response, or
 #' by a formula and a data frame, as in
