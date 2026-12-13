@@ -10,7 +10,7 @@
 #' This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 #' `prune = "none"`, [ict()] is applied to the grown tree itself. ICT relabels
 #' the leaves and prunes sibling leaves that end up with the same label. By
-#' default it does so with a single relabelling, and `ictMethod = "loop"`
+#' default it does so with a single relabelling, and `ictMethod = "original"`
 #' gives the algorithm as published; [ict()] describes the two. A
 #' grown tree that is already monotone is returned unchanged with
 #' `prune = "none"`, so sibling leaves with the same label can remain in it.
@@ -124,7 +124,7 @@
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
 #' @param ictMethod The `method` of [ict()] for a classification tree:
-#'   `"direct"` for a single relabelling, which is the default, or `"loop"`
+#'   `"direct"` for a single relabelling, which is the default, or `"original"`
 #'   for the algorithm as published, which is slower. Not used for a
 #'   regression tree.
 #' @param ... Not used.
@@ -159,7 +159,7 @@ isotonicTree <- function(x, ...) {
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
                                  type = c("auto", "classification", "regression"), prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
-                                 ictMethod = c("direct", "loop"), ...) {
+                                 ictMethod = c("direct", "original"), ...) {
   chkDots(...)
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
@@ -202,7 +202,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7,
                                  type = c("auto", "classification", "regression"), prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
-                                 ictMethod = c("direct", "loop"), ...) {
+                                 ictMethod = c("direct", "original"), ...) {
   chkDots(...)
   if (missing(data) || !is.data.frame(data)) {
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
@@ -275,12 +275,12 @@ formulaColumns <- function(formula, data) {
 #' relabelled tree predicts, so it is monotone, and it has the lowest absolute
 #' error on the training data of all monotone relabellings of the tree.
 #'
-#' With `method = "loop"` the algorithm runs as published (Algorithm 1 of the
-#' paper). While the tree violates monotonicity, its leaves are relabelled,
-#' and a pruned node becomes a leaf with the smallest median of its own class
-#' distribution. Pruning can then create a new violation, so the steps repeat
-#' until the tree is monotone. This takes one relabelling per round, where the
-#' direct method takes one in total.
+#' With `method = "original"` the algorithm runs as published (Algorithm 1 of
+#' the paper). While the tree violates monotonicity, its leaves are
+#' relabelled, and a pruned node becomes a leaf with the smallest median of
+#' its own class distribution. Pruning can then create a new violation, so the
+#' steps repeat until the tree is monotone. This takes one relabelling per
+#' round, where the direct method takes one in total.
 #'
 #' A tree that is monotone when it is passed is returned unchanged, also when
 #' it has sibling leaves with the same label. This follows the paper.
@@ -288,10 +288,11 @@ formulaColumns <- function(formula, data) {
 #' The pruned tree keeps the node numbers of the grown tree, so the numbers
 #' have gaps where nodes were removed.
 #'
-#' The two methods give the same tree in most cases. They differ when the
-#' loop gives a pruned node a label that equals the label of its sibling,
-#' while the relabelling gave the leaves of the two nodes different labels.
-#' The loop then merges the two nodes as well. Its tree is smaller in that
+#' The two methods differ in the label that a pruned node gets, and they give
+#' the same tree in most cases. They differ when the original algorithm gives
+#' a pruned node a label that equals the label of its sibling, while the
+#' relabelling gave the leaves of the two nodes different labels. The original
+#' algorithm then merges the two nodes as well. Its tree is smaller in that
 #' case, and its absolute error on the training data is the same or higher,
 #' since the result of the direct method has the lowest error of all monotone
 #' relabellings. In a comparison on simulated data with one to five
@@ -309,7 +310,7 @@ formulaColumns <- function(formula, data) {
 #' different values and are not pruned, so ICT removes the splits between
 #' leaves that the relabelling gave the same value and keeps the others. A
 #' regression tree is always handled by the direct method: for the squared
-#' error the relabelling is unique, and the loop of the paper ends with the
+#' error the relabelling is unique, and the original algorithm ends with the
 #' same tree, except when the mean of a pruned node happens to equal the value
 #' of its sibling. The result predicts what the relabelled tree predicts and
 #' has the lowest squared error on the training data of all monotone
@@ -321,7 +322,7 @@ formulaColumns <- function(formula, data) {
 #' @inheritParams relabel
 #' @param method How a pruned node of a classification tree is labelled:
 #'   `"direct"` for a single relabelling, where the node keeps the label of its
-#'   children, or `"loop"` for the algorithm as published, where the node gets
+#'   children, or `"original"` for the algorithm as published, where the node gets
 #'   the label of its own observations and the steps repeat. A regression
 #'   tree is always handled by the direct method.
 #' @return The tree after ICT. The column `label` of `nodes` holds the new
@@ -343,23 +344,23 @@ formulaColumns <- function(formula, data) {
 #' pruned
 #' monotoneViolations(pruned)
 #' @export
-ict <- function(tree, solver = "maxflow", method = c("direct", "loop")) {
+ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
   checkTree(tree)
   checkSolver(solver)
   stated <- !missing(method)
   method <- match.arg(method)
 
   if (treeType(tree) == "regression") {
-    if (stated && method == "loop") {
-      giveHints(paste0("A regression tree is always made monotone by the direct method, so method = \"loop\" is not ",
+    if (stated && method == "original") {
+      giveHints(paste0("A regression tree is always made monotone by the direct method, so method = \"original\" is not ",
                        "used. The method can be chosen for a classification tree."))
     }
     nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
-    result <- ictLoopRegression(tree, if (is.function(solver)) solver else NULL)
+    result <- ictRoundsRegression(tree, if (is.function(solver)) solver else NULL)
     nodes$value <- result$value
   } else {
     nodes <- withGrownLabel(tree$nodes)
-    result <- ictLoop(tree, if (is.function(solver)) solver else NULL, method == "direct")
+    result <- ictRounds(tree, if (is.function(solver)) solver else NULL, method == "direct")
     nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
   }
 

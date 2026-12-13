@@ -4,7 +4,7 @@
 \alias{ict}
 \title{Make a tree monotone with the ICT algorithm}
 \usage{
-ict(tree, solver = "maxflow", method = c("direct", "loop"))
+ict(tree, solver = "maxflow", method = c("direct", "original"))
 }
 \arguments{
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
@@ -14,7 +14,7 @@ exact solver, or a function as described above.}
 
 \item{method}{How a pruned node of a classification tree is labelled:
 \code{"direct"} for a single relabelling, where the node keeps the label of its
-children, or \code{"loop"} for the algorithm as published, where the node gets
+children, or \code{"original"} for the algorithm as published, where the node gets
 the label of its own observations and the steps repeat. A regression
 tree is always handled by the direct method.}
 }
@@ -39,12 +39,12 @@ with the label that they share. The pruned tree predicts exactly what the
 relabelled tree predicts, so it is monotone, and it has the lowest absolute
 error on the training data of all monotone relabellings of the tree.
 
-With \code{method = "loop"} the algorithm runs as published (Algorithm 1 of the
-paper). While the tree violates monotonicity, its leaves are relabelled,
-and a pruned node becomes a leaf with the smallest median of its own class
-distribution. Pruning can then create a new violation, so the steps repeat
-until the tree is monotone. This takes one relabelling per round, where the
-direct method takes one in total.
+With \code{method = "original"} the algorithm runs as published (Algorithm 1 of
+the paper). While the tree violates monotonicity, its leaves are
+relabelled, and a pruned node becomes a leaf with the smallest median of
+its own class distribution. Pruning can then create a new violation, so the
+steps repeat until the tree is monotone. This takes one relabelling per
+round, where the direct method takes one in total.
 
 A tree that is monotone when it is passed is returned unchanged, also when
 it has sibling leaves with the same label. This follows the paper.
@@ -52,10 +52,11 @@ it has sibling leaves with the same label. This follows the paper.
 The pruned tree keeps the node numbers of the grown tree, so the numbers
 have gaps where nodes were removed.
 
-The two methods give the same tree in most cases. They differ when the
-loop gives a pruned node a label that equals the label of its sibling,
-while the relabelling gave the leaves of the two nodes different labels.
-The loop then merges the two nodes as well. Its tree is smaller in that
+The two methods differ in the label that a pruned node gets, and they give
+the same tree in most cases. They differ when the original algorithm gives
+a pruned node a label that equals the label of its sibling, while the
+relabelling gave the leaves of the two nodes different labels. The original
+algorithm then merges the two nodes as well. Its tree is smaller in that
 case, and its absolute error on the training data is the same or higher,
 since the result of the direct method has the lowest error of all monotone
 relabellings. In a comparison on simulated data with one to five
@@ -73,7 +74,7 @@ Sibling leaves that were not pooled keep
 different values and are not pruned, so ICT removes the splits between
 leaves that the relabelling gave the same value and keeps the others. A
 regression tree is always handled by the direct method: for the squared
-error the relabelling is unique, and the loop of the paper ends with the
+error the relabelling is unique, and the original algorithm ends with the
 same tree, except when the mean of a pruned node happens to equal the value
 of its sibling. The result predicts what the relabelled tree predicts and
 has the lowest squared error on the training data of all monotone

@@ -2,7 +2,7 @@
 //
 // Runs the ICT algorithm on the tree object of the R side.
 //
-// The loop is the same for classification and regression trees and lives in
+// The rounds are the same for classification and regression trees and live in
 // runRounds(). It keeps the state of the tree in an IctState, in plain
 // vectors indexed by the rows of the node table: whether a node is still part
 // of the tree, whether it is a leaf, its children, and the order on the
@@ -13,15 +13,15 @@
 // while new pairs arise. Merging does not change the labels of other leaves,
 // so the pairs can be merged in any order. In the order on the leaves, the
 // parent takes the place of its merged children, which is applied once per
-// round. The loop ends when no pair is violating, which happens at the latest
+// round. The rounds end when no pair is violating, which happens at the latest
 // when no node can be pruned any more.
 //
 // What a label is differs per tree type, so runRounds() receives four
 // functions: whether a pair of leaves violates the order, how the current
 // leaves are relabelled, whether two sibling leaves have the same label, and
-// how a merged parent is labelled. ictLoop() supplies them for class labels,
+// how a merged parent is labelled. ictRounds() supplies them for class labels,
 // with monotoneLabels() from relabel.h and the smallest median of the class
-// counts. ictLoopRegression() supplies them for fitted values, with
+// counts. ictRoundsRegression() supplies them for fitted values, with
 // monotoneValues().
 //
 // The label of a merged parent decides how many rounds there are. In the
@@ -29,8 +29,8 @@
 // which can violate the order again, so that a further round follows. In the
 // direct version the parent keeps the label that its two children share. The
 // pruned tree then predicts what the relabelled tree predicted, so it is
-// monotone and the loop ends after one round. ictLoop() offers both, and
-// ictLoopRegression() always works directly: for the squared error the
+// monotone and one round is enough. ictRounds() offers both, and
+// ictRoundsRegression() always works directly: for the squared error the
 // relabelling is unique, and both versions end with the same tree unless a
 // mean of a merged parent happens to equal the value of its sibling.
 //
@@ -46,7 +46,7 @@
 #include "relabel.h"
 
 /**
- * @brief The state of a tree during the ICT loop, per row of the node table.
+ * @brief The state of a tree during the rounds of ICT, per row of the node table.
  */
 struct IctState {
 
@@ -271,7 +271,7 @@ static void runRounds(
 }
 
 /**
- * @brief Describe the state of a tree after the ICT loop for the R side.
+ * @brief Describe the state of a tree after the rounds of ICT for the R side.
  *
  * @param state The state of the tree after the last round.
  * @return A list with `kept` and `leaf` per row of the node table, `lower` and
@@ -306,7 +306,7 @@ static Rcpp::List stateResult(const IctState &state) {
 }
 
 // [[Rcpp::export]]
-Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
+Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];
@@ -343,7 +343,7 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver, const bo
     [&](const int l, const int r) { return labelOf[l] == labelOf[r]; },
     [&](const int k) {
       // The direct version keeps the label that the two children share. The
-      // tree then stays monotone, and the loop ends after this round.
+      // tree then stays monotone, and this round is the last.
       labelOf[k] = direct ? labelOf[state.leftRow[k]] : smallestMedian(ownCounts(k));
     }
   );
@@ -354,7 +354,7 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver, const bo
 }
 
 // [[Rcpp::export]]
-Rcpp::List ictLoopRegression(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solver) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::NumericVector value = nodes["value"];

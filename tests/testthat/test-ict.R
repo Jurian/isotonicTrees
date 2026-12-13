@@ -38,10 +38,10 @@ equalSiblings <- function(tree) {
       na.rm = TRUE)
 }
 
-# Checks the loop of the paper on a grown tree against the reference and the
+# Checks the original algorithm on a grown tree against the reference and the
 # invariants
 expectICT <- function(grown, X, y) {
-  result <- ict(grown, method = "loop")
+  result <- ict(grown, method = "original")
   reference <- referenceICT(grown)
   expect_identical(result$nodes, reference$nodes)
   expect_identical(sortPairs(leafOrder(result)), sortPairs(leafOrder(reference)))
@@ -62,7 +62,7 @@ test_that("the order computed from the bounds agrees with the order of the growe
 
 test_that("ICT on the example of the paper gives the relabelled tree", {
   # No sibling leaves share a label after relabelling
-  result <- ict(paper.tree, method = "loop")
+  result <- ict(paper.tree, method = "original")
   expect_identical(result$nodes, relabel(paper.tree)$nodes)
   expect_equal(result$control$ict$rounds, 1)
   expect_equal(result$control$ict$merged, 0)
@@ -134,17 +134,17 @@ test_that("the direct method predicts what the relabelled tree predicts", {
   expect_identical(ict(paper.tree)$nodes, ict(paper.tree, method = "direct")$nodes)
 })
 
-test_that("the direct method and the loop of the paper give the same tree on these trees", {
+test_that("the direct method and the original algorithm give the same tree on these trees", {
   # The two methods agree on most trees, among them the trees of this test.
   # The next test shows a tree on which they differ.
   skipWithout("MASS")
   sameTree <- function(grown) {
     direct <- ict(grown, method = "direct")
-    loop <- ict(grown, method = "loop")
-    expect_identical(loop$control$ict$method, "loop")
-    expect_identical(direct$nodes, loop$nodes)
-    expect_identical(sortPairs(leafOrder(direct)), sortPairs(leafOrder(loop)))
-    loop$control$ict$rounds
+    original <- ict(grown, method = "original")
+    expect_identical(original$control$ict$method, "original")
+    expect_identical(direct$nodes, original$nodes)
+    expect_identical(sortPairs(leafOrder(direct)), sortPairs(leafOrder(original)))
+    original$control$ict$rounds
   }
   for (benchmark in benchmarks) {
     sameTree(benchmark$tree)
@@ -164,7 +164,7 @@ test_that("the direct method and the loop of the paper give the same tree on the
   expect_gte(withRounds, 1)
 })
 
-test_that("the loop of the paper can merge nodes that the relabelling keeps apart", {
+test_that("the original algorithm can merge nodes that the relabelling keeps apart", {
   # The root splits on x2 into B (below, node 2) and A (above, node 3). B
   # splits on x1 into z (4) and u (5), A splits on x1 into s (6) and p (7),
   # and p splits on x1 into tl (8) and tr (9). u precedes tl and tr and is
@@ -200,12 +200,13 @@ test_that("the loop of the paper can merge nodes that the relabelling keeps apar
   expect_equal(absoluteError(direct), 20)
   expect_equal(direct$control$ict$rounds, 1)
 
-  # The loop gives p its own label 1, which is the label of its sibling s, so
-  # it merges p and s into A. The next round raises all of A to class 3.
-  loop <- ict(tree, method = "loop")
-  expect_identical(labelsOf(loop), c("3" = "3", "4" = "1", "5" = "3"))
-  expect_equal(absoluteError(loop), 40)
-  expect_equal(loop$control$ict$rounds, 2)
-  expect_equal(nrow(monotoneViolations(loop)), 0)
+  # The original algorithm gives p its own label 1, which is the label of its
+  # sibling s, so it merges p and s into A. The next round raises all of A to
+  # class 3.
+  original <- ict(tree, method = "original")
+  expect_identical(labelsOf(original), c("3" = "3", "4" = "1", "5" = "3"))
+  expect_equal(absoluteError(original), 40)
+  expect_equal(original$control$ict$rounds, 2)
+  expect_equal(nrow(monotoneViolations(original)), 0)
   expect_equal(nrow(monotoneViolations(direct)), 0)
 })

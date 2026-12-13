@@ -19,7 +19,7 @@ isotonicTree(x, ...)
   se = 0,
   solver = "maxflow",
   verbose = FALSE,
-  ictMethod = c("direct", "loop"),
+  ictMethod = c("direct", "original"),
   ...
 )
 
@@ -34,7 +34,7 @@ isotonicTree(x, ...)
   se = 0,
   solver = "maxflow",
   verbose = FALSE,
-  ictMethod = c("direct", "loop"),
+  ictMethod = c("direct", "original"),
   ...
 )
 }
@@ -73,7 +73,7 @@ exact solver, or a function as described above.}
 grown.}
 
 \item{ictMethod}{The \code{method} of \code{\link[=ict]{ict()}} for a classification tree:
-\code{"direct"} for a single relabelling, which is the default, or \code{"loop"}
+\code{"direct"} for a single relabelling, which is the default, or \code{"original"}
 for the algorithm as published, which is slower. Not used for a
 regression tree.}
 
@@ -96,7 +96,7 @@ by cross-validation on the errors of these monotone trees, as
 This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 \code{prune = "none"}, \code{\link[=ict]{ict()}} is applied to the grown tree itself. ICT relabels
 the leaves and prunes sibling leaves that end up with the same label. By
-default it does so with a single relabelling, and \code{ictMethod = "loop"}
+default it does so with a single relabelling, and \code{ictMethod = "original"}
 gives the algorithm as published; \code{\link[=ict]{ict()}} describes the two. A
 grown tree that is already monotone is returned unchanged with
 \code{prune = "none"}, so sibling leaves with the same label can remain in it.

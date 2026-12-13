@@ -22,7 +22,7 @@
 // relabelLeaves() reads the leaves, their class counts and the order on them
 // from the tree object of the R side and calls monotoneLabels(). It is called
 // from relabel() in R, which keeps the labels from growing next to the new
-// ones. The ICT loop in ict.cpp calls monotoneLabels() directly.
+// ones. The rounds of ICT in ict.cpp calls monotoneLabels() directly.
 //
 // monotoneValues() and relabelValues() do the same for a regression tree. The
 // fitted values of the leaves take the place of the labels, and a single

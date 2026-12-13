@@ -2,7 +2,7 @@
 //
 // Relabelling of the leaves of a finished tree, so that the tree becomes
 // monotone (section 4.2 of the ICT paper). monotoneLabels() holds the method
-// itself, on plain vectors, so that the ICT loop in ict.h can use it as well.
+// itself, on plain vectors, so that the rounds of ICT in ict.h can use it as well.
 // relabelLeaves() applies it to the tree object of the R side, like
 // predictLeaves() in prediction.h, so it needs no Tree or Node objects. The
 // isotonic regression is computed by the solver of isotonic_regression.h, or

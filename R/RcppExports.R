@@ -80,12 +80,12 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE)
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose)
 }
 
-ictLoop <- function(tree, solver, direct) {
-    .Call(`_isotonicTrees_ictLoop`, tree, solver, direct)
+ictRounds <- function(tree, solver, direct) {
+    .Call(`_isotonicTrees_ictRounds`, tree, solver, direct)
 }
 
-ictLoopRegression <- function(tree, solver) {
-    .Call(`_isotonicTrees_ictLoopRegression`, tree, solver)
+ictRoundsRegression <- function(tree, solver) {
+    .Call(`_isotonicTrees_ictRoundsRegression`, tree, solver)
 }
 
 #' Isotonic regression on a partial order

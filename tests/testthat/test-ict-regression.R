@@ -9,7 +9,7 @@ ictr.monotone <- c(TRUE, TRUE, FALSE, FALSE)
 ictr.grown <- regressionTree(ictr.X, ictr.y, ictr.monotone, 8)
 ictr.tree <- ict(ictr.grown)
 
-# A literal version of the ICT loop in R, on the node table of a grown
+# A literal version of the rounds of ICT in R, on the node table of a grown
 # regression tree: relabel the current leaves by the isotonic regression of
 # their means, merge sibling leaves with equal values into their parent, and
 # repeat while the tree violates the order. With direct = FALSE the parent
@@ -107,7 +107,7 @@ test_that("ICT on a regression tree follows the algorithm step by step", {
     expect_equal(result$control$ict, list(rounds = reference$rounds, merged = reference$merged, method = "direct"))
     expect_equal(reference$rounds, 1)
 
-    # The loop of the ICT paper, where a merged node gets its own mean, needs
+    # The original algorithm, where a merged node gets its own mean, needs
     # more rounds and ends with the same tree
     published <- referenceIct(grown, direct = FALSE)
     expect_gte(published$rounds, reference$rounds)

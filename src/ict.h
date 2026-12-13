@@ -2,10 +2,10 @@
 //
 // The ICT algorithm (Algorithm 1 of the ICT paper): relabel the leaves of a
 // tree, prune sibling leaves that end up with the same label, and repeat
-// until the tree is monotone. ictLoop() works on the tree object of the R
+// until the tree is monotone. ictRounds() works on the tree object of the R
 // side, like relabelLeaves() in relabel.h, and uses monotoneLabels() from
 // there for the relabelling. It also offers a direct version that needs one
-// round. ictLoopRegression() runs the direct version on a regression tree,
+// round. ictRoundsRegression() runs the direct version on a regression tree,
 // with fitted values in the place of labels. The implementation is in
 // ict.cpp.
 
@@ -48,12 +48,12 @@
  *   order on the leaves, `rounds`, the number of relabelling rounds, and
  *   `merged`, the number of pruned nodes.
  */
-Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct);
+Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct);
 
 /**
  * @brief Run the ICT algorithm on a regression tree.
  *
- * The same loop as the direct version of ictLoop(), with the fitted values of
+ * The same rounds as the direct version of ictRounds(), with the fitted values of
  * the leaves in the place of the labels. While the tree violates
  * monotonicity, the leaves are relabelled with monotoneValues(), which starts
  * from the mean of every current leaf. Then every internal node whose two
@@ -80,6 +80,6 @@ Rcpp::List ictLoop(const Rcpp::List &tree, const Rcpp::RObject &solver, const bo
  *   `rounds`, the number of relabelling rounds, and `merged`, the number of
  *   pruned nodes.
  */
-Rcpp::List ictLoopRegression(const Rcpp::List &tree, const Rcpp::RObject &solver);
+Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solver);
 
 #endif // ICT_H

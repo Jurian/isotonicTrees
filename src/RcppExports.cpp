@@ -25,28 +25,28 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// ictLoop
-Rcpp::List ictLoop(const Rcpp::List& tree, const Rcpp::RObject& solver, const bool direct);
-RcppExport SEXP _isotonicTrees_ictLoop(SEXP treeSEXP, SEXP solverSEXP, SEXP directSEXP) {
+// ictRounds
+Rcpp::List ictRounds(const Rcpp::List& tree, const Rcpp::RObject& solver, const bool direct);
+RcppExport SEXP _isotonicTrees_ictRounds(SEXP treeSEXP, SEXP solverSEXP, SEXP directSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type solver(solverSEXP);
     Rcpp::traits::input_parameter< const bool >::type direct(directSEXP);
-    rcpp_result_gen = Rcpp::wrap(ictLoop(tree, solver, direct));
+    rcpp_result_gen = Rcpp::wrap(ictRounds(tree, solver, direct));
     return rcpp_result_gen;
 END_RCPP
 }
-// ictLoopRegression
-Rcpp::List ictLoopRegression(const Rcpp::List& tree, const Rcpp::RObject& solver);
-RcppExport SEXP _isotonicTrees_ictLoopRegression(SEXP treeSEXP, SEXP solverSEXP) {
+// ictRoundsRegression
+Rcpp::List ictRoundsRegression(const Rcpp::List& tree, const Rcpp::RObject& solver);
+RcppExport SEXP _isotonicTrees_ictRoundsRegression(SEXP treeSEXP, SEXP solverSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type solver(solverSEXP);
-    rcpp_result_gen = Rcpp::wrap(ictLoopRegression(tree, solver));
+    rcpp_result_gen = Rcpp::wrap(ictRoundsRegression(tree, solver));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -187,8 +187,8 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 5},
-    {"_isotonicTrees_ictLoop", (DL_FUNC) &_isotonicTrees_ictLoop, 3},
-    {"_isotonicTrees_ictLoopRegression", (DL_FUNC) &_isotonicTrees_ictLoopRegression, 2},
+    {"_isotonicTrees_ictRounds", (DL_FUNC) &_isotonicTrees_ictRounds, 3},
+    {"_isotonicTrees_ictRoundsRegression", (DL_FUNC) &_isotonicTrees_ictRoundsRegression, 2},
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
     {"_isotonicTrees_nodeLeafOrder", (DL_FUNC) &_isotonicTrees_nodeLeafOrder, 1},
     {"_isotonicTrees_nodeViolations", (DL_FUNC) &_isotonicTrees_nodeViolations, 2},

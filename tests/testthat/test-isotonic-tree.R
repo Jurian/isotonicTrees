@@ -82,11 +82,11 @@ test_that("isotonicTree() passes the ICT method on to ict()", {
   X <- data.frame(a = runif(n), b = runif(n))
   y <- cut(X$a + X$b + rnorm(n, sd = 0.8), 4, labels = c("c1", "c2", "c3", "c4"))
 
-  loop <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "loop")
+  original <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "original")
   direct <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "direct")
   # The direct method is the default
   expect_identical(isotonicTree(X, y, minLeafSize = 8, prune = "none")$control$ict$method, "direct")
-  expect_identical(loop$control$ict$method, "loop")
+  expect_identical(original$control$ict$method, "original")
   expect_identical(direct$control$ict$method, "direct")
   expect_identical(predict(direct, X), predict(relabel(classificationTree(X, y, c(TRUE, TRUE), 8)), X))
 
@@ -97,7 +97,7 @@ test_that("isotonicTree() passes the ICT method on to ict()", {
   expect_error(isotonicTree(X, y, ictMethod = "other"))
 })
 
-test_that("a regression tree is always made monotone directly, with a message when the loop is asked for", {
+test_that("a regression tree is always made monotone directly, with a message when the original algorithm is asked for", {
   showHints()
   set.seed(8)
   n <- 300
@@ -105,14 +105,14 @@ test_that("a regression tree is always made monotone directly, with a message wh
   y <- X$a + X$b + rnorm(n, sd = 0.8)
   grown <- regressionTree(X, y, c(TRUE, TRUE), 8)
 
-  expect_message(asked <- ict(grown, method = "loop"), "always made monotone by the direct method")
+  expect_message(asked <- ict(grown, method = "original"), "always made monotone by the direct method")
   expect_identical(conditionsOf(ict(grown)), character(0))
   expect_identical(conditionsOf(ict(grown, method = "direct")), character(0))
   expect_identical(asked$nodes, ict(grown)$nodes)
   expect_identical(asked$control$ict$method, "direct")
 
   # isotonicTree() leaves the method out for a regression tree
-  expect_identical(conditionsOf(isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "loop")), character(0))
+  expect_identical(conditionsOf(isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "original")), character(0))
 })
 
 test_that("the hints of a call come as one message that can be switched off", {
