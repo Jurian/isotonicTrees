@@ -75,6 +75,36 @@ test_that("the order on the leaves of a tree has no cycles and keeps its closure
   }
 })
 
+test_that("the reduction keeps exactly the pairs without an element in between", {
+  set.seed(33)
+  for (tree in reduction.trees) {
+    n <- sum(tree$nodes$leaf)
+    pairs <- leafPairs(tree)
+
+    # Computed in R: a pair follows when a product of the relation with itself
+    # connects its two elements
+    relation <- matrix(0, n, n)
+    relation[pairs] <- 1
+    expected <- which(relation == 1 & relation %*% relation == 0, arr.ind = TRUE)
+    expected <- unname(sortRows(expected))
+    storage.mode(expected) <- "integer"
+
+    # The pairs of a tree run from a leaf to a later one
+    expect_true(all(pairs[, 1] < pairs[, 2]))
+    expect_identical(sortRows(reducedPairs(n, pairs)), expected)
+    expect_identical(sortRows(leafPairs(tree, reduced = TRUE)), expected)
+
+    # With the leaves numbered at random the pairs run in both directions,
+    # and the same pairs are kept
+    shuffle <- sample(n)
+    shuffled <- cbind(shuffle[pairs[, 1]], shuffle[pairs[, 2]])
+    expect_true(any(shuffled[, 1] > shuffled[, 2]))
+    back <- reducedPairs(n, shuffled)
+    back <- cbind(match(back[, 1], shuffle), match(back[, 2], shuffle))
+    expect_identical(sortRows(back), expected)
+  }
+})
+
 test_that("a grown tree keeps the reduction of the order that leafOrder() computes from its bounds", {
   for (tree in reduction.trees) {
     n <- sum(tree$nodes$leaf)

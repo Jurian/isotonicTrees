@@ -10,7 +10,10 @@
 // before c, which is a test on two rows, a word of 64 elements at a time. The
 // test stops at the first such element. In the order on the leaves of a tree
 // nearly every pair has one, so the reduction takes far less time than the
-// isotonic regression on all pairs.
+// isotonic regression on all pairs. The leaves of a tree are numbered from
+// left to right and every pair runs from a leaf to a later one, so an element
+// between the two of a pair has a position between theirs. When all pairs of
+// a relation run forward, the test looks at that part of the two rows only.
 //
 // Removing pairs is safe only in an order without cycles, so hasCycle() checks
 // the order first, by removing the elements one by one as soon as nothing
@@ -108,13 +111,19 @@ bool hasCycle(const BitTable &after, std::vector<size_t> &waiting) {
  * @param before For every element the elements that come before it.
  * @param first The first element of the pair.
  * @param second The second element of the pair.
+ * @param forward True when every pair of the relation runs from an element to
+ *   a later one. An element between the two of the pair then has a position
+ *   between theirs, and only that part of the rows is looked at.
  * @return True when some element comes after the first and before the second.
  */
-bool follows(const BitTable &after, const BitTable &before, size_t first, size_t second) {
+bool follows(const BitTable &after, const BitTable &before, size_t first, size_t second, bool forward) {
   const uint64_t* afterFirst = after.row(first);
   const uint64_t* beforeSecond = before.row(second);
 
-  for (size_t w = 0; w < after.words; w++) {
+  const size_t from = forward ? first / 64 : 0;
+  const size_t to = forward ? second / 64 + 1 : after.words;
+
+  for (size_t w = from; w < to; w++) {
     if (afterFirst[w] & beforeSecond[w]) return true;
   }
   return false;
@@ -131,6 +140,7 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
   try {
     BitTable after(nElements), before(nElements);
     std::vector<size_t> waiting(nElements, 0);
+    bool forward = true;
 
     for (size_t a = 0; a < nElements; a++) {
       // The comparison of all pairs is quadratic in the number of elements
@@ -141,6 +151,7 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
           after.set(a, c);
           before.set(c, a);
           waiting[c]++;
+          if (a > c) forward = false;
         }
       }
     }
@@ -158,7 +169,7 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
 
         for (size_t bit = 0; bit < 64; bit++) {
           const size_t c = w * 64 + bit;
-          if (((row[w] >> bit) & 1) && (cyclic || !follows(after, before, a, c))) {
+          if (((row[w] >> bit) & 1) && (cyclic || !follows(after, before, a, c, forward))) {
             pairs.emplace_back(a, c);
           }
         }
@@ -189,6 +200,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
   try {
     BitTable after(nElements), before(nElements);
     std::vector<size_t> waiting(nElements, 0);
+    bool forward = true;
 
     for (const std::pair<size_t, size_t> &pair : pairs) {
       if (pair.first >= nElements || pair.second >= nElements) {
@@ -198,6 +210,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
         after.set(pair.first, pair.second);
         before.set(pair.second, pair.first);
         waiting[pair.second]++;
+        if (pair.first > pair.second) forward = false;
       }
     }
 
@@ -210,7 +223,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
       const std::pair<size_t, size_t> &pair = pairs[p];
       if (pair.first == pair.second) continue;
 
-      if (!follows(after, before, pair.first, pair.second)) reduced.push_back(pair);
+      if (!follows(after, before, pair.first, pair.second, forward)) reduced.push_back(pair);
     }
 
     return reduced;
