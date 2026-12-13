@@ -257,11 +257,14 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
     grow <- if (regression) regressionTree else classificationTree
     grown <- grow(X[!out, , drop = FALSE], y[!out], unname(tree$monotone), tree$control$minLeafSize)
     foldSequence <- pruneSequence(grown)
-    for (k in seq_len(nSteps)) {
-      pruned <- ictWith(pruneTree(foldSequence, if (is.finite(at[k])) at[k] else .Machine$double.xmax), solver, ictMethod)
-      predicted <- predict(pruned, X[out, , drop = FALSE])
-      errors[out, k] <- if (regression) (predicted - y[out])^2 else abs(as.integer(predicted) - as.integer(y[out]))
-    }
+    # A left-out row falls in one leaf of the grown tree, and in every tree of
+    # the sequence in the leaf that this leaf was merged into. The rows go
+    # down the grown tree once, and cvFoldErrors() cuts the tree back, runs
+    # ICT and looks up the predictions for all steps in one call.
+    leafRow <- match(predict(grown, X[out, , drop = FALSE], type = "node"), grown$nodes$node)
+    errors[out, ] <- cvFoldErrors(grown, foldSequence$pruneAlpha, foldSequence$steps$alpha, at, leafRow,
+                                  if (regression) y[out] else as.integer(y[out]),
+                                  if (is.function(solver)) solver else NULL, ictMethod == "direct")
   }
 
   # The sums of the absolute errors are whole numbers, so ties between steps

@@ -6,13 +6,127 @@
 // side, like relabelLeaves() in relabel.h, and uses monotoneLabels() from
 // there for the relabelling. It also offers a direct version that needs one
 // round. ictRoundsRegression() runs the direct version on a regression tree,
-// with fitted values in the place of labels. The implementation is in
-// ict.cpp.
+// with fitted values in the place of labels. ictLabels() and ictValues() run
+// the same rounds on an IctState that the caller built, which the
+// cross-validation of cross_validation.h uses for every pruned tree of a
+// fold. The implementation is in ict.cpp.
 
 #ifndef ICT_H
 #define ICT_H
 
+#include <set>
+#include <utility>
+#include <vector>
 #include <Rcpp.h>
+
+/**
+ * @brief The state of a tree during the rounds of ICT, per row of the node table.
+ */
+struct IctState {
+
+  /**
+   * @brief The number of rows of the node table.
+   */
+  int nNodes;
+
+  /**
+   * @brief The node number of every row.
+   */
+  std::vector<int> node;
+
+  /**
+   * @brief Whether a node is still part of the tree.
+   */
+  std::vector<bool> kept;
+
+  /**
+   * @brief Whether a node is a leaf of the current tree.
+   */
+  std::vector<bool> isLeaf;
+
+  /**
+   * @brief The row of the first child of every node, or -1 for a leaf of the grown tree.
+   */
+  std::vector<int> leftRow;
+
+  /**
+   * @brief The row of the second child of every node, or -1 for a leaf of the grown tree.
+   */
+  std::vector<int> rightRow;
+
+  /**
+   * @brief The order on the current leaves, as pairs of rows.
+   */
+  std::set<std::pair<int, int>> pairs;
+
+  /**
+   * @brief The number of relabelling rounds so far.
+   */
+  int rounds;
+
+  /**
+   * @brief The number of pruned nodes so far.
+   */
+  int merged;
+};
+
+/**
+ * @brief Read the structure of a tree and the order on its leaves from a tree object.
+ *
+ * @param tree A tree object of class `isotonicTree`. The function uses the
+ *   columns `node`, `left`, `right` and `leaf` of its element `nodes`, and its
+ *   element `leafOrder`.
+ * @return The state of the tree before the first round.
+ */
+IctState readState(const Rcpp::List &tree);
+
+/**
+ * @brief Run the rounds of ICT on the state of a classification tree.
+ *
+ * The rounds that ictRounds() describes, on a state that the caller built.
+ * The state is updated: after the call it tells which nodes are part of the
+ * tree, which are leaves, and the order on those leaves.
+ *
+ * @param state The state of the tree, which is updated.
+ * @param label The label of the node in every row, as a class code counted
+ *   from 1.
+ * @param counts One vector per class, with the count of that class in the
+ *   node of every row.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @param direct Whether a pruned node keeps the label that its two children
+ *   share. Otherwise it gets the smallest median of its own class
+ *   distribution, as in the paper.
+ * @return The label of the node in every row after the rounds.
+ */
+std::vector<int> ictLabels(
+    IctState &state,
+    const std::vector<int> &label,
+    const std::vector<Rcpp::NumericVector> &counts,
+    const Rcpp::RObject &solver,
+    const bool direct);
+
+/**
+ * @brief Run the rounds of ICT on the state of a regression tree.
+ *
+ * The rounds that ictRoundsRegression() describes, on a state that the caller
+ * built. The state is updated: after the call it tells which nodes are part
+ * of the tree, which are leaves, and the order on those leaves.
+ *
+ * @param state The state of the tree, which is updated.
+ * @param value The fitted value of the node in every row.
+ * @param mean The mean of the observations of the node in every row.
+ * @param size The number of observations of the node in every row.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @return The fitted value of the node in every row after the rounds.
+ */
+std::vector<double> ictValues(
+    IctState &state,
+    const std::vector<double> &value,
+    const Rcpp::NumericVector &mean,
+    const Rcpp::NumericVector &size,
+    const Rcpp::RObject &solver);
 
 /**
  * @brief Run the ICT algorithm on a tree.

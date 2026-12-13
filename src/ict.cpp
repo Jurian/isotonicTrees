@@ -6,7 +6,9 @@
 // runRounds(). It keeps the state of the tree in an IctState, in plain
 // vectors indexed by the rows of the node table: whether a node is still part
 // of the tree, whether it is a leaf, its children, and the order on the
-// current leaves as a set of pairs of rows. Every round checks the order for
+// current leaves as a set of pairs of rows (IctState is declared in ict.h,
+// since the cross-validation of cross_validation.cpp builds one per pruned
+// tree). Every round checks the order for
 // a violating pair. If there is one, the current leaves are relabelled.
 // Pruning then merges every pair of sibling leaves with the same label into
 // their parent, which gets a label as described below, and continues
@@ -19,10 +21,11 @@
 // What a label is differs per tree type, so runRounds() receives four
 // functions: whether a pair of leaves violates the order, how the current
 // leaves are relabelled, whether two sibling leaves have the same label, and
-// how a merged parent is labelled. ictRounds() supplies them for class labels,
+// how a merged parent is labelled. ictLabels() supplies them for class labels,
 // with monotoneLabels() from relabel.h and the smallest median of the class
-// counts. ictRoundsRegression() supplies them for fitted values, with
-// monotoneValues().
+// counts. ictValues() supplies them for fitted values, with
+// monotoneValues(). ictRounds() and ictRoundsRegression() read the tree
+// object, call them and describe the result for the R side.
 //
 // The label of a merged parent decides how many rounds there are. In the
 // algorithm as published the parent gets the label of its own observations,
@@ -45,66 +48,7 @@
 #include "ict.h"
 #include "relabel.h"
 
-/**
- * @brief The state of a tree during the rounds of ICT, per row of the node table.
- */
-struct IctState {
-
-  /**
-   * @brief The number of rows of the node table.
-   */
-  int nNodes;
-
-  /**
-   * @brief The node number of every row.
-   */
-  std::vector<int> node;
-
-  /**
-   * @brief Whether a node is still part of the tree.
-   */
-  std::vector<bool> kept;
-
-  /**
-   * @brief Whether a node is a leaf of the current tree.
-   */
-  std::vector<bool> isLeaf;
-
-  /**
-   * @brief The row of the first child of every node, or -1 for a leaf of the grown tree.
-   */
-  std::vector<int> leftRow;
-
-  /**
-   * @brief The row of the second child of every node, or -1 for a leaf of the grown tree.
-   */
-  std::vector<int> rightRow;
-
-  /**
-   * @brief The order on the current leaves, as pairs of rows.
-   */
-  std::set<std::pair<int, int>> pairs;
-
-  /**
-   * @brief The number of relabelling rounds so far.
-   */
-  int rounds;
-
-  /**
-   * @brief The number of pruned nodes so far.
-   */
-  int merged;
-};
-
-/**
- * @brief Read the structure of a tree and the order on its leaves from a tree object.
- *
- * @param tree A tree object of class `isotonicTree`. The function uses the
- *   columns `node`, `left`, `right` and `leaf` of its element `nodes`, and its
- *   element `leafOrder`.
- * @return The state of the tree before the first round.
- */
-static IctState readState(const Rcpp::List &tree) {
+IctState readState(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::List order = tree["leafOrder"];
@@ -305,17 +249,15 @@ static Rcpp::List stateResult(const IctState &state) {
   );
 }
 
-// [[Rcpp::export]]
-Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
+std::vector<int> ictLabels(
+    IctState &state,
+    const std::vector<int> &label,
+    const std::vector<Rcpp::NumericVector> &counts,
+    const Rcpp::RObject &solver,
+    const bool direct) {
 
-  const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::CharacterVector classes = tree["classes"];
-  const size_t nClasses = classes.length();
-  const Rcpp::IntegerVector label = nodes["label"];
-  const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
-
-  IctState state = readState(tree);
-  std::vector<int> labelOf(label.begin(), label.end());
+  const size_t nClasses = counts.size();
+  std::vector<int> labelOf(label);
 
   // The class counts of the node in a row
   auto ownCounts = [&](const int k) {
@@ -348,24 +290,17 @@ Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const 
     }
   );
 
-  Rcpp::List result = stateResult(state);
-  result["label"] = Rcpp::IntegerVector(labelOf.begin(), labelOf.end());
-  return result;
+  return labelOf;
 }
 
-// [[Rcpp::export]]
-Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+std::vector<double> ictValues(
+    IctState &state,
+    const std::vector<double> &value,
+    const Rcpp::NumericVector &mean,
+    const Rcpp::NumericVector &size,
+    const Rcpp::RObject &solver) {
 
-  const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::NumericVector value = nodes["value"];
-  const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
-
-  // The mean of every node. A relabelled tree keeps it next to the new value.
-  const Rcpp::NumericVector mean = nodes.containsElementNamed("grownValue") ?
-    Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
-
-  IctState state = readState(tree);
-  std::vector<double> valueOf(value.begin(), value.end());
+  std::vector<double> valueOf(value);
 
   // Two values count as the same within one millionth of the range of the
   // means of the leaves. Pooled leaves have exactly the same value, and the
@@ -376,7 +311,7 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
     if (!R_FINITE(mean[k]) || !R_FINITE(valueOf[k])) {
       Rcpp::stop("The node table holds a value that is missing or not finite.");
     }
-    if (!state.isLeaf[k]) continue;
+    if (!state.kept[k] || !state.isLeaf[k]) continue;
     lowest = first ? mean[k] : std::min(lowest, static_cast<double>(mean[k]));
     highest = first ? mean[k] : std::max(highest, static_cast<double>(mean[k]));
     first = false;
@@ -414,6 +349,39 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
       }
     }
   );
+
+  return valueOf;
+}
+
+// [[Rcpp::export]]
+Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::CharacterVector classes = tree["classes"];
+  const Rcpp::IntegerVector label = nodes["label"];
+  const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
+
+  IctState state = readState(tree);
+  const std::vector<int> labelOf = ictLabels(state, std::vector<int>(label.begin(), label.end()), counts, solver, direct);
+
+  Rcpp::List result = stateResult(state);
+  result["label"] = Rcpp::IntegerVector(labelOf.begin(), labelOf.end());
+  return result;
+}
+
+// [[Rcpp::export]]
+Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::NumericVector value = nodes["value"];
+  const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+
+  // The mean of every node. A relabelled tree keeps it next to the new value.
+  const Rcpp::NumericVector mean = nodes.containsElementNamed("grownValue") ?
+    Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
+
+  IctState state = readState(tree);
+  const std::vector<double> valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size, solver);
 
   Rcpp::List result = stateResult(state);
   result["value"] = Rcpp::NumericVector(valueOf.begin(), valueOf.end());
