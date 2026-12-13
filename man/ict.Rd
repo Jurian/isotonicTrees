@@ -4,7 +4,7 @@
 \alias{ict}
 \title{Make a tree monotone with the ICT algorithm}
 \usage{
-ict(tree, solver = "maxflow", method = c("loop", "direct"))
+ict(tree, solver = "maxflow", method = c("direct", "loop"))
 }
 \arguments{
 \item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
@@ -13,9 +13,9 @@ ict(tree, solver = "maxflow", method = c("loop", "direct"))
 exact solver, or a function as described above.}
 
 \item{method}{How a pruned node of a classification tree is labelled:
-\code{"loop"} for the algorithm of the paper, where the node gets the label of
-its own observations and the steps repeat, or \code{"direct"} for a single
-relabelling, where the node keeps the label of its children. A regression
+\code{"direct"} for a single relabelling, where the node keeps the label of its
+children, or \code{"loop"} for the algorithm as published, where the node gets
+the label of its own observations and the steps repeat. A regression
 tree is always handled by the direct method.}
 }
 \value{
@@ -28,27 +28,29 @@ solver, and \code{ict}, a list with the number of relabelling \code{rounds}, the
 number of pruned nodes, \code{merged}, and the \code{method}.
 }
 \description{
-Runs the ICT algorithm (Algorithm 1 of van de Kamp, Feelders and Barile,
-2009) on a grown tree. While the tree violates monotonicity, its leaves are
-relabelled as by \code{\link[=relabel]{relabel()}}, and every internal node whose two children
-are leaves with the same label is pruned: the children are removed and the
-node becomes a leaf with the smallest median of its own class distribution.
-Pruning can create a new violation, so the steps repeat until the tree is
-monotone.
+Makes a grown tree monotone by the ICT algorithm of van de Kamp, Feelders
+and Barile (2009), in one of two versions.
 }
 \details{
+With the default \code{method = "direct"} the leaves are relabelled once, as by
+\code{\link[=relabel]{relabel()}}, and every internal node whose two children are leaves with the
+same label is pruned: the children are removed and the node becomes a leaf
+with the label that they share. The pruned tree predicts exactly what the
+relabelled tree predicts, so it is monotone, and it has the lowest absolute
+error on the training data of all monotone relabellings of the tree.
+
+With \code{method = "loop"} the algorithm runs as published (Algorithm 1 of the
+paper). While the tree violates monotonicity, its leaves are relabelled,
+and a pruned node becomes a leaf with the smallest median of its own class
+distribution. Pruning can then create a new violation, so the steps repeat
+until the tree is monotone. This takes one relabelling per round, where the
+direct method takes one in total.
+
 A tree that is monotone when it is passed is returned unchanged, also when
 it has sibling leaves with the same label. This follows the paper.
 
 The pruned tree keeps the node numbers of the grown tree, so the numbers
 have gaps where nodes were removed.
-
-With \code{method = "direct"} the leaves are relabelled once, and a pruned node
-becomes a leaf with the label that its two children share. The pruned tree
-then predicts exactly what the relabelled tree predicts, so it is monotone
-without a further round and has the lowest absolute error on the training
-data of all monotone relabellings of the tree. This takes one relabelling
-where the loop of the paper takes one per round.
 
 The two methods give the same tree in most cases. They differ when the
 loop gives a pruned node a label that equals the label of its sibling,
@@ -59,8 +61,9 @@ since the result of the direct method has the lowest error of all monotone
 relabellings. In a comparison on simulated data with one to five
 observations per leaf the two methods differed on about one in fifty trees
 that violated monotonicity, and after selecting the size of the tree on
-separate data their errors on test data were equal. The loop of the paper
-is the default.
+separate data their errors on test data were equal. The direct method is
+the default: it is faster, and its error on the training data is never
+higher.
 
 For a regression tree the fitted values of the leaves take the place of the
 labels. Relabelling pools leaves that violate the order, and pooled leaves

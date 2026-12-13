@@ -190,8 +190,9 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   applies the one-standard-error rule.
 #' @inheritParams relabel
 #' @param ictMethod The `method` of [ict()] for a classification tree:
-#'   `"loop"` for the algorithm of the paper or `"direct"` for a single
-#'   relabelling, which is faster. Not used for a regression tree.
+#'   `"direct"` for a single relabelling, which is the default, or `"loop"`
+#'   for the algorithm as published, which is slower. Not used for a
+#'   regression tree.
 #' @return The selected tree after [ict()]. Its element `control$prune` is a
 #'   list with the `method` (`"cv"`), the number of `folds`, `se`, the
 #'   selected complexity `alpha`, the `fold` of every row, and `table`, a data
@@ -210,7 +211,7 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' set.seed(1)
 #' selectTree(pruneSequence(grown), X, volume, folds = 5)
 #' @export
-selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("loop", "direct")) {
+selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("direct", "loop")) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }

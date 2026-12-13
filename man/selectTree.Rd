@@ -11,7 +11,7 @@ selectTree(
   folds = 10,
   se = 0,
   solver = "maxflow",
-  ictMethod = c("loop", "direct")
+  ictMethod = c("direct", "loop")
 )
 }
 \arguments{
@@ -32,8 +32,9 @@ applies the one-standard-error rule.}
 exact solver, or a function as described above.}
 
 \item{ictMethod}{The \code{method} of \code{\link[=ict]{ict()}} for a classification tree:
-\code{"loop"} for the algorithm of the paper or \code{"direct"} for a single
-relabelling, which is faster. Not used for a regression tree.}
+\code{"direct"} for a single relabelling, which is the default, or \code{"loop"}
+for the algorithm as published, which is slower. Not used for a
+regression tree.}
 }
 \value{
 The selected tree after \code{\link[=ict]{ict()}}. Its element \code{control$prune} is a

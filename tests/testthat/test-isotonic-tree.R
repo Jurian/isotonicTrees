@@ -82,8 +82,10 @@ test_that("isotonicTree() passes the ICT method on to ict()", {
   X <- data.frame(a = runif(n), b = runif(n))
   y <- cut(X$a + X$b + rnorm(n, sd = 0.8), 4, labels = c("c1", "c2", "c3", "c4"))
 
-  loop <- isotonicTree(X, y, minLeafSize = 8, prune = "none")
+  loop <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "loop")
   direct <- isotonicTree(X, y, minLeafSize = 8, prune = "none", ictMethod = "direct")
+  # The direct method is the default
+  expect_identical(isotonicTree(X, y, minLeafSize = 8, prune = "none")$control$ict$method, "direct")
   expect_identical(loop$control$ict$method, "loop")
   expect_identical(direct$control$ict$method, "direct")
   expect_identical(predict(direct, X), predict(relabel(classificationTree(X, y, c(TRUE, TRUE), 8)), X))

@@ -38,9 +38,10 @@ equalSiblings <- function(tree) {
       na.rm = TRUE)
 }
 
-# Checks ict() on a grown tree against the reference and the invariants
+# Checks the loop of the paper on a grown tree against the reference and the
+# invariants
 expectICT <- function(grown, X, y) {
-  result <- ict(grown)
+  result <- ict(grown, method = "loop")
   reference <- referenceICT(grown)
   expect_identical(result$nodes, reference$nodes)
   expect_identical(sortPairs(leafOrder(result)), sortPairs(leafOrder(reference)))
@@ -61,7 +62,7 @@ test_that("the order computed from the bounds agrees with the order of the growe
 
 test_that("ICT on the example of the paper gives the relabelled tree", {
   # No sibling leaves share a label after relabelling
-  result <- ict(paper.tree)
+  result <- ict(paper.tree, method = "loop")
   expect_identical(result$nodes, relabel(paper.tree)$nodes)
   expect_equal(result$control$ict$rounds, 1)
   expect_equal(result$control$ict$merged, 0)
@@ -128,6 +129,9 @@ test_that("the direct method predicts what the relabelled tree predicts", {
   expect_identical(ict(paper.tree, method = "direct")$nodes, relabel(paper.tree)$nodes)
   expect_identical(ict(iris.tree, method = "direct")$nodes$label, iris.tree$nodes$label)
   expect_error(ict(iris.tree, method = "other"))
+  # The direct method is the default
+  expect_identical(ict(paper.tree)$control$ict$method, "direct")
+  expect_identical(ict(paper.tree)$nodes, ict(paper.tree, method = "direct")$nodes)
 })
 
 test_that("the direct method and the loop of the paper give the same tree on these trees", {
@@ -136,7 +140,7 @@ test_that("the direct method and the loop of the paper give the same tree on the
   skipWithout("MASS")
   sameTree <- function(grown) {
     direct <- ict(grown, method = "direct")
-    loop <- ict(grown)
+    loop <- ict(grown, method = "loop")
     expect_identical(loop$control$ict$method, "loop")
     expect_identical(direct$nodes, loop$nodes)
     expect_identical(sortPairs(leafOrder(direct)), sortPairs(leafOrder(loop)))
