@@ -105,17 +105,9 @@ pruneTree <- function(sequence, alpha) {
   # node whether it is still part of the tree and which leaf it falls in
   internal <- !nodes$leaf & !(sequence$pruneAlpha <= chosen)
   internal[is.na(internal)] <- FALSE
-  kept <- logical(nrow(nodes))
-  leafRow <- integer(nrow(nodes))
-  for (k in seq_len(nrow(nodes))) {
-    p <- parentRow[k]
-    if (is.na(p)) {
-      kept[k] <- TRUE
-    } else {
-      kept[k] <- kept[p] && internal[p]
-    }
-    leafRow[k] <- if (kept[k] && !internal[k]) k else if (is.na(p)) NA_integer_ else leafRow[p]
-  }
+  rows <- prunedRows(parentRow, internal)
+  kept <- rows$kept
+  leafRow <- rows$leafRow
 
   # The order on the remaining leaves: every leaf is replaced by its leaf in
   # the pruned tree, since the region of that leaf covers it

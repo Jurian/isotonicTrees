@@ -22,6 +22,10 @@
 // holds exactly, so pruningSequence() passes a tolerance of 0 and ties are
 // exact. The squared errors of a regression tree carry rounding, so
 // pruningSequenceRegression() passes a small share of the error of the root.
+//
+// prunedRows() serves pruneTree() on the R side, which cuts a tree back to a
+// tree of the sequence. Cross-validation does that for every step of the
+// sequence in every fold, so the pass over the node table is done here.
 
 #include <algorithm>
 #include <cmath>
@@ -316,4 +320,39 @@ Rcpp::List pruningSequenceRegression(const Rcpp::List &tree) {
   }
 
   return weakestLink(tree, nodeError, observations, 1e-10 * rootError);
+}
+
+// [[Rcpp::export]]
+Rcpp::List prunedRows(const Rcpp::IntegerVector &parentRow, const Rcpp::LogicalVector &internal) {
+
+  const R_xlen_t nRows = parentRow.length();
+  if (internal.length() != nRows) {
+    Rcpp::stop("parentRow and internal must have one element per row of the node table.");
+  }
+
+  Rcpp::LogicalVector kept(nRows);
+  Rcpp::IntegerVector leafRow(nRows);
+
+  for (R_xlen_t k = 0; k < nRows; k++) {
+    const int p = parentRow[k];
+    const bool isInternal = internal[k] == TRUE;
+
+    if (p == NA_INTEGER) {
+      // The root
+      kept[k] = TRUE;
+      leafRow[k] = isInternal ? NA_INTEGER : static_cast<int>(k + 1);
+      continue;
+    }
+    if (p < 1 || p > k) {
+      Rcpp::stop("The node table must list every node after its parent.");
+    }
+
+    kept[k] = kept[p - 1] == TRUE && internal[p - 1] == TRUE;
+    leafRow[k] = (kept[k] == TRUE && !isInternal) ? static_cast<int>(k + 1) : leafRow[p - 1];
+  }
+
+  return Rcpp::List::create(
+    Rcpp::Named("kept") = kept,
+    Rcpp::Named("leafRow") = leafRow
+  );
 }

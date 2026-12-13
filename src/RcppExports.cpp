@@ -133,6 +133,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// prunedRows
+Rcpp::List prunedRows(const Rcpp::IntegerVector& parentRow, const Rcpp::LogicalVector& internal);
+RcppExport SEXP _isotonicTrees_prunedRows(SEXP parentRowSEXP, SEXP internalSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type parentRow(parentRowSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type internal(internalSEXP);
+    rcpp_result_gen = Rcpp::wrap(prunedRows(parentRow, internal));
+    return rcpp_result_gen;
+END_RCPP
+}
 // regressionTree
 Rcpp::List regressionTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose);
 RcppExport SEXP _isotonicTrees_regressionTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP) {
@@ -184,6 +196,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},
     {"_isotonicTrees_pruningSequenceRegression", (DL_FUNC) &_isotonicTrees_pruningSequenceRegression, 1},
+    {"_isotonicTrees_prunedRows", (DL_FUNC) &_isotonicTrees_prunedRows, 2},
     {"_isotonicTrees_regressionTree", (DL_FUNC) &_isotonicTrees_regressionTree, 5},
     {"_isotonicTrees_relabelLeaves", (DL_FUNC) &_isotonicTrees_relabelLeaves, 2},
     {"_isotonicTrees_relabelValues", (DL_FUNC) &_isotonicTrees_relabelValues, 2},

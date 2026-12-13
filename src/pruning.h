@@ -7,7 +7,9 @@
 // complexity at which every internal node is pruned, and one row per tree of
 // the sequence. pruneTree() in R cuts the tree back from that.
 // pruningSequenceRegression() does the same for a regression tree, with the
-// squared error as risk. The implementation is in pruning.cpp.
+// squared error as risk. prunedRows() is the pass over the node table that
+// pruneTree() makes for one tree of the sequence. The implementation is in
+// pruning.cpp.
 
 #ifndef PRUNING_H
 #define PRUNING_H
@@ -58,5 +60,24 @@ Rcpp::List pruningSequence(const Rcpp::List &tree);
  *   squared error on the training data.
  */
 Rcpp::List pruningSequenceRegression(const Rcpp::List &tree);
+
+/**
+ * @brief Find the rows of a node table that a pruned tree keeps.
+ *
+ * One pass from the top of the node table, in which every row comes after
+ * the row of its parent. A node is kept when its parent is kept and is still
+ * an internal node. A kept node that is no longer internal is a leaf of the
+ * pruned tree, and every node below it falls in that leaf.
+ *
+ * @param parentRow Per row of the node table the row of its parent, counted
+ *   from 1, and `NA` for the root.
+ * @param internal Per row whether the node is an internal node of the pruned
+ *   tree, provided that it is reached.
+ * @return A list with `kept`, per row whether the node is part of the pruned
+ *   tree, and `leafRow`, per row the row of the leaf of the pruned tree that
+ *   the node is or falls in, counted from 1, and `NA` for an internal node
+ *   of the pruned tree.
+ */
+Rcpp::List prunedRows(const Rcpp::IntegerVector &parentRow, const Rcpp::LogicalVector &internal);
 
 #endif // PRUNING_H
