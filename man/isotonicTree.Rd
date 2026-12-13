@@ -109,7 +109,10 @@ in the paper. A regression tree is grown on the squared error, predicts the
 mean of a leaf, and is pruned and selected on the squared error. A response
 of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
 and gives a regression tree. Convert it with \code{\link[=factor]{factor()}} or \code{\link[=ordered]{ordered()}} to
-treat its values as classes. A hint says so when the response holds at
+treat its values as classes. The classification tree predicts one of
+these values in every leaf and is judged by the absolute error between
+class positions, which for consecutive whole numbers is the absolute error
+of the prediction. A hint says so when the response holds at
 most 10 distinct values that are all whole numbers. Stating \code{type = "classification"} or
 \code{type = "regression"} makes the choice explicit, and the call fails when
 the response does not fit the stated type.
