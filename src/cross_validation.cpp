@@ -30,6 +30,7 @@
 // cvFoldErrors() and growOnRows() give the R side access to the steps of one
 // fold and to the growers of a tree on some of the rows, for the tests.
 
+#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <string>
@@ -92,6 +93,7 @@ SequenceTree::SequenceTree(
   this->internal.assign(this->nNodes, false);
   this->leafOf.assign(this->nNodes, -1);
   this->leaves = 0;
+  this->currentStep = -1;
 }
 
 void SequenceTree::cutBack(const double complexity) {
@@ -100,12 +102,17 @@ void SequenceTree::cutBack(const double complexity) {
   // given one, with a small relative margin, so that a value from the table
   // selects its own step after rounding
   const double limit = complexity * (1 + 1e-12);
-  R_xlen_t step = -1;
-  for (R_xlen_t j = 0; j < this->stepAlpha.length(); j++) {
-    if (this->stepAlpha[j] <= limit) step = j;
-  }
+  const R_xlen_t step = std::upper_bound(this->stepAlpha.begin(), this->stepAlpha.end(), limit) -
+    this->stepAlpha.begin() - 1;
   if (step < 0) Rcpp::stop("A complexity lies below the first step of the pruning sequence.");
   const double chosen = this->stepAlpha[step];
+
+  // The same step as in the last call gives the same tree, which is still in
+  // place. Several complexities often select one step: the complexities of a
+  // cross-validation come from the sequence of the tree on all rows, and the
+  // tree of a fold has a sequence of its own.
+  if (step == this->currentStep) return;
+  this->currentStep = step;
 
   // Cut the tree back: one pass from the top decides for every node whether
   // it is still part of the tree and which leaf it falls in

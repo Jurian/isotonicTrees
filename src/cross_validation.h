@@ -71,7 +71,7 @@ public:
    *   node becomes a leaf, `NA` for a leaf of the grown tree, as
    *   pruningSequence() of pruning.h returns it.
    * @param stepAlpha The complexities of the steps of the pruning sequence,
-   *   in increasing order.
+   *   in increasing order, as the search for the step of a complexity relies on.
    * @param solver `NULL` for the built-in solver, or an R function with the
    *   signature of isotonicRegression().
    * @param direct The version of ICT for a classification tree, as in
@@ -95,6 +95,9 @@ public:
    * ICT, with ictLabels() or ictValues() of ict.h. The result is the tree of
    * pruneTree() and ict() in R, and is left in `leafOf`, `labelOf` or
    * `valueOf`, and `leaves`.
+   *
+   * A complexity that selects the same step as the last call leaves that
+   * result in place, without any work.
    *
    * @param complexity The complexity at which the tree is cut back, at least
    *   that of the first step. Infinity selects the last step.
@@ -166,6 +169,11 @@ private:
    * @brief Per row whether the node is an internal node of the tree that was cut back.
    */
   std::vector<bool> internal;
+
+  /**
+   * @brief The step of the sequence of the last call of cutBack(), and -1 before the first call.
+   */
+  R_xlen_t currentStep;
 };
 
 /**
