@@ -67,3 +67,26 @@ test_that("no monotone labelling of a small tree has a lower absolute error", {
   }
   expect_gte(withViolations, 20)
 })
+
+test_that("one maximum flow per class threshold gives the labels of the full regression", {
+  # The built-in solver finds the leaves whose adjusted share reaches one half
+  # with one maximum flow. A solver written in R makes relabel() compute the
+  # adjusted shares themselves, with the same isotonic regression. Small
+  # leaves and few classes give many shares of exactly one half.
+  fullRegression <- function(values, weights, pairs) isotonicRegression(values, weights, pairs)
+  set.seed(71)
+  violating <- 0
+  for (run in 1:300) {
+    n <- sample(c(30, 80, 200), 1)
+    d <- sample(1:3, 1)
+    X <- as.data.frame(matrix(round(runif(n * d), 1), n, d))
+    classes <- sample(2:5, 1)
+    y <- factor(sample(seq_len(classes), n, replace = TRUE), levels = seq_len(classes))
+    tree <- classificationTree(X, y, rep(TRUE, d), sample(1:4, 1))
+    violating <- violating + !isMonotone(tree)
+    expect_identical(relabel(tree)$nodes$label, relabel(tree, solver = fullRegression)$nodes$label)
+    expect_identical(ict(tree)$nodes, ict(tree, solver = fullRegression)$nodes)
+    expect_identical(ict(tree, method = "original")$nodes, ict(tree, solver = fullRegression, method = "original")$nodes)
+  }
+  expect_gt(violating, 200)
+})

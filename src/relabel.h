@@ -54,8 +54,11 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  * leaves, and among all labellings that do, they have the lowest absolute
  * error on the training data.
  *
- * The regression is computed by solveIsotonicRegression() unless an R
- * function is given as solver. That function is called once per class
+ * With the built-in solver the adjusted shares are not computed: the leaves
+ * whose adjusted share reaches 0.5 are found directly, with one maximum flow
+ * per class threshold, by isotonicLevelSet() of isotonic_regression.h. The
+ * labels are the same. An R function that is given as solver computes the
+ * regression itself. That function is called once per class
  * threshold with the arguments of isotonicRegression() in R: the shares, the
  * leaf sizes and a two-column matrix of leaf positions, counted from 1, in
  * which the fitted value of the first column must be at most that of the

@@ -7,7 +7,12 @@
 // monotone tree needs the cumulative class shares to decrease along the
 // order, so the solver, which fits increasing values, receives every pair
 // reversed. The solver runs once per class threshold. A leaf is allocated to
-// the first threshold at which its adjusted share reaches one half.
+// the first threshold at which its adjusted share reaches one half. The
+// built-in solver does not compute the adjusted shares for this: the leaves
+// whose share reaches one half are one side of a minimum cut, so one maximum
+// flow per threshold is enough (isotonicLevelSet() of isotonic_regression.h).
+// A solver written in R returns the adjusted shares, which are then compared
+// with one half.
 //
 // Most pairs of the order follow from other pairs: when a precedes b and b
 // precedes c, the pair of a and c constrains nothing. reducePairs() of
@@ -147,7 +152,9 @@ std::vector<int> monotoneLabels(
   // [0.5 - 1 / (4n), 0.5), so testing against 0.5 - 1 / (4n) gives the labels
   // of the paper. The margin absorbs rounding, and it gives the same labels
   // for any solver that is accurate to within 1 / (4n), ties at exactly one
-  // half included. The argument needs whole-number leaf sizes as weights.
+  // half included. The argument needs whole-number leaf sizes as weights. The
+  // margin serves a solver written in R. The built-in solver compares whole
+  // numbers and needs none.
   double observations = 0.0;
   for (size_t l = 0; l < nLeaves; l++) {
     observations += weights[l];
@@ -156,6 +163,7 @@ std::vector<int> monotoneLabels(
 
   std::vector<double> cumulative(nLeaves, 0.0);
   std::vector<double> shares(nLeaves, 0.0);
+  std::vector<double> surplus(nLeaves, 0.0);
   std::vector<int> labels(nLeaves, static_cast<int>(nClasses));
   std::vector<bool> allocated(nLeaves, false);
 
@@ -168,15 +176,29 @@ std::vector<int> monotoneLabels(
       shares[l] = cumulative[l] / weights[l];
     }
 
-    std::vector<double> fitted;
     if (custom) {
-      fitted = callSolver(Rcpp::Function(solver), shares, weightVector, pairMatrix);
-    } else {
-      fitted = solveIsotonicRegression(shares, weights, pairs);
+      const std::vector<double> fitted = callSolver(Rcpp::Function(solver), shares, weightVector, pairMatrix);
+
+      for (size_t l = 0; l < nLeaves; l++) {
+        if (!allocated[l] && fitted[l] >= 0.5 - tolerance) {
+          labels[l] = static_cast<int>(c + 1);
+          allocated[l] = true;
+        }
+      }
+      continue;
     }
 
+    // The built-in solver needs only the leaves whose adjusted share reaches
+    // one half, which one maximum flow gives. The surplus of a leaf over one
+    // half is its cumulative count minus half its size. Both are doubled,
+    // which makes every surplus a whole number and the comparison exact.
     for (size_t l = 0; l < nLeaves; l++) {
-      if (!allocated[l] && fitted[l] >= 0.5 - tolerance) {
+      surplus[l] = 2.0 * cumulative[l] - weights[l];
+    }
+    const std::vector<bool> reachesHalf = isotonicLevelSet(surplus, pairs);
+
+    for (size_t l = 0; l < nLeaves; l++) {
+      if (!allocated[l] && reachesHalf[l]) {
         labels[l] = static_cast<int>(c + 1);
         allocated[l] = true;
       }

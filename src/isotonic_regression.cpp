@@ -5,6 +5,9 @@
 // all fitted values that respect the order. The solver is exact and has no
 // knowledge of trees.
 //
+// isotonicLevelSet() answers for one level which elements have a fitted
+// value of at least that level, with a single maximum flow on all elements.
+//
 // The file has three parts. FlowNetwork computes a maximum flow with Dinic's
 // algorithm and reports the source side of a minimum cut. It is private to
 // this file, and one network is reused for all blocks of a regression.
@@ -114,6 +117,32 @@ public:
     return this->reached;
   }
 
+  // The nodes from which the sink can still be reached after a maximum flow.
+  // The other nodes form the largest source side of a minimum cut. The result
+  // is valid until the network is used again.
+  const std::vector<char> &reaching(size_t sink, double tolerance) {
+    this->listEdges();
+    this->reached.assign(this->nNodes, 0);
+    this->queue.clear();
+    this->reached[sink] = 1;
+    this->queue.push_back(sink);
+
+    for (size_t head = 0; head < this->queue.size(); head++) {
+      const size_t node = this->queue[head];
+      for (size_t k = this->first[node]; k < this->first[node + 1]; k++) {
+        // The reverse of an edge that leaves this node leads to it
+        const size_t edge = this->edges[k] ^ 1;
+        const size_t from = this->target[this->edges[k]];
+        if (this->residual[edge] > tolerance && !this->reached[from]) {
+          this->reached[from] = 1;
+          this->queue.push_back(from);
+        }
+      }
+    }
+
+    return this->reached;
+  }
+
 private:
   size_t nNodes = 0;               // The number of nodes
   std::vector<size_t> origin;      // The node every edge leaves
@@ -126,7 +155,7 @@ private:
   std::vector<size_t> nextEdge;    // The first edge of every node that is still worth trying
   std::vector<size_t> queue;       // The nodes of a breadth-first search, in the order they were found
   std::vector<size_t> path;        // The edges of the path that is being built
-  std::vector<char> reached;       // The result of reachable()
+  std::vector<char> reached;       // The result of reachable() or reaching()
   bool listed = false;             // Whether `first` and `edges` describe the current edges
 
   // Lists the edges that leave every node, in the order in which they were added
@@ -351,6 +380,37 @@ std::vector<double> solveIsotonicRegression(
   }
 
   return fitted;
+}
+
+std::vector<bool> isotonicLevelSet(
+    const std::vector<double> &surplus,
+    const std::vector<std::pair<size_t, size_t>> &pairs) {
+
+  const size_t n = surplus.size();
+  const size_t source = n, sink = n + 1;
+
+  FlowNetwork network;
+  network.reset(n + 2);
+
+  for (size_t i = 0; i < n; i++) {
+    if (surplus[i] > 0.0) {
+      network.addEdge(source, i, surplus[i]);
+    } else if (surplus[i] < 0.0) {
+      network.addEdge(i, sink, -surplus[i]);
+    }
+  }
+  for (const std::pair<size_t, size_t> &pair : pairs) {
+    if (pair.first != pair.second) network.addEdge(pair.first, pair.second, INFINITE_CAPACITY);
+  }
+
+  network.maxFlow(source, sink, 0.0);
+  const std::vector<char> &reachesSink = network.reaching(sink, 0.0);
+
+  std::vector<bool> atLeast(n);
+  for (size_t i = 0; i < n; i++) {
+    atLeast[i] = !reachesSink[i];
+  }
+  return atLeast;
 }
 
 // Read the pairs from R, where the positions are counted from 1
