@@ -8,7 +8,8 @@
 // precedes() checks this per feature: in every monotone feature the lower
 // bound of a must lie strictly below the upper bound of b, and in every other
 // feature the two leaves must overlap. leafOrderFrame() compares all pairs of
-// distinct leaves, which is quadratic in the number of leaves, and keeps the
+// distinct leaves, which is quadratic in the number of leaves, with the same
+// test on the bounds of the leaves laid side by side, and keeps the
 // pairs that do not follow from two other pairs (order_reduction.h). It
 // returns them as a data frame with 1-based node numbers, which is the order
 // that a tree object carries.
@@ -68,9 +69,53 @@ bool precedes(const Node* a, const Node* b, const Rcpp::LogicalVector &monotoneC
 Rcpp::List leafOrderFrame(const Tree* tree, const Rcpp::LogicalVector &monotoneCols) {
 
   const std::vector<Node*> &leaves = tree->leaves;
+  const size_t nLeaves = leaves.size();
+  const size_t nFeatures = monotoneCols.length();
+
+  // The bounds of every leaf in every feature, side by side, with infinity
+  // for a side without a bound. The test of precedes() runs for every pair of
+  // leaves, and reads these in place of the nodes. A lower bound lies
+  // strictly below an upper bound exactly when startsBelowEnd() holds.
+  std::vector<double> lowerBound(nLeaves * nFeatures), upperBound(nLeaves * nFeatures);
+  std::vector<bool> monotone(nFeatures), hasLevels(nFeatures, false);
+  for (size_t i = 0; i < nFeatures; i++) {
+    monotone[i] = monotoneCols[i];
+  }
+  for (size_t l = 0; l < nLeaves; l++) {
+    for (size_t i = 0; i < nFeatures; i++) {
+      const FeatureSpace &space = leaves[l]->featureSpaces[i];
+      lowerBound[l * nFeatures + i] = space.isInfLeft ? R_NegInf : space.min;
+      upperBound[l * nFeatures + i] = space.isInfRight ? R_PosInf : space.max;
+      if (!space.levels.empty()) hasLevels[i] = true;
+    }
+  }
+  bool anyMonotone = false;
+  for (size_t i = 0; i < nFeatures; i++) {
+    if (monotone[i]) anyMonotone = true;
+  }
+
   const std::vector<std::pair<size_t, size_t>> pairs = reducedOrder(
-    leaves.size(),
-    [&](const size_t a, const size_t b) { return precedes(leaves[a], leaves[b], monotoneCols); }
+    nLeaves,
+    [&](const size_t a, const size_t b) {
+      if (!anyMonotone) return false;
+
+      const double* lowerA = &lowerBound[a * nFeatures];
+      const double* upperA = &upperBound[a * nFeatures];
+      const double* lowerB = &lowerBound[b * nFeatures];
+      const double* upperB = &upperBound[b * nFeatures];
+
+      for (size_t i = 0; i < nFeatures; i++) {
+        if (monotone[i]) {
+          if (!(lowerA[i] < upperB[i])) return false;
+        } else if (hasLevels[i]) {
+          // An unordered factor that the tree splits on: the levels decide
+          if (!overlap(leaves[a]->featureSpaces[i], leaves[b]->featureSpaces[i])) return false;
+        } else {
+          if (!(lowerA[i] < upperB[i] && lowerB[i] < upperA[i])) return false;
+        }
+      }
+      return true;
+    }
   );
   const size_t n = pairs.size();
 

@@ -20,7 +20,8 @@
 // comes before them any more.
 //
 // reducedOrder() does the same for an order that is given as a test on two
-// elements. It fills the tables from the test and never holds all pairs, so
+// elements. It fills the first table from the test, row by row, and the
+// second table as the mirror image of the first. It never holds all pairs, so
 // it needs the memory of the two tables only. The grower uses it for the
 // order on the leaves that a tree object keeps.
 //
@@ -39,7 +40,7 @@ namespace {
 class BitTable {
 public:
   explicit BitTable(size_t nElements)
-    : words((nElements + 63) / 64), bits(((nElements + 63) / 64) * nElements, 0) {}
+    : words((nElements + 63) / 64), nElements(nElements), bits(((nElements + 63) / 64) * nElements, 0) {}
 
   bool get(size_t row, size_t column) const {
     return (this->bits[row * this->words + column / 64] >> (column % 64)) & 1;
@@ -54,8 +55,38 @@ public:
     return &this->bits[row * this->words];
   }
 
+  // Makes this empty table the mirror image of another one: element a comes
+  // before c here exactly when c comes after a there. The columns of the other
+  // table are taken a block at a time. Within a block every row of this table
+  // is written at one word, which moves on after 64 rows of the other table,
+  // so the words that are written stay in the cache. Writing the two tables
+  // pair by pair instead jumps through the whole of this table.
+  void mirror(const BitTable &other) {
+    const size_t blockWords = 8;
+
+    for (size_t from = 0; from < this->words; from += blockWords) {
+      Rcpp::checkUserInterrupt();
+      const size_t to = from + blockWords < this->words ? from + blockWords : this->words;
+
+      for (size_t a = 0; a < this->nElements; a++) {
+        const uint64_t* row = other.row(a);
+
+        for (size_t w = from; w < to; w++) {
+          if (row[w] == 0) continue;
+
+          for (size_t bit = 0; bit < 64; bit++) {
+            if ((row[w] >> bit) & 1) this->set(w * 64 + bit, a);
+          }
+        }
+      }
+    }
+  }
+
   // The number of words in a row
   const size_t words;
+
+  // The number of elements
+  const size_t nElements;
 
 private:
   std::vector<uint64_t> bits;
@@ -149,12 +180,12 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
       for (size_t c = 0; c < nElements; c++) {
         if (a != c && precedes(a, c)) {
           after.set(a, c);
-          before.set(c, a);
           waiting[c]++;
           if (a > c) forward = false;
         }
       }
     }
+    before.mirror(after);
 
     // With a cycle every pair is kept, since removing pairs could then lose a
     // constraint

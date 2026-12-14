@@ -178,3 +178,22 @@ test_that("a solver receives the reduced pairs and gives the tree of all pairs",
     expect_true(all(received < nrow(allPairs) / 2))
   }
 })
+
+test_that("a tree with many leaves keeps the reduction of all pairs of its order", {
+  # More than 512 leaves, so that the tables of the reduction have several
+  # blocks of columns
+  set.seed(9)
+  n <- 5000
+  X <- data.frame(a = runif(n), b = runif(n), c = runif(n), f = factor(sample(letters[1:5], n, replace = TRUE)))
+  y <- X$a + X$b + (X$f == "a") + rnorm(n)
+  for (monotone in list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE))) {
+    tree <- regressionTree(X, y, monotone, 4)
+    leaves <- tree$nodes$node[tree$nodes$leaf]
+    expect_gt(length(leaves), 512)
+    all <- leafOrder(tree)
+    # The reduction of all pairs, which fills its tables pair by pair
+    expected <- reducedPairs(length(leaves), cbind(match(all$lower, leaves), match(all$upper, leaves)))
+    kept <- tree$leafOrder
+    expect_identical(sort(paste(kept$lower, kept$upper)), sort(paste(leaves[expected[, 1]], leaves[expected[, 2]])))
+  }
+})
