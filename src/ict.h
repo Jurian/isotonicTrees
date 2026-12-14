@@ -117,7 +117,8 @@ std::vector<int> ictLabels(
     const std::vector<int> &label,
     const std::vector<Rcpp::NumericVector> &counts,
     const Rcpp::RObject &solver,
-    const bool direct);
+    const bool direct,
+    const std::vector<int>* relabelled = nullptr);
 
 /**
  * @brief Run the rounds of ICT on the state of a regression tree.

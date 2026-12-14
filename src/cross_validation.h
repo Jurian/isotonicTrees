@@ -28,9 +28,10 @@
  *
  * The trees of a sequence are nested, and the isotonic regression of one
  * step is carried on to the next step, where only a part of it is computed
- * again. This holds for the built-in solver and for complexities that are
- * passed in increasing order. In every other case a step is computed on its
- * own.
+ * again. Of a classification tree the leaves that reach one half at every
+ * class threshold are carried on in the same way. This holds for the
+ * built-in solver and for complexities that are passed in increasing order.
+ * In every other case a step is computed on its own.
  */
 class SequenceTree {
 public:
@@ -193,6 +194,46 @@ private:
    * @brief The rows of the leaves of the tree that was cut back, in increasing order.
    */
   std::vector<int> fitLeaves;
+
+  /**
+   * @brief Of a classification tree: per class threshold and per row, whether the adjusted share of the leaf reaches one half.
+   *
+   * The result of monotoneThresholds() of relabel.h for the leaves in
+   * `reachLeaves`, the leaves of the tree that was cut back. It is kept from
+   * one step to the next, see updateReach().
+   */
+  std::vector<std::vector<char>> reach;
+
+  /**
+   * @brief The rows of the leaves that `reach` describes, in increasing order.
+   */
+  std::vector<int> reachLeaves;
+
+  /**
+   * @brief The label of every leaf in `reachLeaves` after relabelling, per row.
+   */
+  std::vector<int> reachLabel;
+
+  /**
+   * @brief Bring `reach`, `reachLeaves` and `reachLabel` to the tree that was just cut back.
+   *
+   * Without the result of an earlier step every class threshold is computed.
+   *
+   * With the result of an earlier step of the same sequence a threshold is
+   * computed again only when leaves that were merged differ at it. The
+   * leaves that reach one half at a threshold form the largest set with the
+   * largest surplus among the sets that are closed under the order, and the
+   * later step allows only those sets that hold all or none of the leaves
+   * of a merge. When the earlier set is such a set it remains the largest
+   * one with the largest surplus, so the merged leaf takes the answer that
+   * its leaves share and every other leaf keeps its own.
+   *
+   * @param state The tree that was cut back, with the order on its leaves.
+   * @param incremental Whether the members hold the result of an earlier
+   *   step of the sequence, and `leafOf` the leaf of the tree that was cut
+   *   back for every row.
+   */
+  void updateReach(const IctState &state, const bool incremental);
 
   /**
    * @brief Bring `fit` and `fitLeaves` to the tree that was just cut back.

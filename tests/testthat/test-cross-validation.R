@@ -332,3 +332,35 @@ test_that("carrying the isotonic regression from step to step gives the result o
                  tableInR(sequence, "maxflow", "direct"), tolerance = 1e-12)
   }
 })
+
+test_that("carrying the leaves that reach one half from step to step gives the labels of every step on its own", {
+  set.seed(79)
+  for (case in 1:12) {
+    n <- c(300, 600, 1200)[(case - 1) %% 3 + 1]
+    classes <- c(2, 3, 5, 10)[(case - 1) %% 4 + 1]
+    X <- data.frame(a = runif(n), b = round(runif(n), 1), c = runif(n), f = factor(sample(c("a", "b", "c"), n, replace = TRUE)))
+    signal <- X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = c(0.2, 0.6)[case %% 2 + 1])
+    y <- cut(signal, quantile(signal, 0:classes / classes), include.lowest = TRUE, labels = seq_len(classes))
+    out <- seq_len(n) <= n %/% 5
+    monotone <- list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE))[[case %% 2 + 1]]
+    grown <- classificationTree(X[!out, ], y[!out], monotone, sample(1:5, 1))
+    sequence <- pruneSequence(grown)
+    alpha <- sequence$steps$alpha
+    leafRow <- match(predict(grown, X[out, ], type = "node"), grown$nodes$node)
+    some <- alpha[unique(round(seq(1, length(alpha), length.out = 7)))]
+
+    for (method in c("direct", "original")) {
+      direct <- method == "direct"
+      carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, as.integer(y[out]), NULL, direct)
+      alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, as.integer(y[out]), NULL, direct)
+      expect_identical(carried, alone[, rev(seq_along(alpha)), drop = FALSE])
+
+      # Steps that are skipped merge many leaves at once
+      carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, as.integer(y[out]), NULL, direct)
+      alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, as.integer(y[out]), NULL, direct)
+      expect_identical(carried, alone[, rev(seq_along(some)), drop = FALSE])
+
+      expect_identical(tableInOneCall(sequence, "maxflow", method), tableInR(sequence, "maxflow", method))
+    }
+  }
+})

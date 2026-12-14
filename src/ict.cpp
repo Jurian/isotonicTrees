@@ -262,7 +262,8 @@ std::vector<int> ictLabels(
     const std::vector<int> &label,
     const std::vector<Rcpp::NumericVector> &counts,
     const Rcpp::RObject &solver,
-    const bool direct) {
+    const bool direct,
+    const std::vector<int>* relabelled) {
 
   const size_t nClasses = counts.size();
   std::vector<int> labelOf(label);
@@ -280,6 +281,14 @@ std::vector<int> ictLabels(
     state,
     [&](const int a, const int b) { return labelOf[a] > labelOf[b]; },
     [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+      // The caller may have relabelled the leaves that the first round finds
+      if (relabelled != nullptr && state.rounds == 1) {
+        for (const int k : leafRows) {
+          labelOf[k] = (*relabelled)[k];
+        }
+        return;
+      }
+
       std::vector<std::vector<double>> leafCounts;
       leafCounts.reserve(leafRows.size());
       for (const int k : leafRows) {

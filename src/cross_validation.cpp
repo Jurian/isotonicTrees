@@ -149,6 +149,9 @@ void SequenceTree::cutBack(const double complexity) {
     } else {
       this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver);
     }
+  } else if (this->solver.isNULL()) {
+    this->updateReach(state, later && !this->reachLeaves.empty());
+    this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct, &this->reachLabel);
   } else {
     this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct);
   }
@@ -305,6 +308,85 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
 
   this->fit.swap(newFit);
   this->fitLeaves.swap(leaves);
+}
+
+void SequenceTree::updateReach(const IctState &state, const bool incremental) {
+
+  const size_t nClasses = this->counts.size();
+  const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
+
+  std::vector<int> leaves;
+  std::vector<int> positionOf(this->nNodes, -1);
+  for (int k = 0; k < this->nNodes; k++) {
+    if (state.kept[k] && state.isLeaf[k]) {
+      positionOf[k] = static_cast<int>(leaves.size());
+      leaves.push_back(k);
+    }
+  }
+
+  // Every leaf takes the earlier answer of the leaves that it holds. A
+  // threshold at which the leaves of a merge differ is computed again.
+  std::vector<std::vector<char>> newReach(nThresholds, std::vector<char>(this->nNodes, 0));
+  std::vector<bool> needed(nThresholds, !incremental);
+  bool any = !incremental && nThresholds > 0;
+
+  if (incremental) {
+    std::vector<char> seen(this->nNodes);
+    for (size_t c = 0; c < nThresholds; c++) {
+      std::fill(seen.begin(), seen.end(), 0);
+      for (const int q : this->reachLeaves) {
+        const int p = this->leafOf[q];
+        if (!seen[p]) {
+          seen[p] = 1;
+          newReach[c][p] = this->reach[c][q];
+        } else if (newReach[c][p] != this->reach[c][q]) {
+          needed[c] = true;
+          any = true;
+          break;
+        }
+      }
+    }
+  }
+
+  if (any) {
+    // The leaves and the pairs reach the solver as the rounds of ICT pass them
+    std::vector<std::vector<double>> leafCounts(leaves.size(), std::vector<double>(nClasses, 0.0));
+    for (size_t l = 0; l < leaves.size(); l++) {
+      for (size_t c = 0; c < nClasses; c++) {
+        leafCounts[l][c] = this->counts[c][leaves[l]];
+      }
+    }
+
+    std::vector<std::pair<size_t, size_t>> leafPairs;
+    leafPairs.reserve(state.pairs.size());
+    for (const std::pair<int, int> &pair : state.pairs) {
+      leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
+    }
+
+    const std::vector<std::vector<bool>> computed = monotoneThresholds(leafCounts, leafPairs, needed);
+    for (size_t c = 0; c < nThresholds; c++) {
+      if (!needed[c]) continue;
+      for (size_t l = 0; l < leaves.size(); l++) {
+        newReach[c][leaves[l]] = computed[c][l] ? 1 : 0;
+      }
+    }
+  }
+
+  // A leaf gets the first class at whose threshold its share reaches one half
+  std::vector<int> newLabel(this->nNodes, 0);
+  for (const int k : leaves) {
+    newLabel[k] = static_cast<int>(nClasses);
+    for (size_t c = 0; c < nThresholds; c++) {
+      if (newReach[c][k]) {
+        newLabel[k] = static_cast<int>(c + 1);
+        break;
+      }
+    }
+  }
+
+  this->reach.swap(newReach);
+  this->reachLeaves.swap(leaves);
+  this->reachLabel.swap(newLabel);
 }
 
 // [[Rcpp::export]]
