@@ -20,9 +20,12 @@
 // left-out rows of that leaf of the grown tree.
 //
 // cvErrors() grows the tree of every fold on the rows of that fold, without a
-// copy of the data, and passes the tree object from the grower to the pruning
+// copy of the data and with one sort of the columns for all folds, and passes the tree object from the grower to the pruning
 // sequence, to the walk of the left-out rows and to a SequenceTree, without
 // returning to R in between. It keeps running sums of the errors per step.
+//
+// sequenceTable() describes the monotone tree of every step of the sequence
+// of the tree that was grown on all rows, for the table of selectTree().
 //
 // cvFoldErrors() and growOnRows() give the R side access to the steps of one
 // fold and to the growers of a tree on some of the rows, for the tests.
@@ -196,6 +199,9 @@ Rcpp::List cvErrors(
     checkFactorLevels(X, monotoneCols, classes.length());
   }
 
+  // The columns are sorted once, for the trees of all folds
+  const SortedColumns sortedColumns(X, monotoneCols);
+
   // Per step the sum of the errors, and their mean and sum of squared
   // deviations from the mean over the rows seen so far
   const R_xlen_t nSteps = at.length();
@@ -223,8 +229,8 @@ Rcpp::List cvErrors(
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
     const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, monotoneCols, leafSize, false)
-      : growClassificationTree(X, labels, in, monotoneCols, leafSize, false);
+      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false)
+      : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 
@@ -269,6 +275,63 @@ Rcpp::List cvErrors(
   }
 
   return Rcpp::List::create(Rcpp::Named("total") = total, Rcpp::Named("se") = se, Rcpp::Named("scale") = scale);
+}
+
+// [[Rcpp::export]]
+Rcpp::List sequenceTable(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha,
+    const Rcpp::RObject &solver,
+    const bool direct) {
+
+  SequenceTree steps(tree, pruneAlpha, stepAlpha, solver, direct);
+
+  // What the error of a leaf is computed from
+  const Rcpp::List nodes = tree["nodes"];
+  std::vector<Rcpp::NumericVector> counts;
+  Rcpp::NumericVector sse, size, mean;
+  if (steps.regression) {
+    sse = Rcpp::as<Rcpp::NumericVector>(nodes["sse"]);
+    size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+    mean = Rcpp::as<Rcpp::NumericVector>(nodes["value"]);
+  } else {
+    const Rcpp::CharacterVector classes = tree["classes"];
+    counts = readClassCounts(nodes, classes);
+  }
+
+  const R_xlen_t nSteps = stepAlpha.length();
+  Rcpp::IntegerVector leaves(nSteps);
+  Rcpp::NumericVector error(nSteps);
+
+  for (R_xlen_t s = 0; s < nSteps; s++) {
+    Rcpp::checkUserInterrupt();
+
+    steps.cutBack(stepAlpha[s]);
+    leaves[s] = steps.leaves;
+
+    // The sums are kept with extended precision, as sum() in R keeps them
+    long double sum = 0.0;
+    long double rows = 0.0;
+    for (int k = 0; k < steps.nNodes; k++) {
+      if (steps.leafOf[k] != k) continue;
+
+      if (steps.regression) {
+        const double distance = steps.valueOf[k] - mean[k];
+        sum += sse[k] + size[k] * (distance * distance);
+        rows += size[k];
+      } else {
+        for (size_t c = 0; c < counts.size(); c++) {
+          sum += counts[c][k] * std::fabs(static_cast<double>(steps.labelOf[k]) - static_cast<double>(c + 1));
+          rows += counts[c][k];
+        }
+      }
+    }
+    // Each sum is rounded to a double before the division, as in R
+    error[s] = static_cast<double>(sum) / static_cast<double>(rows);
+  }
+
+  return Rcpp::List::create(Rcpp::Named("leaves") = leaves, Rcpp::Named("error") = error);
 }
 
 // [[Rcpp::export]]
@@ -345,8 +408,10 @@ Rcpp::List growOnRows(
     previous = row;
   }
 
+  const SortedColumns sortedColumns(X, monotoneCols);
+
   if (isNumber) {
-    return growRegressionTree(X, Rcpp::as<Rcpp::NumericVector>(y), index, monotoneCols, leafSize, false);
+    return growRegressionTree(X, Rcpp::as<Rcpp::NumericVector>(y), index, sortedColumns, monotoneCols, leafSize, false);
   }
   const Rcpp::IntegerVector labels(y);
   if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
@@ -354,5 +419,5 @@ Rcpp::List growOnRows(
   }
   const Rcpp::CharacterVector classes = labels.attr("levels");
   checkFactorLevels(X, monotoneCols, classes.length());
-  return growClassificationTree(X, labels, index, monotoneCols, leafSize, false);
+  return growClassificationTree(X, labels, index, sortedColumns, monotoneCols, leafSize, false);
 }

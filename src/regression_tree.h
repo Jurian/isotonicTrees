@@ -44,6 +44,7 @@ public:
    * @param X The DataFrame representing the feature matrix.
    * @param standardized The response with mean 0 and standard deviation 1, used by the split search.
    * @param response The response as it was given, used for the statistics of a node.
+   * @param sortedColumns The sorted orderings of the columns of `X`.
    * @param monotoneCols Logical vector indicating which columns are monotonic.
    * @param minLeafSize The minimum number of samples required to form a leaf.
    * @param verbose Whether progress is printed to the console.
@@ -52,6 +53,7 @@ public:
     const Rcpp::DataFrame &X,
     const Rcpp::NumericVector &standardized,
     const Rcpp::NumericVector &response,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const bool verbose);
@@ -204,7 +206,8 @@ Rcpp::List regressionTree(
  * The part of regressionTree() that follows the validation of its arguments.
  * The root of the tree holds the given rows, and the other rows of the data
  * take no part: the response is standardized over the given rows only. The
- * columns are sorted over all rows of the data, and a node orders its own
+ * columns are sorted over all rows of the data, once for all trees that are
+ * grown on rows of the same data, and a node orders its own
  * rows by their position in that order, in which rows with the same value
  * keep the sequence of the data. The tree is therefore the one that
  * regressionTree() grows on a data frame with only the given rows, in the
@@ -215,6 +218,7 @@ Rcpp::List regressionTree(
  * @param X A DataFrame containing the feature data, which has passed checkGrowArguments() (utils.h).
  * @param response The response, one value per row of `X`.
  * @param rows The rows of `X` to grow the tree on, counted from 0 and in increasing order. At least one row.
+ * @param sortedColumns The sorted orderings of the columns of `X`, computed with the same `monotoneCols`.
  * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
  * @param minLeafSize The minimum number of samples required in a leaf node.
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
@@ -224,6 +228,7 @@ Rcpp::List growRegressionTree(
     const Rcpp::DataFrame &X,
     const Rcpp::NumericVector &response,
     const std::deque<size_t> &rows,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const bool verbose

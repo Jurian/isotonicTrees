@@ -183,9 +183,11 @@ public:
    * @brief The sorted indices for columns in the dataset.
    *
    * The SortedColumns object holds the sorted orderings of the numerical columns in the
-   * dataset, which are used for efficient splitting during tree construction.
+   * dataset, which are used for efficient splitting during tree construction. The
+   * caller owns it, so that the trees of a cross-validation share one object and
+   * the columns are sorted once.
    */
-  const SortedColumns sortedColumns;
+  const SortedColumns &sortedColumns;
 
   /**
    * @brief Specifies whether columns are monotone.
@@ -223,6 +225,7 @@ public:
    *
    * @param X The DataFrame representing the feature matrix.
    * @param y The vector representing the target variable.
+   * @param sortedColumns The sorted orderings of the columns of `X`, computed with the same `monotoneCols`.
    * @param monotoneCols Logical vector indicating which columns are monotonic.
    * @param minLeafSize The minimum number of samples required to form a leaf.
    * @param nClasses The number of unique classes in the target variable (used for classification trees).
@@ -231,11 +234,12 @@ public:
   Env(
     const Rcpp::DataFrame &X,
     const Rcpp::Vector<RTYPE> &y,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const size_t nClasses = 0,
     const bool verbose = false)
-    : X(X), y(y), sortedColumns(X, monotoneCols), monotoneCols(monotoneCols), minLeafSize(minLeafSize), nClasses(nClasses), verbose(verbose) {}
+    : X(X), y(y), sortedColumns(sortedColumns), monotoneCols(monotoneCols), minLeafSize(minLeafSize), nClasses(nClasses), verbose(verbose) {}
 
   virtual ~Env() = default;
 

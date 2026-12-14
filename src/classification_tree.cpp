@@ -263,7 +263,9 @@ Rcpp::List classificationTree(
   std::deque<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
-  return growClassificationTree(X, labels, rows, monotoneCols, leafSize, verbose);
+  const SortedColumns sortedColumns(X, monotoneCols);
+
+  return growClassificationTree(X, labels, rows, sortedColumns, monotoneCols, leafSize, verbose);
 }
 
 void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols, const size_t nClasses) {
@@ -304,6 +306,7 @@ Rcpp::List growClassificationTree(
     const Rcpp::DataFrame &X,
     const Rcpp::IntegerVector &labels,
     const std::deque<size_t> &rows,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const bool verbose) {
@@ -312,7 +315,7 @@ Rcpp::List growClassificationTree(
   const size_t nClasses = classes.length();
   const size_t nFeatures = X.ncol();
 
-  ClassificationEnv localEnv(X, labels, monotoneCols, minLeafSize, nClasses, verbose);
+  ClassificationEnv localEnv(X, labels, sortedColumns, monotoneCols, minLeafSize, nClasses, verbose);
   env = &localEnv;
 
   std::vector<FeatureSpace> featureSpaces(nFeatures);

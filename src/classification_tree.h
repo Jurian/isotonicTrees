@@ -211,6 +211,7 @@ void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &mono
  * The part of classificationTree() that follows the validation of its
  * arguments. The root of the tree holds the given rows, and the other rows of
  * the data take no part. The columns are sorted over all rows of the data,
+ * once for all trees that are grown on rows of the same data,
  * and a node orders its own rows by their position in that order, in which
  * rows with the same value keep the sequence of the data. The tree is
  * therefore the one that classificationTree() grows on a data frame with
@@ -219,6 +220,7 @@ void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &mono
  * @param X A DataFrame containing the feature data, which has passed checkGrowArguments() (utils.h).
  * @param labels The class labels, a factor without missing values, one per row of `X`.
  * @param rows The rows of `X` to grow the tree on, counted from 0 and in increasing order. At least one row.
+ * @param sortedColumns The sorted orderings of the columns of `X`, computed with the same `monotoneCols`.
  * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
  * @param minLeafSize The minimum number of samples required in a leaf node.
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
@@ -228,6 +230,7 @@ Rcpp::List growClassificationTree(
     const Rcpp::DataFrame &X,
     const Rcpp::IntegerVector &labels,
     const std::deque<size_t> &rows,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const bool verbose

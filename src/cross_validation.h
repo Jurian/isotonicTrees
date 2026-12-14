@@ -5,7 +5,8 @@
 // monotone by ICT on the state of ict.h, so that no tree object is built per
 // step. cvErrors() runs all folds in one call: for every fold it grows a tree
 // on the rows of the fold, computes its pruning sequence, sends the left-out
-// rows down the tree and adds up their errors for every step. cvFoldErrors()
+// rows down the tree and adds up their errors for every step. sequenceTable()
+// describes the monotone tree of every step of a sequence. cvFoldErrors()
 // gives the errors of the left-out rows of one fold for a tree that the
 // caller grew, and growOnRows() grows a tree on some of the rows of the data.
 // Both serve the tests. The implementation is in cross_validation.cpp.
@@ -215,6 +216,40 @@ Rcpp::List cvErrors(
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
     const Rcpp::NumericVector &at,
+    const Rcpp::RObject &solver,
+    const bool direct);
+
+/**
+ * @brief Describe the monotone tree of every step of a pruning sequence.
+ *
+ * For every step of the sequence the tree is cut back at the complexity of
+ * the step and made monotone by a SequenceTree. The function gives the number
+ * of leaves of that tree and its error on the training data: the mean
+ * absolute error for a classification tree, from the class counts and the
+ * labels of its leaves, and the mean squared error for a regression tree,
+ * from the squared error of every leaf around its mean and the distance of
+ * its value from that mean. These are the leaves and the error of the tree
+ * of pruneTree() and ict() in R, without a tree object per step.
+ *
+ * @param tree A grown tree, an object of class `isotonicTree` before
+ *   relabelling, as the constructor of SequenceTree uses it. Of a regression
+ *   tree the function also uses the column `sse` of `nodes`.
+ * @param pruneAlpha Per row of the node table the complexity at which the
+ *   node becomes a leaf, `NA` for a leaf of the grown tree, as
+ *   pruneSequence() returns it.
+ * @param stepAlpha The complexities of the steps of the pruning sequence, in
+ *   increasing order.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @param direct The version of ICT for a classification tree, as in
+ *   ictRounds(). Not used for a regression tree.
+ * @return A list with, per step, `leaves`, the number of leaves of the
+ *   monotone tree, and `error`, its error on the training data.
+ */
+Rcpp::List sequenceTable(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha,
     const Rcpp::RObject &solver,
     const bool direct);
 

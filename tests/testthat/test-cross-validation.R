@@ -219,3 +219,76 @@ test_that("wrong input to cvErrors() is refused", {
   expect_error(cvErrors(X, as.character(y), rep(1:2, 3), TRUE, 1, 0, NULL, TRUE), "factor or a numeric")
   expect_error(cvErrors(X, c(1, 2, NA, 4, 5, 6), rep(1:2, 3), TRUE, 1, 0, NULL, TRUE), "missing or infinite")
 })
+
+# sequenceTable() describes the monotone tree of every step of a sequence in
+# one call. It must give the leaves and the training error of the tree
+# objects that pruneTree() and ict() make per step.
+
+# The error of a tree on its training data. For a classification tree it is
+# the mean absolute error, from the class counts and labels of its leaves. For
+# a regression tree it is the mean squared error, from the squared error of
+# every leaf around its mean and the distance of its value from that mean.
+treeError <- function(tree) {
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  if (identical(tree$type, "regression")) {
+    grown <- if (is.null(leaves$grownValue)) leaves$value else leaves$grownValue
+    return(sum(leaves$sse + leaves$n * (leaves$value - grown)^2) / sum(leaves$n))
+  }
+  counts <- as.matrix(leaves[paste0("n_", tree$classes)])
+  sum(counts * abs(outer(as.integer(leaves$label), seq_along(tree$classes), "-"))) / sum(counts)
+}
+
+# The leaves and the error of every step, with one tree object per step
+tableInR <- function(sequence, solver, method) {
+  regression <- identical(sequence$tree$type, "regression")
+  trees <- lapply(sequence$steps$alpha, function(alpha) {
+    pruned <- pruneTree(sequence, alpha)
+    if (regression) ict(pruned, solver = solver) else ict(pruned, solver = solver, method = method)
+  })
+  list(leaves = vapply(trees, function(t) sum(t$nodes$leaf), integer(1)),
+       error = vapply(trees, treeError, numeric(1)))
+}
+
+tableInOneCall <- function(sequence, solver, method) {
+  sequenceTable(sequence$tree, sequence$pruneAlpha, sequence$steps$alpha, if (is.function(solver)) solver else NULL,
+                method == "direct")
+}
+
+test_that("one call describes the monotone tree of every step of a classification tree", {
+  skipWithout("MASS")
+  for (name in c("boston", "cpus", "rooms")) {
+    sequence <- pruneSequence(benchmarks[[name]]$tree)
+    for (method in c("direct", "original")) {
+      expect_identical(tableInOneCall(sequence, "maxflow", method), tableInR(sequence, "maxflow", method))
+    }
+    expect_identical(tableInOneCall(sequence, solverInR, "direct"), tableInR(sequence, solverInR, "direct"))
+  }
+})
+
+test_that("one call describes the monotone tree of every step of a regression tree", {
+  set.seed(61)
+  n <- 500
+  X <- data.frame(a = runif(n), b = runif(n), c = runif(n), f = factor(sample(c("a", "b", "c"), n, replace = TRUE)))
+  y <- X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = 0.5)
+  for (monotone in list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE, FALSE))) {
+    sequence <- pruneSequence(regressionTree(X, y, monotone, 6))
+    for (solver in list("maxflow", solverInR)) {
+      expect_identical(tableInOneCall(sequence, solver, "direct"), tableInR(sequence, solver, "direct"))
+    }
+  }
+})
+
+test_that("the table of selectTree() holds the leaves and the error of every step and the selected tree", {
+  skipWithout("MASS")
+  sequence <- pruneSequence(boston.tree)
+  set.seed(67)
+  selected <- selectTree(sequence, boston.X, boston.y, folds = 5)
+  prune <- selected$control$prune
+  expected <- tableInR(sequence, "maxflow", "direct")
+  expect_identical(prune$table$ictLeaves, expected$leaves)
+  expect_identical(prune$table$error, expected$error)
+  built <- ict(pruneTree(sequence, prune$alpha))
+  built$control$prune <- prune
+  expect_identical(selected, built)
+  expect_identical(sum(selected$nodes$leaf), prune$table$ictLeaves[prune$table$selected])
+})

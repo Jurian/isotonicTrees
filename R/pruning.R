@@ -274,8 +274,11 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   # overflow while the errors are ordinary numbers
   cvError <- meanShare * cv$scale * cv$scale
   cvSE <- seShare * cv$scale * cv$scale
-  ictTrees <- lapply(steps$alpha, function(alpha) ictWith(pruneTree(sequence, alpha), solver, ictMethod))
-  result <- ictTrees[[selected]]
+  # The monotone tree of every step is described in one call, and only the
+  # selected one is built as a tree object
+  described <- sequenceTable(tree, sequence$pruneAlpha, steps$alpha, if (is.function(solver)) solver else NULL,
+                             ictMethod == "direct")
+  result <- ictWith(pruneTree(sequence, steps$alpha[selected]), solver, ictMethod)
   result$control$prune <- list(
     method = "cv",
     folds = folds,
@@ -285,26 +288,12 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
     table = data.frame(
       alpha = steps$alpha,
       leaves = steps$leaves,
-      ictLeaves = vapply(ictTrees, function(t) sum(t$nodes$leaf), integer(1)),
-      error = vapply(ictTrees, function(t) treeError(t), numeric(1)),
+      ictLeaves = described$leaves,
+      error = described$error,
       cvError = cvError,
       cvSE = cvSE,
       selected = seq_len(nSteps) == selected
     )
   )
   result
-}
-
-# The error of a tree on its training data. For a classification tree it is
-# the mean absolute error, from the class counts and labels of its leaves. For
-# a regression tree it is the mean squared error, from the squared error of
-# every leaf around its mean and the distance of its value from that mean.
-treeError <- function(tree) {
-  leaves <- tree$nodes[tree$nodes$leaf, ]
-  if (treeType(tree) == "regression") {
-    grown <- if (is.null(leaves$grownValue)) leaves$value else leaves$grownValue
-    return(sum(leaves$sse + leaves$n * (leaves$value - grown)^2) / sum(leaves$n))
-  }
-  counts <- as.matrix(leaves[paste0("n_", tree$classes)])
-  sum(counts * abs(outer(as.integer(leaves$label), seq_along(tree$classes), "-"))) / sum(counts)
 }

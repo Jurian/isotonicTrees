@@ -43,6 +43,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sequenceTable
+Rcpp::List sequenceTable(const Rcpp::List& tree, const Rcpp::NumericVector& pruneAlpha, const Rcpp::NumericVector& stepAlpha, const Rcpp::RObject& solver, const bool direct);
+RcppExport SEXP _isotonicTrees_sequenceTable(SEXP treeSEXP, SEXP pruneAlphaSEXP, SEXP stepAlphaSEXP, SEXP solverSEXP, SEXP directSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type pruneAlpha(pruneAlphaSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type stepAlpha(stepAlphaSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type solver(solverSEXP);
+    Rcpp::traits::input_parameter< const bool >::type direct(directSEXP);
+    rcpp_result_gen = Rcpp::wrap(sequenceTable(tree, pruneAlpha, stepAlpha, solver, direct));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cvFoldErrors
 Rcpp::NumericMatrix cvFoldErrors(const Rcpp::List& tree, const Rcpp::NumericVector& pruneAlpha, const Rcpp::NumericVector& stepAlpha, const Rcpp::NumericVector& at, const Rcpp::IntegerVector& leafRow, const Rcpp::NumericVector& response, const Rcpp::RObject& solver, const bool direct);
 RcppExport SEXP _isotonicTrees_cvFoldErrors(SEXP treeSEXP, SEXP pruneAlphaSEXP, SEXP stepAlphaSEXP, SEXP atSEXP, SEXP leafRowSEXP, SEXP responseSEXP, SEXP solverSEXP, SEXP directSEXP) {
@@ -239,6 +254,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 5},
     {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 8},
+    {"_isotonicTrees_sequenceTable", (DL_FUNC) &_isotonicTrees_sequenceTable, 5},
     {"_isotonicTrees_cvFoldErrors", (DL_FUNC) &_isotonicTrees_cvFoldErrors, 8},
     {"_isotonicTrees_growOnRows", (DL_FUNC) &_isotonicTrees_growOnRows, 5},
     {"_isotonicTrees_ictRounds", (DL_FUNC) &_isotonicTrees_ictRounds, 3},

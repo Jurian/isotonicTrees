@@ -4,7 +4,7 @@
 // declared and documented in class_defs.h.
 //
 // FeatureSpace holds the bounds of one feature within a node. SortedColumns
-// computes the ascending row order of every ordered column once per tree, so
+// computes the ascending row order of every ordered column once per data set, so
 // that the split search can walk a column without sorting it again. Unordered
 // factors have no such order and are skipped. SplitPoint stores a candidate
 // split together with the rows of its two children. Node stores the place of a

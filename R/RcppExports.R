@@ -84,6 +84,10 @@ cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct) 
     .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct)
 }
 
+sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
+    .Call(`_isotonicTrees_sequenceTable`, tree, pruneAlpha, stepAlpha, solver, direct)
+}
+
 cvFoldErrors <- function(tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct) {
     .Call(`_isotonicTrees_cvFoldErrors`, tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct)
 }

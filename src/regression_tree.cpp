@@ -37,10 +37,11 @@ RegressionEnv::RegressionEnv(
     const Rcpp::DataFrame &X,
     const Rcpp::NumericVector &standardized,
     const Rcpp::NumericVector &response,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const bool verbose)
-  : Env<REALSXP>(X, standardized, monotoneCols, minLeafSize, 0, verbose), response(response) {}
+  : Env<REALSXP>(X, standardized, sortedColumns, monotoneCols, minLeafSize, 0, verbose), response(response) {}
 
 std::vector<double> RegressionEnv::emptySummary() const {
   return std::vector<double>(3, 0.0);
@@ -254,13 +255,16 @@ Rcpp::List regressionTree(
   std::deque<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
-  return growRegressionTree(X, response, rows, monotoneCols, leafSize, verbose);
+  const SortedColumns sortedColumns(X, monotoneCols);
+
+  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose);
 }
 
 Rcpp::List growRegressionTree(
     const Rcpp::DataFrame &X,
     const Rcpp::NumericVector &response,
     const std::deque<size_t> &rows,
+    const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
     const bool verbose) {
@@ -314,7 +318,7 @@ Rcpp::List growRegressionTree(
     standardized[row] = deviationScale > 0.0 ? (response[row] - mean) / deviationScale : 0.0;
   }
 
-  RegressionEnv localEnv(X, standardized, response, monotoneCols, minLeafSize, verbose);
+  RegressionEnv localEnv(X, standardized, response, sortedColumns, monotoneCols, minLeafSize, verbose);
   env = &localEnv;
 
   std::vector<FeatureSpace> featureSpaces(nFeatures);
