@@ -148,6 +148,28 @@ std::vector<double> ictValues(
     const std::vector<double>* relabelled = nullptr);
 
 /**
+ * @brief Run ICT on the state of a regression tree for a quantile.
+ *
+ * As ictValues(), with the monotone quantiles of the responses of the leaves
+ * (solveIsotonicQuantiles() of isotonic_quantiles.h) in the place of the
+ * isotonic regression of the leaf means. Two sibling leaves are merged when
+ * their values are equal, and the merged node keeps that value and receives
+ * the responses of both.
+ *
+ * @param state The state of the tree, which is updated.
+ * @param value The fitted value of the node in every row.
+ * @param observations The responses of the leaf in every row in increasing
+ *   order. They are moved to a merged node, so the vector describes the
+ *   leaves of the tree after the rounds.
+ * @param percent The level of the quantile in hundredths, from 1 to 99.
+ * @return The fitted value of the node in every row after the rounds.
+ */
+std::vector<double> ictQuantiles(
+    IctState &state,
+    const std::vector<double> &value,
+    std::vector<std::vector<double>> &observations,
+    const int percent);
+/**
  * @brief Run the ICT algorithm on a tree.
  *
  * While the tree violates monotonicity, the leaves are relabelled with

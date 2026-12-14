@@ -46,6 +46,8 @@
 #include <vector>
 #include "ict.h"
 #include "relabel.h"
+#include "isotonic_quantiles.h"
+#include "quantile_tree.h"
 
 void sortPairs(std::vector<std::pair<int, int>> &pairs) {
   std::sort(pairs.begin(), pairs.end());
@@ -379,6 +381,47 @@ std::vector<double> ictValues(
   return valueOf;
 }
 
+std::vector<double> ictQuantiles(
+    IctState &state,
+    const std::vector<double> &value,
+    std::vector<std::vector<double>> &observations,
+    const int percent) {
+
+  std::vector<double> valueOf(value);
+
+  runRounds(
+    state,
+    [&](const int a, const int b) { return valueOf[a] > valueOf[b]; },
+    [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+      // The responses are lent to the solver and taken back
+      std::vector<std::vector<double>> groups(leafRows.size());
+      for (size_t l = 0; l < leafRows.size(); l++) {
+        groups[l].swap(observations[leafRows[l]]);
+      }
+      const std::vector<double> newValues = solveIsotonicQuantiles(groups, leafPairs, percent);
+      for (size_t l = 0; l < leafRows.size(); l++) {
+        valueOf[leafRows[l]] = newValues[l];
+        groups[l].swap(observations[leafRows[l]]);
+      }
+    },
+    [&](const int l, const int r) { return valueOf[l] == valueOf[r]; },
+    [&](const int k) {
+      // The merged node keeps the value that its two children share, and
+      // takes over their responses
+      const int l = state.leftRow[k];
+      const int r = state.rightRow[k];
+      valueOf[k] = valueOf[l];
+      observations[k].resize(observations[l].size() + observations[r].size());
+      std::merge(observations[l].begin(), observations[l].end(), observations[r].begin(), observations[r].end(),
+                 observations[k].begin());
+      std::vector<double>().swap(observations[l]);
+      std::vector<double>().swap(observations[r]);
+    }
+  );
+
+  return valueOf;
+}
+
 // [[Rcpp::export]]
 Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
 
@@ -407,7 +450,19 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
     Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
 
   IctState state = readState(tree);
-  const std::vector<double> valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size, solver);
+
+  // A tree for a quantile is relabelled from the responses of its leaves
+  std::vector<double> valueOf;
+  const int percent = treePercent(tree);
+  if (percent > 0) {
+    if (!solver.isNULL()) {
+      Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
+    }
+    std::vector<std::vector<double>> observations = leafObservations(tree);
+    valueOf = ictQuantiles(state, std::vector<double>(value.begin(), value.end()), observations, percent);
+  } else {
+    valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size, solver);
+  }
 
   Rcpp::List result = stateResult(state);
   result["value"] = Rcpp::NumericVector(valueOf.begin(), valueOf.end());

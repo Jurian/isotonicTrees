@@ -87,8 +87,8 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE,
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0) {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles)
 }
 
 sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
@@ -109,6 +109,10 @@ ictRounds <- function(tree, solver, direct) {
 
 ictRoundsRegression <- function(tree, solver) {
     .Call(`_isotonicTrees_ictRoundsRegression`, tree, solver)
+}
+
+isotonicQuantiles <- function(observations, pairs, level) {
+    .Call(`_isotonicTrees_isotonicQuantiles`, observations, pairs, level)
 }
 
 #' Isotonic regression on a partial order
@@ -239,6 +243,10 @@ prunedRows <- function(parentRow, internal) {
 #'   squared error of the tree, summed over its observations, by at least
 #'   this share of that of the root. The default 0 makes every split that
 #'   lowers the squared error of its node.
+#' @param quantiles `NULL` for a tree whose fitted values are means, or a
+#'   quantile level, a multiple of 0.01 from 0.01 to 0.99, for a tree whose
+#'   fitted values are that quantile of the response: 0.5 gives medians. The
+#'   tree is grown on the squared error in both cases.
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -268,6 +276,19 @@ prunedRows <- function(parentRow, internal) {
 #'   a factor.
 #'
 #'   `control` is a list with the settings the tree was grown with.
+#'
+#'   A tree for a quantile differs in three ways. `value` is the quantile of
+#'   the response over the observations of the node: the smallest observation
+#'   with at least the share `quantiles` of the observations at or below it,
+#'   as `quantile(type = 1)` gives it. The column `loss` takes the place of
+#'   `sse` and holds the pinball loss of the node around that value: the sum
+#'   over its observations \eqn{y} of \eqn{\tau (y - q)} for \eqn{y \ge q} and
+#'   \eqn{(1 - \tau)(q - y)} for \eqn{y < q}, with \eqn{q} the value and
+#'   \eqn{\tau} the level, which is half the absolute error at the level 0.5.
+#'   The tree further holds `quantiles`, the level, and `training`, a list
+#'   with the response `y` of every training row and the `leaf` of the grown
+#'   tree that the row fell in, from which [relabel()] and [ict()] compute
+#'   monotone quantiles.
 #' @seealso [classificationTree()] for a response with ordered classes,
 #'   [print.isotonicTree()] for a compact view of the tree.
 #' @examples
@@ -278,8 +299,8 @@ prunedRows <- function(parentRow, internal) {
 #' # The leaves that break the monotone order
 #' monotoneViolations(grown)
 #' @export
-regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0) {
-    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
+regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL) {
+    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles)
 }
 
 relabelLeaves <- function(tree, solver) {

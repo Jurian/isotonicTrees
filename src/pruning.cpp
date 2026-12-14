@@ -298,7 +298,9 @@ Rcpp::List pruningSequence(const Rcpp::List &tree) {
 Rcpp::List pruningSequenceRegression(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::NumericVector sse = nodes["sse"];
+  // A tree for a quantile has the pinball loss of every node in the place
+  // of its squared error
+  const Rcpp::NumericVector sse = nodes.containsElementNamed("loss") ? nodes["loss"] : nodes["sse"];
   const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
   const Rcpp::IntegerVector parent = nodes["parent"];
   const int nNodes = sse.length();
@@ -310,7 +312,7 @@ Rcpp::List pruningSequenceRegression(const Rcpp::List &tree) {
   double rootError = 0.0;
   for (int k = 0; k < nNodes; k++) {
     if (!R_FINITE(sse[k]) || sse[k] < 0.0) {
-      Rcpp::stop("The node table holds a squared error that is missing or negative.");
+      Rcpp::stop("The node table holds an error that is missing or negative.");
     }
     nodeError[k] = sse[k];
     if (parent[k] == NA_INTEGER) {

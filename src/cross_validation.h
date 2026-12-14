@@ -46,6 +46,15 @@ public:
   bool regression;
 
   /**
+   * @brief Of a regression tree: the level of its quantile in hundredths, or 0 for a tree of means.
+   */
+  int percent;
+
+  /**
+   * @brief Of a tree for a quantile: the responses of every leaf of the grown tree in increasing order, per row.
+   */
+  std::vector<std::vector<double>> grownObservations;
+  /**
    * @brief After cutBack(): per row of the node table the row of the leaf of the monotone tree that the node is or falls in.
    *
    * The rows count from 0. An internal node of the monotone tree has -1.
@@ -185,6 +194,8 @@ private:
   /**
    * @brief Of a regression tree: the isotonic regression of the leaf means of the tree that was cut back, per row.
    *
+   * Not used for a tree for a quantile.
+   *
    * The values of the leaves in `fitLeaves` after relabelling and before the
    * pruning of ICT. They are kept from one step to the next, see updateFit().
    */
@@ -313,6 +324,10 @@ private:
  *   depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the
  *   cost of the root of its tree, from 0 to 1.
+ * @param quantiles `NULL` for trees of means, or the quantile level of the
+ *   trees, as for regressionTree(). The error of a row is then the pinball
+ *   loss as a share of the range of the response, and `scale` is to be
+ *   applied once.
  * @return A list with, per complexity in `at`, `total`, the sum of the errors
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a
@@ -329,7 +344,8 @@ Rcpp::List cvErrors(
     const Rcpp::RObject &solver,
     const bool direct,
     const Rcpp::RObject &maxDepth,
-    const double minImprovement);
+    const double minImprovement,
+    const Rcpp::RObject &quantiles);
 
 /**
  * @brief Describe the monotone tree of every step of a pruning sequence.

@@ -258,7 +258,7 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   minImprovement <- if (is.null(tree$control$minImprovement)) 0 else tree$control$minImprovement
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
                  if (is.function(solver)) solver else NULL, ictMethod == "direct",
-                 tree$control$maxDepth, minImprovement)
+                 tree$control$maxDepth, minImprovement, tree$quantiles)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of
@@ -275,8 +275,14 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   selected <- max(which(meanShare <= threshold + if (regression) margin / n else 1e-12))
   # The shares are multiplied by the range twice, since its square can
   # overflow while the errors are ordinary numbers
-  cvError <- meanShare * cv$scale * cv$scale
-  cvSE <- seShare * cv$scale * cv$scale
+  cvError <- meanShare * cv$scale
+  cvSE <- seShare * cv$scale
+  # The pinball loss of a tree for a quantile is in the unit of the response,
+  # so its shares are multiplied by the range once
+  if (is.null(tree$quantiles)) {
+    cvError <- cvError * cv$scale
+    cvSE <- cvSE * cv$scale
+  }
   # The monotone tree of every step is described in one call, and only the
   # selected one is built as a tree object
   described <- sequenceTable(tree, sequence$pruneAlpha, steps$alpha, if (is.function(solver)) solver else NULL,

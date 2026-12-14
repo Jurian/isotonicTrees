@@ -352,7 +352,7 @@ plotPruning <- function(tree, main) {
   old <- par(mar = c(4.5, 4.5, 5, 9), xpd = FALSE)
   on.exit(par(old))
   plot(NA, xlim = range(table$leaves) + c(-0.5, 0.5), ylim = limits, xlab = "Leaves before ICT",
-       ylab = if (treeType(tree) == "regression") "Mean squared error" else "Mean absolute error", main = "", axes = FALSE, col.lab = quietColour)
+       ylab = if (!is.null(tree$quantiles)) "Mean pinball loss" else if (treeType(tree) == "regression") "Mean squared error" else "Mean absolute error", main = "", axes = FALSE, col.lab = quietColour)
   title(main, line = 3.2)
   axis(1, at = table$leaves, col = quietColour, col.axis = quietColour, las = 1)
   axis(2, col = quietColour, col.axis = quietColour, las = 1)

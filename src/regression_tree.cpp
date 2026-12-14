@@ -29,6 +29,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include "quantile_tree.h"
+#include "isotonic_quantiles.h"
+#include "prediction.h"
 #include "regression_tree.h"
 
 static RegressionEnv* env;
@@ -85,6 +88,18 @@ double RegressionEnv::levelKey(const std::vector<double> &summary) const {
 
 std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::vector<size_t> &bucket) const {
   const size_t n = bucket.size();
+
+  // A tree for a quantile reports the quantile and the pinball loss around it
+  if (this->percent > 0) {
+    std::vector<double> sorted;
+    sorted.reserve(n);
+    for (size_t row : bucket) {
+      sorted.push_back(this->response[row]);
+    }
+    std::sort(sorted.begin(), sorted.end());
+    const double quantile = lowerQuantile(sorted, this->percent);
+    return {{"value", quantile}, {"sse", pinballLoss(sorted, quantile, this->percent)}};
+  }
 
   double sum = 0.0;
   double lowest = this->response[bucket.front()];
@@ -203,6 +218,10 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 //'   squared error of the tree, summed over its observations, by at least
 //'   this share of that of the root. The default 0 makes every split that
 //'   lowers the squared error of its node.
+//' @param quantiles `NULL` for a tree whose fitted values are means, or a
+//'   quantile level, a multiple of 0.01 from 0.01 to 0.99, for a tree whose
+//'   fitted values are that quantile of the response: 0.5 gives medians. The
+//'   tree is grown on the squared error in both cases.
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
@@ -232,6 +251,19 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 //'   a factor.
 //'
 //'   `control` is a list with the settings the tree was grown with.
+//'
+//'   A tree for a quantile differs in three ways. `value` is the quantile of
+//'   the response over the observations of the node: the smallest observation
+//'   with at least the share `quantiles` of the observations at or below it,
+//'   as `quantile(type = 1)` gives it. The column `loss` takes the place of
+//'   `sse` and holds the pinball loss of the node around that value: the sum
+//'   over its observations \eqn{y} of \eqn{\tau (y - q)} for \eqn{y \ge q} and
+//'   \eqn{(1 - \tau)(q - y)} for \eqn{y < q}, with \eqn{q} the value and
+//'   \eqn{\tau} the level, which is half the absolute error at the level 0.5.
+//'   The tree further holds `quantiles`, the level, and `training`, a list
+//'   with the response `y` of every training row and the `leaf` of the grown
+//'   tree that the row fell in, from which [relabel()] and [ict()] compute
+//'   monotone quantiles.
 //' @seealso [classificationTree()] for a response with ordered classes,
 //'   [print.isotonicTree()] for a compact view of the tree.
 //' @examples
@@ -250,7 +282,8 @@ Rcpp::List regressionTree(
     const double minLeafSize,
     const bool verbose = false,
     const Rcpp::RObject &maxDepth = R_NilValue,
-    const double minImprovement = 0.0) {
+    const double minImprovement = 0.0,
+    const Rcpp::RObject &quantiles = R_NilValue) {
 
   // The response arrives as a general object, so that anything but a plain
   // vector of numbers gets this message
@@ -262,13 +295,14 @@ Rcpp::List regressionTree(
 
   const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
   const double depth = checkStoppingRules(maxDepth, minImprovement);
+  const int percent = quantilesPercent(quantiles);
 
   std::vector<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
   const SortedColumns sortedColumns(X, monotoneCols);
 
-  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement);
+  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement, percent);
 }
 
 Rcpp::List growRegressionTree(
@@ -280,7 +314,8 @@ Rcpp::List growRegressionTree(
     const size_t minLeafSize,
     const bool verbose,
     const double maxDepth,
-    const double minImprovement) {
+    const double minImprovement,
+    const int percent) {
 
   const size_t nRows = rows.size();
   const size_t nFeatures = X.ncol();
@@ -336,6 +371,7 @@ Rcpp::List growRegressionTree(
 
   // The stopping rules. The required gain of a split is a share of the cost
   // of the root over all rows of the tree.
+  localEnv.percent = percent;
   localEnv.maxDepth = maxDepth;
   localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
 
@@ -358,7 +394,7 @@ Rcpp::List growRegressionTree(
   }
 
   columns["value"] = value;
-  columns["sse"] = sse;
+  columns[percent > 0 ? "loss" : "sse"] = sse;
 
   Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
   monotone.names() = X.names();
@@ -375,6 +411,19 @@ Rcpp::List growRegressionTree(
     Rcpp::Named("maxDepth") = maxDepth,
     Rcpp::Named("minImprovement") = minImprovement
   );
+
+  // A tree for a quantile keeps the response and the leaf of every row that
+  // it was grown on, since a quantile cannot be computed from sums. The rows
+  // of the node table follow the node numbers, counted from 1.
+  if (percent > 0) {
+    const std::vector<int> leafRow = leafRowsOf(result, X, rows);
+    Rcpp::IntegerVector grownLeaf(X.nrow(), NA_INTEGER);
+    for (size_t i = 0; i < rows.size(); i++) {
+      grownLeaf[rows[i]] = leafRow[i] + 1;
+    }
+    result["quantiles"] = percent / 100.0;
+    result["training"] = Rcpp::List::create(Rcpp::Named("leaf") = grownLeaf, Rcpp::Named("y") = response);
+  }
   result.attr("class") = "isotonicTree";
 
   env = nullptr;

@@ -42,6 +42,8 @@
 #include "relabel.h"
 #include "isotonic_regression.h"
 #include "order_reduction.h"
+#include "isotonic_quantiles.h"
+#include "quantile_tree.h"
 
 /**
  * @brief Run a solver written in R and check its result.
@@ -444,7 +446,23 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
     leafPairs.emplace_back(positionOf[lower[p]], positionOf[upper[p]]);
   }
 
-  const std::vector<double> newValue = monotoneValues(leafValues, leafSizes, leafPairs, solver);
+  // A tree for a quantile gets the monotone quantiles of the responses of
+  // its leaves, a tree of means the isotonic regression of the leaf means
+  std::vector<double> newValue;
+  const int percent = treePercent(tree);
+  if (percent > 0) {
+    if (!solver.isNULL()) {
+      Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
+    }
+    std::vector<std::vector<double>> observations = leafObservations(tree);
+    std::vector<std::vector<double>> groups(nLeaves);
+    for (size_t l = 0; l < nLeaves; l++) {
+      groups[l].swap(observations[leafRows[l]]);
+    }
+    newValue = solveIsotonicQuantiles(groups, leafPairs, percent);
+  } else {
+    newValue = monotoneValues(leafValues, leafSizes, leafPairs, solver);
+  }
 
   // Internal nodes keep their value
   Rcpp::NumericVector result = Rcpp::clone(value);

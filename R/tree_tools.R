@@ -145,6 +145,9 @@ print.isotonicTree <- function(x, ...) {
     cat("Classes:", paste(x$classes, collapse = " < "), "\n")
   }
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
+  if (!is.null(x$quantiles)) {
+    cat("Fitted values: the quantile at level", x$quantiles, "\n")
+  }
   violations <- violatingPairs(x)
   cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
   relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
@@ -172,7 +175,7 @@ print.isotonicTree <- function(x, ...) {
   if (!all(is.na(nodes$splitValue))) columns <- c(columns, "splitValue")
   if (!all(is.na(nodes$splitLevels))) columns <- c(columns, "splitLevels")
   if (regression) {
-    columns <- c(columns, "value", if (relabelled) "grownValue", "sse")
+    columns <- c(columns, "value", if (relabelled) "grownValue", "sse", "loss")
   } else {
     columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
   }
@@ -182,7 +185,7 @@ print.isotonicTree <- function(x, ...) {
   # The values and squared errors of a regression tree are shown with four
   # significant digits each, so that the table stays readable when they span
   # many orders of magnitude
-  for (column in intersect(c("value", "grownValue", "sse"), columns)) {
+  for (column in intersect(c("value", "grownValue", "sse", "loss"), columns)) {
     shown[[column]] <- formatValues(shown[[column]])
   }
 

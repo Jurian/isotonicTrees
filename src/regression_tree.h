@@ -39,6 +39,14 @@ public:
   const Rcpp::NumericVector &response;
 
   /**
+   * @brief The level of the quantile that the nodes report, in hundredths, or 0 for the mean.
+   *
+   * The grower sets it. The split search works on the squared error in both
+   * cases.
+   */
+  int percent = 0;
+
+  /**
    * @brief Constructs the environment of a regression tree.
    *
    * @param X The DataFrame representing the feature matrix.
@@ -119,10 +127,13 @@ public:
   /**
    * @brief Calculates the mean and the sum of squared errors of a given bucket.
    *
-   * Both are computed from the response as it was given.
+   * Both are computed from the response as it was given. With a quantile
+   * level in `percent` the value is the lower sample quantile of the response
+   * (lowerQuantile() of isotonic_quantiles.h) and the error is the total
+   * pinball loss around it.
    *
    * @param bucket A vector of size_t representing the indices of the samples in the bucket.
-   * @return A map with keys "value" and "sse" containing the mean of the response and the sum of squared deviations from that mean, respectively.
+   * @return A map with keys "value" and "sse" containing the mean of the response and the sum of squared deviations from that mean, respectively, or the quantile and the pinball loss.
    */
   std::map<std::string, double> calculateNodeStats(const std::vector<size_t> &bucket) const override;
 };
@@ -139,12 +150,17 @@ public:
   /**
    * @brief The fitted value of this node: the mean of the response over its rows.
    *
-   * The mean minimizes the squared error.
+   * The mean minimizes the squared error. In a tree for a quantile the value
+   * is that quantile of the response over the rows, which minimizes the
+   * pinball loss.
    */
   double value;
 
   /**
    * @brief The sum of squared deviations of the response from the fitted value of this node.
+   *
+   * In a tree for a quantile it holds the total pinball loss around the
+   * fitted value.
    */
   double sse;
 
@@ -193,6 +209,7 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
  * @param maxDepth The largest depth of a node, with the root at depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, from 0 to 1.
+ * @param quantiles `NULL` for a tree of means, or the level of the quantile that the nodes report, which must pass quantilesPercent() (quantile_tree.h).
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List regressionTree(
@@ -202,7 +219,8 @@ Rcpp::List regressionTree(
     const double minLeafSize,
     const bool verbose,
     const Rcpp::RObject &maxDepth,
-    const double minImprovement
+    const double minImprovement,
+    const Rcpp::RObject &quantiles
 );
 
 /**
@@ -229,6 +247,7 @@ Rcpp::List regressionTree(
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
  * @param maxDepth The largest depth of a node, with the root at depth 0, which has passed checkStoppingRules() (utils.h). Infinite for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, which has passed checkStoppingRules(). The root is the node of the given rows.
+ * @param percent The level of the quantile that the nodes report, in hundredths, or 0 for the mean. A tree for a quantile has the column `loss` in the place of `sse` and the elements `quantiles` and `training` (quantile_tree.h); the rows that are not given have no leaf there.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List growRegressionTree(
@@ -240,7 +259,8 @@ Rcpp::List growRegressionTree(
     const size_t minLeafSize,
     const bool verbose,
     const double maxDepth = R_PosInf,
-    const double minImprovement = 0.0
+    const double minImprovement = 0.0,
+    const int percent = 0
 );
 
 #endif // REGRESSION_TREE_H

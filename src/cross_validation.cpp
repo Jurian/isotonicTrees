@@ -46,6 +46,8 @@
 #include "prediction.h"
 #include "pruning.h"
 #include "relabel.h"
+#include "isotonic_quantiles.h"
+#include "quantile_tree.h"
 
 SequenceTree::SequenceTree(
     const Rcpp::List &tree,
@@ -86,7 +88,15 @@ SequenceTree::SequenceTree(
     this->grownValue.assign(value.begin(), value.end());
     this->mean = nodes.containsElementNamed("grownValue") ? Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
     this->size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+    this->percent = treePercent(tree);
+    if (this->percent > 0) {
+      if (!solver.isNULL()) {
+        Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
+      }
+      this->grownObservations = leafObservations(tree);
+    }
   } else {
+    this->percent = 0;
     const Rcpp::CharacterVector classes = tree["classes"];
     const Rcpp::IntegerVector label = nodes["label"];
     this->grownLabel.assign(label.begin(), label.end());
@@ -140,7 +150,22 @@ void SequenceTree::cutBack(const double complexity) {
   }
   sortPairs(state.pairs);
 
-  if (this->regression) {
+  if (this->regression && this->percent > 0) {
+    // The responses of every leaf of the tree that was cut back: those of
+    // the leaves of the grown tree that it holds
+    std::vector<std::vector<double>> observations(this->nNodes);
+    for (int k = 0; k < this->nNodes; k++) {
+      if (!this->grown.isLeaf[k]) continue;
+      std::vector<double> &target = observations[this->leafOf[k]];
+      target.insert(target.end(), this->grownObservations[k].begin(), this->grownObservations[k].end());
+    }
+    for (int k = 0; k < this->nNodes; k++) {
+      if (state.kept[k] && state.isLeaf[k] && !this->grown.isLeaf[k]) {
+        std::sort(observations[k].begin(), observations[k].end());
+      }
+    }
+    this->valueOf = ictQuantiles(state, this->grownValue, observations, this->percent);
+  } else if (this->regression) {
     // The built-in solver is exact, so its solution can be carried from step
     // to step. A solver written in R relabels every tree on its own.
     if (this->solver.isNULL()) {
@@ -400,7 +425,8 @@ Rcpp::List cvErrors(
     const Rcpp::RObject &solver,
     const bool direct,
     const Rcpp::RObject &maxDepth = R_NilValue,
-    const double minImprovement = 0.0) {
+    const double minImprovement = 0.0,
+    const Rcpp::RObject &quantiles = R_NilValue) {
 
   const bool regression = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
   if (!Rf_isFactor(y) && !regression) {
@@ -408,6 +434,11 @@ Rcpp::List cvErrors(
   }
   const size_t leafSize = checkGrowArguments(X, Rf_xlength(y), monotoneCols, minLeafSize);
   const double depth = checkStoppingRules(maxDepth, minImprovement);
+  const int percent = quantilesPercent(quantiles);
+  if (percent > 0 && !regression) {
+    Rcpp::stop("quantiles needs a numeric response.");
+  }
+  const double level = percent / 100.0;
   const R_xlen_t nRows = X.nrow();
 
   if (fold.length() != nRows) {
@@ -474,7 +505,7 @@ Rcpp::List cvErrors(
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
     const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement)
+      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percent)
       : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
@@ -492,7 +523,11 @@ Rcpp::List cvErrors(
         if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
 
         double error;
-        if (regression) {
+        if (percent > 0) {
+          // The pinball loss, as a share of the range of the response
+          const double difference = (response[out[i]] - steps.valueOf[leaf]) / scale;
+          error = difference >= 0.0 ? level * difference : (level - 1.0) * difference;
+        } else if (regression) {
           const double difference = (steps.valueOf[leaf] - response[out[i]]) / scale;
           error = difference * difference;
         } else {
@@ -536,7 +571,9 @@ Rcpp::List sequenceTable(
   const Rcpp::List nodes = tree["nodes"];
   std::vector<Rcpp::NumericVector> counts;
   Rcpp::NumericVector sse, size, mean;
-  if (steps.regression) {
+  if (steps.percent > 0) {
+    size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+  } else if (steps.regression) {
     sse = Rcpp::as<Rcpp::NumericVector>(nodes["sse"]);
     size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
     mean = Rcpp::as<Rcpp::NumericVector>(nodes["value"]);
@@ -558,6 +595,20 @@ Rcpp::List sequenceTable(
     // The sums are kept with extended precision, as sum() in R keeps them
     long double sum = 0.0;
     long double rows = 0.0;
+
+    // A tree for a quantile: the pinball loss of the responses of every leaf
+    // of the grown tree around the value of the leaf that holds it
+    if (steps.percent > 0) {
+      for (int k = 0; k < steps.nNodes; k++) {
+        const std::vector<double> &observations = steps.grownObservations[k];
+        if (observations.empty()) continue;
+        sum += pinballLoss(observations, steps.valueOf[steps.leafOf[k]], steps.percent);
+        rows += observations.size();
+      }
+      error[s] = static_cast<double>(sum) / static_cast<double>(rows);
+      continue;
+    }
+
     for (int k = 0; k < steps.nNodes; k++) {
       if (steps.leafOf[k] != k) continue;
 
@@ -614,7 +665,11 @@ Rcpp::NumericMatrix cvFoldErrors(
     for (R_xlen_t i = 0; i < nRows; i++) {
       const int leaf = steps.leafOf[leafRow[i] - 1];
       if (leaf < 0) Rcpp::stop("leafRow must hold rows of leaves of the grown tree.");
-      if (steps.regression) {
+      if (steps.percent > 0) {
+        const double level = steps.percent / 100.0;
+        const double difference = response[i] - steps.valueOf[leaf];
+        errors(i, s) = difference >= 0.0 ? level * difference : (level - 1.0) * difference;
+      } else if (steps.regression) {
         const double difference = steps.valueOf[leaf] - response[i];
         errors(i, s) = difference * difference;
       } else {

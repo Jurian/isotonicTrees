@@ -11,7 +11,8 @@ regressionTree(
   minLeafSize,
   verbose = FALSE,
   maxDepth = NULL,
-  minImprovement = 0
+  minImprovement = 0,
+  quantiles = NULL
 )
 }
 \arguments{
@@ -38,6 +39,11 @@ the squared error of the root: a split is made only when it lowers the
 squared error of the tree, summed over its observations, by at least
 this share of that of the root. The default 0 makes every split that
 lowers the squared error of its node.}
+
+\item{quantiles}{\code{NULL} for a tree whose fitted values are means, or a
+quantile level, a multiple of 0.01 from 0.01 to 0.99, for a tree whose
+fitted values are that quantile of the response: 0.5 gives medians. The
+tree is grown on the squared error in both cases.}
 }
 \value{
 An object of class \code{isotonicTree}, a list with the following
@@ -69,6 +75,19 @@ feature. Every element holds the \code{type} of the feature (\code{"numeric"},
 a factor.
 
 \code{control} is a list with the settings the tree was grown with.
+
+A tree for a quantile differs in three ways. \code{value} is the quantile of
+the response over the observations of the node: the smallest observation
+with at least the share \code{quantiles} of the observations at or below it,
+as \code{quantile(type = 1)} gives it. The column \code{loss} takes the place of
+\code{sse} and holds the pinball loss of the node around that value: the sum
+over its observations \eqn{y} of \eqn{\tau (y - q)} for \eqn{y \ge q} and
+\eqn{(1 - \tau)(q - y)} for \eqn{y < q}, with \eqn{q} the value and
+\eqn{\tau} the level, which is half the absolute error at the level 0.5.
+The tree further holds \code{quantiles}, the level, and \code{training}, a list
+with the response \code{y} of every training row and the \code{leaf} of the grown
+tree that the row fell in, from which \code{\link[=relabel]{relabel()}} and \code{\link[=ict]{ict()}} compute
+monotone quantiles.
 }
 \description{
 Grows a binary regression tree for a numeric response with the squared

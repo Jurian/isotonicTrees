@@ -16,6 +16,7 @@ isotonicTree(x, ...)
   maxDepth = NULL,
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
+  quantiles = NULL,
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -33,6 +34,7 @@ isotonicTree(x, ...)
   maxDepth = NULL,
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
+  quantiles = NULL,
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -71,6 +73,12 @@ makes every split that lowers the impurity or squared error of its node.}
 
 \item{type}{The type of the tree: \code{"auto"} to follow the response,
 \code{"classification"} or \code{"regression"}.}
+
+\item{quantiles}{For a numeric response: \code{NULL} for a tree that predicts
+the mean, or a quantile level, a multiple of 0.01 from 0.01 to 0.99, for
+a tree that predicts that quantile of the response. \code{quantiles = 0.5}
+gives a tree of medians, which has the lowest absolute error. See the
+section on quantiles.}
 
 \item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
 \code{"none"} to keep the grown tree.}
@@ -200,6 +208,33 @@ all other columns and \code{-} to leave a column out. Transformations such as
 on the original columns of new data. Compute a transformed feature as a
 column of \code{data} instead.
 }
+\section{Quantiles}{
+
+With \code{quantiles}, a regression tree predicts a quantile of the response in
+the place of its mean: the value below which the stated share of the
+responses of a leaf lies. The median, \code{quantiles = 0.5}, is hardly moved by
+a few extreme responses, and a high or a low level describes how large or
+how small the response can get. The level states what is asked of the tree
+and is not tuned.
+
+The tree is grown on the squared error, as every regression tree. The
+value of a leaf is the quantile of its responses, the smallest response
+with at least the stated share of the responses at or below it. The error
+of a prediction \eqn{q} for a response \eqn{y} is the pinball loss,
+\eqn{\tau (y - q)} for \eqn{y \ge q} and \eqn{(1 - \tau)(q - y)} for
+\eqn{y < q} at the level \eqn{\tau}, which is half the absolute error at
+the level 0.5. Pruning and the cross-validation use this loss, and the tree
+is made monotone with the quantiles that respect the order on the leaves
+and have the lowest pinball loss on the training data. These are the
+quantiles of the isotonic distributional regression of Henzi, Ziegel and
+Gneiting (2021) on the leaves. When several sets of values share the lowest
+loss, every leaf gets its lowest value among them.
+
+Such a tree keeps the responses of the training data, since a quantile
+cannot be updated from sums, so the object grows with the number of rows.
+The quantiles are computed by the built-in solver.
+}
+
 \section{Hints}{
 
 Some input is valid and probably not what was meant: a numeric response
@@ -228,6 +263,11 @@ isotonicTree(data[c("Girth", "Height")], data$volume, minLeafSize = 3, prune = "
 # A numeric response gives a regression tree
 set.seed(1)
 isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3)
+}
+\references{
+Henzi, A., Ziegel, J. F. and Gneiting, T. (2021). Isotonic distributional
+regression. \emph{Journal of the Royal Statistical Society: Series B}, 83(5),
+963-993. \doi{10.1111/rssb.12450}
 }
 \seealso{
 \code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}, \code{\link[=selectTree]{selectTree()}}
