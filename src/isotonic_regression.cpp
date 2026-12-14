@@ -7,7 +7,7 @@
 //
 // The file has three parts. FlowNetwork computes a maximum flow with Dinic's
 // algorithm and reports the source side of a minimum cut. It is private to
-// this file.
+// this file, and one network is reused for all blocks of a regression.
 //
 // solveIsotonicRegression() is the C++ entry point. It starts with all
 // elements in one block and repeatedly takes a pending block. A block whose
@@ -26,7 +26,6 @@
 #include <Rcpp.h>
 #include <algorithm>
 #include <limits>
-#include <queue>
 
 namespace {
 
@@ -38,28 +37,48 @@ const double INFINITE_CAPACITY = std::numeric_limits<double>::infinity();
  * Every edge is stored together with its reverse edge at the next position, so
  * that the reverse of edge e is edge e ^ 1. The search for augmenting paths
  * uses an explicit stack, because the constraints can form long chains.
+ *
+ * One network serves all blocks of an isotonic regression: reset() empties it
+ * and keeps its memory. The solver computes very many small flows, and a
+ * network that allocated its memory for each of them would spend more time on
+ * that than on the flows. The edges of a node are listed in the order in
+ * which they were added, so the flow that is found does not depend on the
+ * memory that is reused.
  */
 class FlowNetwork {
 public:
-  explicit FlowNetwork(size_t nNodes) : adjacency(nNodes), level(nNodes), nextEdge(nNodes) {}
+  // Empties the network and gives it the stated number of nodes
+  void reset(size_t nNodes) {
+    this->nNodes = nNodes;
+    this->origin.clear();
+    this->target.clear();
+    this->residual.clear();
+    this->degree.assign(nNodes, 0);
+    this->listed = false;
+  }
 
   void addEdge(size_t from, size_t to, double capacity) {
-    this->adjacency[from].push_back(this->target.size());
+    this->origin.push_back(from);
     this->target.push_back(to);
     this->residual.push_back(capacity);
+    this->degree[from]++;
 
-    this->adjacency[to].push_back(this->target.size());
+    this->origin.push_back(to);
     this->target.push_back(from);
     this->residual.push_back(0.0);
+    this->degree[to]++;
+
+    this->listed = false;
   }
 
   // Capacities up to the tolerance count as used up
   double maxFlow(size_t source, size_t sink, double tolerance) {
+    this->listEdges();
     double total = 0.0;
 
     while (this->assignLevels(source, sink, tolerance)) {
       Rcpp::checkUserInterrupt();
-      std::fill(this->nextEdge.begin(), this->nextEdge.end(), 0);
+      this->nextEdge.assign(this->nNodes, 0);
 
       double pushed = this->augment(source, sink, tolerance);
       while (pushed > 0.0) {
@@ -72,48 +91,77 @@ public:
   }
 
   // The nodes that can still be reached from the source after a maximum flow.
-  // They form the source side of a minimum cut.
-  std::vector<bool> reachable(size_t source, double tolerance) const {
-    std::vector<bool> reached(this->adjacency.size(), false);
-    std::queue<size_t> queue;
-    reached[source] = true;
-    queue.push(source);
+  // They form the source side of a minimum cut. The result is valid until the
+  // network is used again.
+  const std::vector<char> &reachable(size_t source, double tolerance) {
+    this->listEdges();
+    this->reached.assign(this->nNodes, 0);
+    this->queue.clear();
+    this->reached[source] = 1;
+    this->queue.push_back(source);
 
-    while (!queue.empty()) {
-      const size_t node = queue.front();
-      queue.pop();
-      for (size_t edge : this->adjacency[node]) {
-        if (this->residual[edge] > tolerance && !reached[this->target[edge]]) {
-          reached[this->target[edge]] = true;
-          queue.push(this->target[edge]);
+    for (size_t head = 0; head < this->queue.size(); head++) {
+      const size_t node = this->queue[head];
+      for (size_t k = this->first[node]; k < this->first[node + 1]; k++) {
+        const size_t edge = this->edges[k];
+        if (this->residual[edge] > tolerance && !this->reached[this->target[edge]]) {
+          this->reached[this->target[edge]] = 1;
+          this->queue.push_back(this->target[edge]);
         }
       }
     }
 
-    return reached;
+    return this->reached;
   }
 
 private:
-  std::vector<std::vector<size_t>> adjacency;  // The edges that leave every node
-  std::vector<size_t> target;                  // The node every edge leads to
-  std::vector<double> residual;                // The capacity every edge has left
-  std::vector<int> level;                      // The distance of every node from the source
-  std::vector<size_t> nextEdge;                // The first edge of every node that is still worth trying
+  size_t nNodes = 0;               // The number of nodes
+  std::vector<size_t> origin;      // The node every edge leaves
+  std::vector<size_t> target;      // The node every edge leads to
+  std::vector<double> residual;    // The capacity every edge has left
+  std::vector<size_t> degree;      // The number of edges that leave every node
+  std::vector<size_t> first;       // The position in `edges` of the first edge of every node
+  std::vector<size_t> edges;       // The edges that leave every node, node after node
+  std::vector<int> level;          // The distance of every node from the source
+  std::vector<size_t> nextEdge;    // The first edge of every node that is still worth trying
+  std::vector<size_t> queue;       // The nodes of a breadth-first search, in the order they were found
+  std::vector<size_t> path;        // The edges of the path that is being built
+  std::vector<char> reached;       // The result of reachable()
+  bool listed = false;             // Whether `first` and `edges` describe the current edges
+
+  // Lists the edges that leave every node, in the order in which they were added
+  void listEdges() {
+    if (this->listed) return;
+
+    this->first.assign(this->nNodes + 1, 0);
+    for (size_t node = 0; node < this->nNodes; node++) {
+      this->first[node + 1] = this->first[node] + this->degree[node];
+    }
+
+    // nextEdge serves as the position at which the next edge of a node is written
+    this->nextEdge.assign(this->first.begin(), this->first.end() - 1);
+    this->edges.resize(this->target.size());
+    for (size_t edge = 0; edge < this->target.size(); edge++) {
+      this->edges[this->nextEdge[this->origin[edge]]++] = edge;
+    }
+
+    this->listed = true;
+  }
 
   // Breadth-first search for the distance of every node from the source
   bool assignLevels(size_t source, size_t sink, double tolerance) {
-    std::fill(this->level.begin(), this->level.end(), -1);
-    std::queue<size_t> queue;
+    this->level.assign(this->nNodes, -1);
+    this->queue.clear();
     this->level[source] = 0;
-    queue.push(source);
+    this->queue.push_back(source);
 
-    while (!queue.empty()) {
-      const size_t node = queue.front();
-      queue.pop();
-      for (size_t edge : this->adjacency[node]) {
+    for (size_t head = 0; head < this->queue.size(); head++) {
+      const size_t node = this->queue[head];
+      for (size_t k = this->first[node]; k < this->first[node + 1]; k++) {
+        const size_t edge = this->edges[k];
         if (this->residual[edge] > tolerance && this->level[this->target[edge]] < 0) {
           this->level[this->target[edge]] = this->level[node] + 1;
-          queue.push(this->target[edge]);
+          this->queue.push_back(this->target[edge]);
         }
       }
     }
@@ -124,16 +172,16 @@ private:
   // Send flow along one path from the source to the sink that moves one level
   // further at every step. Returns the amount sent, or 0 when no path is left.
   double augment(size_t source, size_t sink, double tolerance) {
-    std::vector<size_t> path;
+    this->path.clear();
     size_t node = source;
 
     while (node != sink) {
       bool advanced = false;
 
-      while (this->nextEdge[node] < this->adjacency[node].size()) {
-        const size_t edge = this->adjacency[node][this->nextEdge[node]];
+      while (this->nextEdge[node] < this->degree[node]) {
+        const size_t edge = this->edges[this->first[node] + this->nextEdge[node]];
         if (this->residual[edge] > tolerance && this->level[this->target[edge]] == this->level[node] + 1) {
-          path.push_back(edge);
+          this->path.push_back(edge);
           node = this->target[edge];
           advanced = true;
           break;
@@ -145,8 +193,8 @@ private:
         if (node == source) return 0.0;
 
         // Dead end: step back and skip the edge that led here
-        const size_t edge = path.back();
-        path.pop_back();
+        const size_t edge = this->path.back();
+        this->path.pop_back();
         node = this->target[edge ^ 1];
         this->nextEdge[node]++;
       }
@@ -154,8 +202,8 @@ private:
 
     // The first edge of a path leaves the source and has a finite capacity
     double amount = INFINITE_CAPACITY;
-    for (size_t edge : path) amount = std::min(amount, this->residual[edge]);
-    for (size_t edge : path) {
+    for (size_t edge : this->path) amount = std::min(amount, this->residual[edge]);
+    for (size_t edge : this->path) {
       this->residual[edge] -= amount;
       this->residual[edge ^ 1] += amount;
     }
@@ -163,7 +211,6 @@ private:
     return amount;
   }
 };
-
 } // namespace
 
 std::vector<double> solveIsotonicRegression(
@@ -190,6 +237,9 @@ std::vector<double> solveIsotonicRegression(
   std::vector<std::vector<size_t>> pending(1);
   pending[0].resize(n);
   for (size_t i = 0; i < n; i++) pending[0][i] = i;
+
+  // One network for all blocks, which keeps its memory from block to block
+  FlowNetwork network;
 
   while (!pending.empty()) {
     Rcpp::checkUserInterrupt();
@@ -240,7 +290,7 @@ std::vector<double> solveIsotonicRegression(
     // on the sink, and an edge a -> b of infinite capacity keeps b in the upper
     // part whenever a is in it.
     const size_t source = size, sink = size + 1;
-    FlowNetwork network(size + 2);
+    network.reset(size + 2);
     double totalSurplus = 0.0;
 
     for (size_t j = 0; j < size; j++) {
@@ -268,7 +318,7 @@ std::vector<double> solveIsotonicRegression(
     // Rounding makes a surplus of zero come out as a tiny number
     const double tolerance = 1e-12 * totalSurplus;
     const double flow = network.maxFlow(source, sink, tolerance);
-    const std::vector<bool> inUpper = network.reachable(source, tolerance);
+    const std::vector<char> &inUpper = network.reachable(source, tolerance);
 
     size_t upperSize = 0;
     for (size_t j = 0; j < size; j++) {
