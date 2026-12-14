@@ -38,7 +38,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <deque>
 #include <set>
 #include <string>
 #include <vector>
@@ -51,12 +50,12 @@
  * cost of each split and returning the best split point.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
+std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
 
 /**
  * @brief Splits a column with logical values and evaluates the cost of the split.
@@ -64,12 +63,12 @@ std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::dequ
  * This function evaluates a split based on logical values in a column and computes the associated cost.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
+std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
 
 /**
  * @brief Finds the best split of an unordered factor column.
@@ -86,12 +85,12 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
  * is grown.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
+std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
 
 /**
  * @brief Splits a column with integer values and evaluates the cost of the split.
@@ -99,12 +98,12 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
  * This function evaluates potential split points in a column of integer values and computes the associated cost.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
+std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
 
 /**
  * @brief Splits a column with ordinal values and evaluates the cost of the split.
@@ -112,12 +111,12 @@ std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::d
  * This function is a specialized version for ordinal data, similar to integer splitting but accounting for ordinality.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
+std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
 
 /**
  * @brief Finds the best split of a single column.
@@ -126,12 +125,12 @@ std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::d
  * logical, ordinal (a factor marked monotone) or unordered factor.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @param i The index of the column to split.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template<int RTYPE>
-std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i);
+std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
 
 /**
  * @brief Finds the best split across all columns for a given subset of data.
@@ -139,11 +138,11 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::deque<si
  * This function evaluates potential splits for each column and returns the best split point across all columns.
  *
  * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A deque of indices representing the subset of data to consider for splitting.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
  * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
  */
 template<int RTYPE>
-std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<size_t> &subIndex);
+std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector<size_t> &subIndex);
 
 
 // ---------------------------------------------------------------------------
@@ -169,7 +168,7 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<
 template <int RTYPE, typename Column>
 std::optional<SplitPoint> splitColumnOrdered(
     const Env<RTYPE>* env,
-    const std::deque<size_t> &subIndex,
+    const std::vector<size_t> &subIndex,
     const size_t i,
     const Column &x,
     const SplitPoint::Type type);
@@ -186,7 +185,7 @@ std::optional<SplitPoint> splitColumnOrdered(
  * @return The row indices of the node, sorted by their value in column i.
  */
 template <int RTYPE>
-std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const std::vector<size_t> &ordering = env->sortedColumns.getOrdering(i);
   const size_t n = subIndex.size();
@@ -220,7 +219,7 @@ std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::deque<size_t>
 template <int RTYPE, typename Column>
 std::optional<SplitPoint> splitColumnOrdered(
     const Env<RTYPE>* env,
-    const std::deque<size_t> &subIndex,
+    const std::vector<size_t> &subIndex,
     const size_t i,
     const Column &x,
     const SplitPoint::Type type) {
@@ -272,8 +271,8 @@ std::optional<SplitPoint> splitColumnOrdered(
   // The rows are divided into the two children once, for the best split
   const double leftValue = x[ordered[bestLowerSize - 1]];
   const double rightValue = x[ordered[bestLowerSize]];
-  std::deque<size_t> bucket1(ordered.begin(), ordered.begin() + bestLowerSize);
-  std::deque<size_t> bucket2(ordered.begin() + bestLowerSize, ordered.end());
+  std::vector<size_t> bucket1(ordered.begin(), ordered.begin() + bestLowerSize);
+  std::vector<size_t> bucket2(ordered.begin() + bestLowerSize, ordered.end());
 
   SplitPoint splitPoint(type);
   splitPoint.setSplit(bestCost, leftValue, rightValue, std::move(bucket1), std::move(bucket2));
@@ -281,13 +280,13 @@ std::optional<SplitPoint> splitColumnOrdered(
 }
 
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
   const Rcpp::NumericVector &x = env->X[i];
   return splitColumnOrdered(env, subIndex, i, x, SplitPoint::Type::REAL);
 }
 
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
   const Rcpp::LogicalVector &x = env->X[i];
@@ -295,7 +294,7 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
   SplitPoint splitPoint(SplitPoint::Type::LOGICAL);
 
   // FALSE orders below TRUE, so the FALSE rows form the lower bucket
-  std::deque<size_t> lower, upper;
+  std::vector<size_t> lower, upper;
 
   for (size_t j = 0; j < n; j++) {
     const size_t row = subIndex[j];
@@ -313,15 +312,15 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::d
     double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
 
     // The split value 0.5 lies between FALSE (0) and TRUE (1)
-    splitPoint.setSplit(cost, 0.0, 1.0, lower, upper);
-    bestSplitPoint = splitPoint;  // Update the bestSplitPoint
+    splitPoint.setSplit(cost, 0.0, 1.0, std::move(lower), std::move(upper));
+    bestSplitPoint = std::move(splitPoint);  // Update the bestSplitPoint
   }
 
   return bestSplitPoint;
 }
 
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
   const Rcpp::IntegerVector &x = env->X[i];
@@ -455,7 +454,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
   }
 
   // The rows are divided into the two children once, for the best subset
-  std::deque<size_t> bucket1, bucket2;
+  std::vector<size_t> bucket1, bucket2;
   for (const size_t row : subIndex) {
     if (isLeft[x[row] - 1]) {
       bucket1.push_back(row);
@@ -465,24 +464,24 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::de
   }
 
   SplitPoint splitPoint(SplitPoint::Type::FACTOR);
-  splitPoint.setSplit(bestCost, leftLevels, bucket1, bucket2);
+  splitPoint.setSplit(bestCost, leftLevels, std::move(bucket1), std::move(bucket2));
   return splitPoint;
 }
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const Rcpp::IntegerVector &x = env->X[i];
   return splitColumnOrdered(env, subIndex, i, x, SplitPoint::Type::INTEGER);
 }
 
 template <int RTYPE>
-std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
   return splitColumnInteger(env, subIndex, i);
 }
 
 // Function to split a column based on its type
 template<int RTYPE>
-std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::deque<size_t> &subIndex, const size_t i) {
+std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
   switch (TYPEOF(env->X[i])) {
   case REALSXP:
     return splitColumnReal(env, subIndex, i);
@@ -502,7 +501,7 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::deque<si
 }
 
 template<int RTYPE>
-std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<size_t> &subIndex) {
+std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector<size_t> &subIndex) {
   std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the absence of a valid split
 
   // A split is kept only when it lowers the cost of the node itself by more
@@ -517,7 +516,8 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::deque<
 
       if (splitPoint.has_value()) {
         if (!bestSplitPoint.has_value() || splitPoint->cost < bestSplitPoint->cost) {
-          bestSplitPoint = splitPoint;
+          // The rows of the two children move along, without a copy
+          bestSplitPoint = std::move(splitPoint);
           bestSplitPoint->colIndex = i;
         }
       }

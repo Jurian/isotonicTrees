@@ -83,7 +83,7 @@ double RegressionEnv::levelKey(const std::vector<double> &summary) const {
   return summary[1] / summary[0];
 }
 
-std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::deque<size_t> &bucket) const {
+std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::vector<size_t> &bucket) const {
   const size_t n = bucket.size();
 
   double sum = 0.0;
@@ -123,7 +123,7 @@ std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::deque
 }
 
 
-RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket)
+RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket)
   : Node(parent, featureSpaces, bucket) {
 
   std::map<std::string, double> stats = env->calculateNodeStats(bucket);
@@ -131,7 +131,7 @@ RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureS
   this->sse = stats["sse"];
 }
 
-void buildRegressionTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex) {
+void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex) {
 
   // Every node created so far is owned by the tree, so an interrupt here frees them all
   Rcpp::checkUserInterrupt();
@@ -252,7 +252,7 @@ Rcpp::List regressionTree(
 
   const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
 
-  std::deque<size_t> rows(X.nrow());
+  std::vector<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
   const SortedColumns sortedColumns(X, monotoneCols);
@@ -263,7 +263,7 @@ Rcpp::List regressionTree(
 Rcpp::List growRegressionTree(
     const Rcpp::DataFrame &X,
     const Rcpp::NumericVector &response,
-    const std::deque<size_t> &rows,
+    const std::vector<size_t> &rows,
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,

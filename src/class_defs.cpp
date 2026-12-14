@@ -86,7 +86,7 @@ std::vector<size_t> SortedColumns::sort_index(const Rcpp::IntegerVector &x) {
 SplitPoint::SplitPoint(Type type) : cost(0), splitValue(0), colIndex(0), leftSize(0), rightSize(0), type(type) {}
 
 // Definition of SplitPoint::setSplit with factor values
-void SplitPoint::setSplit(double cost, std::vector<size_t> factorValues, std::deque<size_t> bucket1, std::deque<size_t> bucket2) {
+void SplitPoint::setSplit(double cost, std::vector<size_t> factorValues, std::vector<size_t> bucket1, std::vector<size_t> bucket2) {
   this->cost = cost;
   this->factorValues = std::move(factorValues);
   this->leftSize = bucket1.size();
@@ -96,7 +96,7 @@ void SplitPoint::setSplit(double cost, std::vector<size_t> factorValues, std::de
 }
 
 // Definition of SplitPoint::setSplit with split values
-void SplitPoint::setSplit(double cost, double leftValue, double rightValue, std::deque<size_t> bucket1, std::deque<size_t> bucket2) {
+void SplitPoint::setSplit(double cost, double leftValue, double rightValue, std::vector<size_t> bucket1, std::vector<size_t> bucket2) {
   this->cost = cost;
   this->splitValue = (leftValue + rightValue) / 2;
   this->leftSize = bucket1.size();
@@ -105,7 +105,7 @@ void SplitPoint::setSplit(double cost, double leftValue, double rightValue, std:
   this->bucket2 = std::move(bucket2);
 }
 
-Node::Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket)
+Node::Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket)
   : parent(parent), child1(nullptr), child2(nullptr), isRoot(parent == nullptr), isLeaf(false), size(bucket.size()),
     featureSpaces(std::move(featureSpaces)), id(0), splitCol(0), splitValue(0), splitType(SplitPoint::Type::REAL) {}
 

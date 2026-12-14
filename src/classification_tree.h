@@ -28,10 +28,10 @@ public:
   /**
    * @brief Counts the observations of each class in a given bucket.
    *
-   * @param bucket A deque of size_t representing the indices of the samples in the bucket.
+   * @param bucket A vector of size_t representing the indices of the samples in the bucket.
    * @return The number of observations per class, in the order of the factor levels.
    */
-  std::vector<size_t> classCounts(const std::deque<size_t> &bucket) const;
+  std::vector<size_t> classCounts(const std::vector<size_t> &bucket) const;
 
   /**
    * @brief Returns the summary of an empty set of rows: a count of 0 for every class.
@@ -97,10 +97,10 @@ public:
   /**
    * @brief Calculates the impurity and re-substitution error for a given bucket.
    *
-   * @param bucket A deque of size_t representing the indices of the samples in the bucket.
+   * @param bucket A vector of size_t representing the indices of the samples in the bucket.
    * @return A map with keys "gini" and "resub" containing the impurity of computeCost() and the re-substitution error, respectively.
    */
-  std::map<std::string, double> calculateNodeStats(const std::deque<size_t> &bucket) const override;
+  std::map<std::string, double> calculateNodeStats(const std::vector<size_t> &bucket) const override;
 
   using Env::Env;
 };
@@ -146,7 +146,7 @@ public:
    * @param featureSpaces The feature space of this node.
    * @param bucket The row indices that belong to this node.
    */
-  ClassificationNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket);
+  ClassificationNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket);
 };
 
 /**
@@ -159,7 +159,7 @@ public:
  * @param parent Pointer to the node to split.
  * @param subIndex The row indices that belong to the node.
  */
-void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex);
+void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex);
 
 
 /**
@@ -229,7 +229,7 @@ void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &mono
 Rcpp::List growClassificationTree(
     const Rcpp::DataFrame &X,
     const Rcpp::IntegerVector &labels,
-    const std::deque<size_t> &rows,
+    const std::vector<size_t> &rows,
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,

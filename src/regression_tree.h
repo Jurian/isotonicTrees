@@ -121,10 +121,10 @@ public:
    *
    * Both are computed from the response as it was given.
    *
-   * @param bucket A deque of size_t representing the indices of the samples in the bucket.
+   * @param bucket A vector of size_t representing the indices of the samples in the bucket.
    * @return A map with keys "value" and "sse" containing the mean of the response and the sum of squared deviations from that mean, respectively.
    */
-  std::map<std::string, double> calculateNodeStats(const std::deque<size_t> &bucket) const override;
+  std::map<std::string, double> calculateNodeStats(const std::vector<size_t> &bucket) const override;
 };
 
 
@@ -157,7 +157,7 @@ public:
    * @param featureSpaces The feature space of this node.
    * @param bucket The row indices that belong to this node.
    */
-  RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket);
+  RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket);
 };
 
 /**
@@ -170,7 +170,7 @@ public:
  * @param parent Pointer to the node to split.
  * @param subIndex The row indices that belong to the node.
  */
-void buildRegressionTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex);
+void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex);
 
 
 /**
@@ -227,7 +227,7 @@ Rcpp::List regressionTree(
 Rcpp::List growRegressionTree(
     const Rcpp::DataFrame &X,
     const Rcpp::NumericVector &response,
-    const std::deque<size_t> &rows,
+    const std::vector<size_t> &rows,
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,

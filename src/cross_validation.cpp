@@ -32,7 +32,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <string>
 #include <utility>
 #include <vector>
@@ -220,7 +219,7 @@ Rcpp::List cvErrors(
 
   for (int v = 1; v <= nFolds; v++) {
 
-    std::deque<size_t> in;
+    std::vector<size_t> in;
     std::vector<size_t> out;
     for (R_xlen_t row = 0; row < nRows; row++) {
       if (fold[row] == v) {
@@ -406,7 +405,7 @@ Rcpp::List growOnRows(
   if (rows.length() < 1) {
     Rcpp::stop("rows must hold at least one row.");
   }
-  std::deque<size_t> index;
+  std::vector<size_t> index;
   int previous = 0;
   for (const int row : rows) {
     if (row == NA_INTEGER || row <= previous || row > X.nrow()) {

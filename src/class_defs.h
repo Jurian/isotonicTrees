@@ -319,7 +319,7 @@ public:
    * @param bucket The row indices of the set.
    * @return The cost of the set.
    */
-  double computeCost(const std::deque<size_t> &bucket) const {
+  double computeCost(const std::vector<size_t> &bucket) const {
     std::vector<double> summary = this->emptySummary();
     for (const size_t row : bucket) {
       this->addRow(summary, row);
@@ -333,7 +333,7 @@ public:
    * @param bucket The row indices that belong to the node.
    * @return A map from the name of each statistic to its value.
    */
-  virtual std::map<std::string, double> calculateNodeStats(const std::deque<size_t> &bucket) const = 0;
+  virtual std::map<std::string, double> calculateNodeStats(const std::vector<size_t> &bucket) const = 0;
 };
 
 /**
@@ -402,16 +402,16 @@ public:
   /**
    * @brief Indices of data points in the left child after the split.
    *
-   * This deque holds the indices of data points that fall into the left child node.
+   * This vector holds the indices of data points that fall into the left child node.
    */
-  std::deque<size_t> bucket1;
+  std::vector<size_t> bucket1;
 
   /**
    * @brief Indices of data points in the right child after the split.
    *
-   * This deque holds the indices of data points that fall into the right child node.
+   * This vector holds the indices of data points that fall into the right child node.
    */
-  std::deque<size_t> bucket2;
+  std::vector<size_t> bucket2;
 
   /**
    * @brief Constructs a SplitPoint with a specified type.
@@ -433,7 +433,7 @@ public:
    * @param bucket1 The indices of data points that fall into the left child node.
    * @param bucket2 The indices of data points that fall into the right child node.
    */
-  void setSplit(double cost, std::vector<size_t> factorValues, std::deque<size_t> bucket1, std::deque<size_t> bucket2);
+  void setSplit(double cost, std::vector<size_t> factorValues, std::vector<size_t> bucket1, std::vector<size_t> bucket2);
 
   /**
    * @brief Sets the split parameters for numerical data.
@@ -447,7 +447,7 @@ public:
    * @param bucket1 The indices of data points that fall into the left child node.
    * @param bucket2 The indices of data points that fall into the right child node.
    */
-  void setSplit(double cost, double leftValue, double rightValue, std::deque<size_t> bucket1, std::deque<size_t> bucket2);
+  void setSplit(double cost, double leftValue, double rightValue, std::vector<size_t> bucket1, std::vector<size_t> bucket2);
 };
 
 /**
@@ -540,7 +540,7 @@ public:
    * @param featureSpaces A vector of FeatureSpace objects representing the feature space of this node.
    * @param bucket The row indices that belong to this node.
    */
-  Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket);
+  Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket);
 
   virtual ~Node() = default;
 

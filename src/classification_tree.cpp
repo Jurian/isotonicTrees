@@ -31,7 +31,7 @@
 
 static ClassificationEnv* env;
 
-std::vector<size_t> ClassificationEnv::classCounts(const std::deque<size_t> &bucket) const {
+std::vector<size_t> ClassificationEnv::classCounts(const std::vector<size_t> &bucket) const {
   std::vector<size_t> counts(this->nClasses, 0);
 
   for (size_t row : bucket) {
@@ -89,7 +89,7 @@ double ClassificationEnv::levelKey(const std::vector<double> &counts) const {
   return counts[0] / n;
 }
 
-std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::deque<size_t> &bucket) const {
+std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::vector<size_t> &bucket) const {
   const size_t n = bucket.size();
 
   const std::vector<size_t> counts = this->classCounts(bucket);
@@ -103,7 +103,7 @@ std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::d
 }
 
 
-ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, std::deque<size_t> bucket)
+ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket)
   : Node(parent, featureSpaces, bucket) {
 
   this->classCounts = env->classCounts(bucket);
@@ -124,7 +124,7 @@ ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& 
   }
 }
 
-void buildClassificationTree(Tree* tree, Node* parent, const std::deque<size_t> &subIndex) {
+void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex) {
 
   // Every node created so far is owned by the tree, so an interrupt here frees them all
   Rcpp::checkUserInterrupt();
@@ -260,7 +260,7 @@ Rcpp::List classificationTree(
   const Rcpp::CharacterVector classes = labels.attr("levels");
   checkFactorLevels(X, monotoneCols, classes.length());
 
-  std::deque<size_t> rows(X.nrow());
+  std::vector<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
   const SortedColumns sortedColumns(X, monotoneCols);
@@ -305,7 +305,7 @@ void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &mono
 Rcpp::List growClassificationTree(
     const Rcpp::DataFrame &X,
     const Rcpp::IntegerVector &labels,
-    const std::deque<size_t> &rows,
+    const std::vector<size_t> &rows,
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
