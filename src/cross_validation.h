@@ -46,14 +46,36 @@ public:
   bool regression;
 
   /**
-   * @brief Of a regression tree: the level of its quantile in hundredths, or 0 for a tree of means.
+   * @brief Of a regression tree: the levels of its quantiles in hundredths, and no levels for a tree of means.
    */
-  int percent;
+  std::vector<int> percents;
 
   /**
-   * @brief Of a tree for a quantile: the responses of every leaf of the grown tree in increasing order, per row.
+   * @brief Of a tree for quantiles: the responses of every leaf of the grown tree in increasing order, per row.
    */
   std::vector<std::vector<double>> grownObservations;
+
+  /**
+   * @brief Of a tree for quantiles: per level the value of every node of the grown tree.
+   */
+  std::vector<std::vector<double>> grownQuantiles;
+
+  /**
+   * @brief Of a tree for quantiles: per level the value of the node in every row after the last call of cutBack().
+   *
+   * `valueOf` holds the values of the main level.
+   */
+  std::vector<std::vector<double>> quantileOf;
+
+  /**
+   * @brief The pinball loss of a response around the quantiles of a leaf, averaged over the levels.
+   *
+   * @param response The response.
+   * @param leaf The row of the leaf, after cutBack().
+   * @param scale The number that the difference of the response and a quantile is divided by.
+   * @return The mean over the levels of the pinball loss of the scaled difference.
+   */
+  double pinballOf(const double response, const int leaf, const double scale) const;
   /**
    * @brief After cutBack(): per row of the node table the row of the leaf of the monotone tree that the node is or falls in.
    *
@@ -324,10 +346,10 @@ private:
  *   depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the
  *   cost of the root of its tree, from 0 to 1.
- * @param quantiles `NULL` for trees of means, or the quantile level of the
+ * @param quantiles `NULL` for trees of means, or the quantile levels of the
  *   trees, as for regressionTree(). The error of a row is then the pinball
- *   loss as a share of the range of the response, and `scale` is to be
- *   applied once.
+ *   loss as a share of the range of the response, averaged over the levels,
+ *   and `scale` is to be applied once.
  * @return A list with, per complexity in `at`, `total`, the sum of the errors
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a

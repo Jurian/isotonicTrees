@@ -120,6 +120,17 @@
 #' Gneiting (2021) on the leaves. When several sets of values share the lowest
 #' loss, every leaf gets its lowest value among them.
 #'
+#' With several levels one tree holds all of them: every leaf has a value per
+#' level, in the columns `q10`, `q50`, `q90` and so on of the node table, and
+#' [predict()] with `type = "quantile"` returns them. The levels are made
+#' monotone one by one, and the values of two levels never cross. A pair of
+#' leaves violates the order when it does so at one of the levels, [ict()]
+#' merges two sibling leaves when they agree at every level, and the size of
+#' the tree is selected on the pinball loss averaged over the levels. The
+#' fitted value of the tree, which the plot shows and [predict()] returns by
+#' default, is the level 0.5 when it is among the levels and otherwise the
+#' level closest to it.
+#'
 #' Such a tree keeps the responses of the training data, since a quantile
 #' cannot be updated from sums, so the object grows with the number of rows.
 #' The quantiles are computed by the built-in solver.
@@ -162,10 +173,11 @@
 #' @param type The type of the tree: `"auto"` to follow the response,
 #'   `"classification"` or `"regression"`.
 #' @param quantiles For a numeric response: `NULL` for a tree that predicts
-#'   the mean, or a quantile level, a multiple of 0.01 from 0.01 to 0.99, for
-#'   a tree that predicts that quantile of the response. `quantiles = 0.5`
-#'   gives a tree of medians, which has the lowest absolute error. See the
-#'   section on quantiles.
+#'   the mean, or one or more quantile levels, multiples of 0.01 from 0.01 to
+#'   0.99, for a tree that predicts those quantiles of the response.
+#'   `quantiles = 0.5` gives a tree of medians, which has the lowest absolute
+#'   error, and `quantiles = c(0.1, 0.5, 0.9)` adds an interval per leaf. See
+#'   the section on quantiles.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree.
 #' @param folds,se The number of parts for the cross-validation and the number
@@ -422,6 +434,11 @@ ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
     nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
     result <- ictRoundsRegression(tree, if (is.function(solver)) solver else NULL)
     nodes$value <- result$value
+    # A tree for quantiles has a column per level, kept like the value
+    for (column in quantileColumns(tree)) {
+      nodes <- withGrownLabel(nodes, column, paste0("grown_", column))
+      nodes[[column]] <- result$quantiles[[column]]
+    }
   } else {
     nodes <- withGrownLabel(tree$nodes)
     result <- ictRounds(tree, if (is.function(solver)) solver else NULL, method == "direct")
@@ -599,8 +616,21 @@ relabel <- function(tree, solver = "maxflow") {
   # The labels from growing are kept once, also when a tree is relabelled again
   nodes <- if (regression) withGrownLabel(tree$nodes, "value", "grownValue") else withGrownLabel(tree$nodes)
 
+  for (column in quantileColumns(tree)) {
+    nodes <- withGrownLabel(nodes, column, paste0("grown_", column))
+  }
+
   if (!isMonotone(tree)) {
-    if (regression) {
+    if (!is.null(tree$quantiles)) {
+      if (is.function(solver)) {
+        stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".", call. = FALSE)
+      }
+      fitted <- relabelQuantiles(tree)
+      for (column in names(fitted)) {
+        nodes[[column]] <- fitted[[column]]
+      }
+      nodes$value <- fitted[[mainQuantileColumn(tree)]]
+    } else if (regression) {
       nodes$value <- relabelValues(tree, if (is.function(solver)) solver else NULL)
     } else {
       codes <- relabelLeaves(tree, if (is.function(solver)) solver else NULL)

@@ -58,26 +58,63 @@ nodeRank <- function(tree) {
   if (treeType(tree) == "regression") tree$nodes$value else as.numeric(as.integer(tree$nodes$label))
 }
 
+# The columns of the node table that hold the quantiles of a regression tree
+# for quantiles, one per level and named by the level in hundredths, as in
+# q10, q50 and q90. NULL for every other tree.
+quantileColumns <- function(tree) {
+  if (is.null(tree$quantiles)) NULL else paste0("q", round(tree$quantiles * 100))
+}
+
+# The column of the main level of a tree for quantiles, which the column
+# value repeats: one half when it is among the levels, and otherwise the level
+# closest to it, the lower one of two that are equally close.
+mainQuantileColumn <- function(tree) {
+  quantileColumns(tree)[which.min(abs(round(tree$quantiles * 100) - 50))]
+}
+
+# The numbers per row of the node table that must not decrease along the
+# order on the leaves, as a list: one vector for most trees, and one per level
+# for a tree for quantiles.
+nodeRanks <- function(tree) {
+  columns <- quantileColumns(tree)
+  if (is.null(columns)) list(nodeRank(tree)) else unname(as.list(tree$nodes[columns]))
+}
+
 # Whether no pair of leaves violates monotonicity. The pairs that the tree
-# object keeps decide this, since all other pairs follow from them.
+# object keeps decide this, since all other pairs follow from them. A tree
+# for quantiles is monotone when it is so at every level.
 isMonotone <- function(tree) {
-  rank <- nodeRank(tree)
   at <- match(c(tree$leafOrder$lower, tree$leafOrder$upper), tree$nodes$node)
   pairs <- nrow(tree$leafOrder)
-  !any(rank[at[seq_len(pairs)]] > rank[at[pairs + seq_len(pairs)]])
+  for (rank in nodeRanks(tree)) {
+    if (any(rank[at[seq_len(pairs)]] > rank[at[pairs + seq_len(pairs)]])) {
+      return(FALSE)
+    }
+  }
+  TRUE
 }
 
 # The pairs of leaves that violate monotonicity, as a list with the node
 # numbers `lower` and `upper` and with `pairs`, the number of pairs in the
-# whole order.
+# whole order. A pair of a tree for quantiles is listed once when it violates
+# the order at one or more levels.
 violatingPairs <- function(tree) {
-  rank <- nodeRank(tree)
-  if (hasBounds(tree)) {
-    return(nodeViolations(tree, rank))
+  found <- lapply(nodeRanks(tree), function(rank) {
+    if (hasBounds(tree)) {
+      return(nodeViolations(tree, rank))
+    }
+    order <- tree$leafOrder
+    violating <- rank[match(order$lower, tree$nodes$node)] > rank[match(order$upper, tree$nodes$node)]
+    list(lower = order$lower[violating], upper = order$upper[violating], pairs = nrow(order))
+  })
+  if (length(found) == 1) {
+    return(found[[1]])
   }
-  order <- tree$leafOrder
-  violating <- rank[match(order$lower, tree$nodes$node)] > rank[match(order$upper, tree$nodes$node)]
-  list(lower = order$lower[violating], upper = order$upper[violating], pairs = nrow(order))
+  lower <- unlist(lapply(found, `[[`, "lower"))
+  upper <- unlist(lapply(found, `[[`, "upper"))
+  once <- !duplicated(data.frame(lower, upper))
+  inOrder <- order(lower[once], upper[once])
+  list(lower = lower[once][inOrder], upper = upper[once][inOrder], pairs = found[[1]]$pairs)
 }
 
 # Stops with a clear message when the argument is no tree object.
@@ -146,13 +183,18 @@ print.isotonicTree <- function(x, ...) {
   }
   cat("Monotone features:", if (length(monotone) > 0) paste(monotone, collapse = ", ") else "none", "\n")
   if (!is.null(x$quantiles)) {
-    cat("Fitted values: the quantile at level", x$quantiles, "\n")
+    cat("Fitted values: the", if (length(x$quantiles) == 1) "quantile at level" else "quantiles at levels",
+        paste(x$quantiles, collapse = ", "), "\n")
   }
   violations <- violatingPairs(x)
   cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
   relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
   if (relabelled) {
     changed <- nodes$leaf & (if (regression) nodes$value != nodes$grownValue else nodes$label != nodes$grownLabel)
+    # A leaf of a tree for quantiles counts when one of its levels changed
+    for (column in quantileColumns(x)) {
+      changed <- changed | (nodes$leaf & nodes[[column]] != nodes[[paste0("grown_", column)]])
+    }
     cat("Relabelled leaves:", sum(changed), "of", sum(nodes$leaf), "\n")
   }
   if (!is.null(x$control$ict)) {
@@ -175,7 +217,9 @@ print.isotonicTree <- function(x, ...) {
   if (!all(is.na(nodes$splitValue))) columns <- c(columns, "splitValue")
   if (!all(is.na(nodes$splitLevels))) columns <- c(columns, "splitLevels")
   if (regression) {
-    columns <- c(columns, "value", if (relabelled) "grownValue", "sse", "loss")
+    # A tree for quantiles shows its levels, of which value repeats one
+    columns <- c(columns, if (is.null(x$quantiles)) c("value", if (relabelled) "grownValue") else quantileColumns(x),
+                 "sse", "loss")
   } else {
     columns <- c(columns, "label", if (relabelled) "grownLabel", paste0("n_", x$classes))
   }
@@ -185,7 +229,7 @@ print.isotonicTree <- function(x, ...) {
   # The values and squared errors of a regression tree are shown with four
   # significant digits each, so that the table stays readable when they span
   # many orders of magnitude
-  for (column in intersect(c("value", "grownValue", "sse", "loss"), columns)) {
+  for (column in intersect(c("value", "grownValue", "sse", "loss", quantileColumns(x)), columns)) {
     shown[[column]] <- formatValues(shown[[column]])
   }
 
@@ -212,12 +256,15 @@ print.isotonicTree <- function(x, ...) {
 #'   with. Missing values are not supported.
 #' @param type `"response"` returns the prediction of the leaf of every row:
 #'   its label for a classification tree and its fitted value for a regression
-#'   tree. `"node"` returns the node number of the leaf.
+#'   tree, which is the quantile of the main level for a tree for quantiles.
+#'   `"node"` returns the node number of the leaf. `"quantile"` returns the
+#'   quantiles of the leaf at every level of a tree for quantiles.
 #' @param ... Not used.
 #' @return For `type = "response"` a factor with the classes of the tree as
 #'   its levels, or a numeric vector for a regression tree. For
 #'   `type = "node"` an integer vector. All have one element per row of
-#'   `newdata`.
+#'   `newdata`. For `type = "quantile"` a numeric matrix with one row per row
+#'   of `newdata` and one column per level, named as in the node table.
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
 #' data <- data.frame(trees[c("Girth", "Height")], volume = volume)
@@ -227,9 +274,12 @@ print.isotonicTree <- function(x, ...) {
 #' predict(tree, newdata)
 #' predict(tree, newdata, type = "node")
 #' @export
-predict.isotonicTree <- function(object, newdata, type = c("response", "node"), ...) {
+predict.isotonicTree <- function(object, newdata, type = c("response", "node", "quantile"), ...) {
   type <- match.arg(type)
   regression <- treeType(object) == "regression"
+  if (type == "quantile" && is.null(object$quantiles)) {
+    stop("type = \"quantile\" needs a tree for quantiles, grown with the argument quantiles.", call. = FALSE)
+  }
 
   if (!is.data.frame(newdata)) {
     stop("newdata must be a data frame.")
@@ -249,6 +299,11 @@ predict.isotonicTree <- function(object, newdata, type = c("response", "node"), 
     return(leaves)
   }
   nodes <- object$nodes
+  if (type == "quantile") {
+    quantiles <- as.matrix(nodes[match(leaves, nodes$node), quantileColumns(object), drop = FALSE])
+    rownames(quantiles) <- NULL
+    return(quantiles)
+  }
   if (regression) {
     return(nodes$value[match(leaves, nodes$node)])
   }

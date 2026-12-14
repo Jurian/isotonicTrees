@@ -44,6 +44,7 @@
 #include "order_reduction.h"
 #include "isotonic_quantiles.h"
 #include "quantile_tree.h"
+#include "ict.h"
 
 /**
  * @brief Run a solver written in R and check its result.
@@ -446,23 +447,7 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
     leafPairs.emplace_back(positionOf[lower[p]], positionOf[upper[p]]);
   }
 
-  // A tree for a quantile gets the monotone quantiles of the responses of
-  // its leaves, a tree of means the isotonic regression of the leaf means
-  std::vector<double> newValue;
-  const int percent = treePercent(tree);
-  if (percent > 0) {
-    if (!solver.isNULL()) {
-      Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
-    }
-    std::vector<std::vector<double>> observations = leafObservations(tree);
-    std::vector<std::vector<double>> groups(nLeaves);
-    for (size_t l = 0; l < nLeaves; l++) {
-      groups[l].swap(observations[leafRows[l]]);
-    }
-    newValue = solveIsotonicQuantiles(groups, leafPairs, percent);
-  } else {
-    newValue = monotoneValues(leafValues, leafSizes, leafPairs, solver);
-  }
+  const std::vector<double> newValue = monotoneValues(leafValues, leafSizes, leafPairs, solver);
 
   // Internal nodes keep their value
   Rcpp::NumericVector result = Rcpp::clone(value);
@@ -470,5 +455,51 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
     result[leafRows[l]] = newValue[l];
   }
 
+  return result;
+}
+
+// [[Rcpp::export]]
+Rcpp::List relabelQuantiles(const Rcpp::List &tree) {
+
+  const std::vector<int> percents = treePercents(tree);
+  if (percents.empty()) Rcpp::stop("The tree has no quantile levels.");
+
+  const Rcpp::List nodes = tree["nodes"];
+  std::vector<std::vector<double>> values = readQuantileColumns(nodes, percents);
+
+  // The leaves, in the order of the node table, and the order on them
+  const IctState state = readState(tree);
+  std::vector<int> leafRows;
+  std::vector<int> positionOf(state.nNodes, -1);
+  for (int k = 0; k < state.nNodes; k++) {
+    if (state.isLeaf[k]) {
+      positionOf[k] = static_cast<int>(leafRows.size());
+      leafRows.push_back(k);
+    }
+  }
+  std::vector<std::pair<size_t, size_t>> leafPairs;
+  leafPairs.reserve(state.pairs.size());
+  for (const std::pair<int, int> &pair : state.pairs) {
+    if (positionOf[pair.first] < 0 || positionOf[pair.second] < 0) {
+      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
+    }
+    leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
+  }
+
+  std::vector<std::vector<double>> observations = leafObservations(tree);
+  std::vector<std::vector<double>> groups(leafRows.size());
+  for (size_t l = 0; l < leafRows.size(); l++) {
+    groups[l].swap(observations[leafRows[l]]);
+  }
+
+  // Every level is fitted on its own. Internal nodes keep their values.
+  Rcpp::List result;
+  for (size_t j = 0; j < percents.size(); j++) {
+    const std::vector<double> fitted = solveIsotonicQuantiles(groups, leafPairs, percents[j]);
+    for (size_t l = 0; l < leafRows.size(); l++) {
+      values[j][leafRows[l]] = fitted[l];
+    }
+    result[quantileColumn(percents[j])] = Rcpp::NumericVector(values[j].begin(), values[j].end());
+  }
   return result;
 }

@@ -243,10 +243,11 @@ prunedRows <- function(parentRow, internal) {
 #'   squared error of the tree, summed over its observations, by at least
 #'   this share of that of the root. The default 0 makes every split that
 #'   lowers the squared error of its node.
-#' @param quantiles `NULL` for a tree whose fitted values are means, or a
-#'   quantile level, a multiple of 0.01 from 0.01 to 0.99, for a tree whose
-#'   fitted values are that quantile of the response: 0.5 gives medians. The
-#'   tree is grown on the squared error in both cases.
+#' @param quantiles `NULL` for a tree whose fitted values are means, or one
+#'   or more quantile levels, multiples of 0.01 from 0.01 to 0.99, for a tree
+#'   whose fitted values are those quantiles of the response: 0.5 gives
+#'   medians, and `c(0.1, 0.5, 0.9)` adds an interval that holds four fifths
+#'   of the responses. The tree is grown on the squared error in both cases.
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -277,17 +278,21 @@ prunedRows <- function(parentRow, internal) {
 #'
 #'   `control` is a list with the settings the tree was grown with.
 #'
-#'   A tree for a quantile differs in three ways. `value` is the quantile of
-#'   the response over the observations of the node: the smallest observation
-#'   with at least the share `quantiles` of the observations at or below it,
-#'   as `quantile(type = 1)` gives it. The column `loss` takes the place of
-#'   `sse` and holds the pinball loss of the node around that value: the sum
-#'   over its observations \eqn{y} of \eqn{\tau (y - q)} for \eqn{y \ge q} and
-#'   \eqn{(1 - \tau)(q - y)} for \eqn{y < q}, with \eqn{q} the value and
-#'   \eqn{\tau} the level, which is half the absolute error at the level 0.5.
-#'   The tree further holds `quantiles`, the level, and `training`, a list
-#'   with the response `y` of every training row and the `leaf` of the grown
-#'   tree that the row fell in, from which [relabel()] and [ict()] compute
+#'   A tree for quantiles differs in these ways. The node table has one
+#'   column per level, named by the level in hundredths, such as `q10`, `q50`
+#'   and `q90`. It holds the quantile of the response over the observations
+#'   of the node: the smallest observation with at least the share of the
+#'   level of the observations at or below it, as `quantile(type = 1)` gives
+#'   it. `value` repeats the main level, which is 0.5 when it is among the
+#'   levels and otherwise the level closest to it. The column `loss` takes
+#'   the place of `sse` and holds the pinball loss of the node, averaged over
+#'   the levels: for one level the sum over the observations \eqn{y} of
+#'   \eqn{\tau (y - q)} for \eqn{y \ge q} and \eqn{(1 - \tau)(q - y)} for
+#'   \eqn{y < q}, with \eqn{q} the quantile and \eqn{\tau} the level, which
+#'   is half the absolute error at the level 0.5. The tree further holds
+#'   `quantiles`, the levels in increasing order, and `training`, a list with
+#'   the response `y` of every training row and the `leaf` of the grown tree
+#'   that the row fell in, from which [relabel()] and [ict()] compute
 #'   monotone quantiles.
 #' @seealso [classificationTree()] for a response with ordered classes,
 #'   [print.isotonicTree()] for a compact view of the tree.
@@ -309,5 +314,9 @@ relabelLeaves <- function(tree, solver) {
 
 relabelValues <- function(tree, solver) {
     .Call(`_isotonicTrees_relabelValues`, tree, solver)
+}
+
+relabelQuantiles <- function(tree) {
+    .Call(`_isotonicTrees_relabelQuantiles`, tree)
 }
 

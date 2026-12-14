@@ -4,7 +4,7 @@
 \alias{predict.isotonicTree}
 \title{Predict with a tree}
 \usage{
-\method{predict}{isotonicTree}(object, newdata, type = c("response", "node"), ...)
+\method{predict}{isotonicTree}(object, newdata, type = c("response", "node", "quantile"), ...)
 }
 \arguments{
 \item{object}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
@@ -16,7 +16,9 @@ with. Missing values are not supported.}
 
 \item{type}{\code{"response"} returns the prediction of the leaf of every row:
 its label for a classification tree and its fitted value for a regression
-tree. \code{"node"} returns the node number of the leaf.}
+tree, which is the quantile of the main level for a tree for quantiles.
+\code{"node"} returns the node number of the leaf. \code{"quantile"} returns the
+quantiles of the leaf at every level of a tree for quantiles.}
 
 \item{...}{Not used.}
 }
@@ -24,7 +26,8 @@ tree. \code{"node"} returns the node number of the leaf.}
 For \code{type = "response"} a factor with the classes of the tree as
 its levels, or a numeric vector for a regression tree. For
 \code{type = "node"} an integer vector. All have one element per row of
-\code{newdata}.
+\code{newdata}. For \code{type = "quantile"} a numeric matrix with one row per row
+of \code{newdata} and one column per level, named as in the node table.
 }
 \description{
 Sends every row of new data down the tree and returns the prediction or the

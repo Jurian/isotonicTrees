@@ -271,6 +271,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// relabelQuantiles
+Rcpp::List relabelQuantiles(const Rcpp::List& tree);
+RcppExport SEXP _isotonicTrees_relabelQuantiles(SEXP treeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type tree(treeSEXP);
+    rcpp_result_gen = Rcpp::wrap(relabelQuantiles(tree));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 7},
@@ -292,6 +303,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_regressionTree", (DL_FUNC) &_isotonicTrees_regressionTree, 8},
     {"_isotonicTrees_relabelLeaves", (DL_FUNC) &_isotonicTrees_relabelLeaves, 2},
     {"_isotonicTrees_relabelValues", (DL_FUNC) &_isotonicTrees_relabelValues, 2},
+    {"_isotonicTrees_relabelQuantiles", (DL_FUNC) &_isotonicTrees_relabelQuantiles, 1},
     {NULL, NULL, 0}
 };
 

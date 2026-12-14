@@ -40,10 +40,11 @@ squared error of the tree, summed over its observations, by at least
 this share of that of the root. The default 0 makes every split that
 lowers the squared error of its node.}
 
-\item{quantiles}{\code{NULL} for a tree whose fitted values are means, or a
-quantile level, a multiple of 0.01 from 0.01 to 0.99, for a tree whose
-fitted values are that quantile of the response: 0.5 gives medians. The
-tree is grown on the squared error in both cases.}
+\item{quantiles}{\code{NULL} for a tree whose fitted values are means, or one
+or more quantile levels, multiples of 0.01 from 0.01 to 0.99, for a tree
+whose fitted values are those quantiles of the response: 0.5 gives
+medians, and \code{c(0.1, 0.5, 0.9)} adds an interval that holds four fifths
+of the responses. The tree is grown on the squared error in both cases.}
 }
 \value{
 An object of class \code{isotonicTree}, a list with the following
@@ -76,17 +77,21 @@ a factor.
 
 \code{control} is a list with the settings the tree was grown with.
 
-A tree for a quantile differs in three ways. \code{value} is the quantile of
-the response over the observations of the node: the smallest observation
-with at least the share \code{quantiles} of the observations at or below it,
-as \code{quantile(type = 1)} gives it. The column \code{loss} takes the place of
-\code{sse} and holds the pinball loss of the node around that value: the sum
-over its observations \eqn{y} of \eqn{\tau (y - q)} for \eqn{y \ge q} and
-\eqn{(1 - \tau)(q - y)} for \eqn{y < q}, with \eqn{q} the value and
-\eqn{\tau} the level, which is half the absolute error at the level 0.5.
-The tree further holds \code{quantiles}, the level, and \code{training}, a list
-with the response \code{y} of every training row and the \code{leaf} of the grown
-tree that the row fell in, from which \code{\link[=relabel]{relabel()}} and \code{\link[=ict]{ict()}} compute
+A tree for quantiles differs in these ways. The node table has one
+column per level, named by the level in hundredths, such as \code{q10}, \code{q50}
+and \code{q90}. It holds the quantile of the response over the observations
+of the node: the smallest observation with at least the share of the
+level of the observations at or below it, as \code{quantile(type = 1)} gives
+it. \code{value} repeats the main level, which is 0.5 when it is among the
+levels and otherwise the level closest to it. The column \code{loss} takes
+the place of \code{sse} and holds the pinball loss of the node, averaged over
+the levels: for one level the sum over the observations \eqn{y} of
+\eqn{\tau (y - q)} for \eqn{y \ge q} and \eqn{(1 - \tau)(q - y)} for
+\eqn{y < q}, with \eqn{q} the quantile and \eqn{\tau} the level, which
+is half the absolute error at the level 0.5. The tree further holds
+\code{quantiles}, the levels in increasing order, and \code{training}, a list with
+the response \code{y} of every training row and the \code{leaf} of the grown tree
+that the row fell in, from which \code{\link[=relabel]{relabel()}} and \code{\link[=ict]{ict()}} compute
 monotone quantiles.
 }
 \description{

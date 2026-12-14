@@ -75,10 +75,11 @@ makes every split that lowers the impurity or squared error of its node.}
 \code{"classification"} or \code{"regression"}.}
 
 \item{quantiles}{For a numeric response: \code{NULL} for a tree that predicts
-the mean, or a quantile level, a multiple of 0.01 from 0.01 to 0.99, for
-a tree that predicts that quantile of the response. \code{quantiles = 0.5}
-gives a tree of medians, which has the lowest absolute error. See the
-section on quantiles.}
+the mean, or one or more quantile levels, multiples of 0.01 from 0.01 to
+0.99, for a tree that predicts those quantiles of the response.
+\code{quantiles = 0.5} gives a tree of medians, which has the lowest absolute
+error, and \code{quantiles = c(0.1, 0.5, 0.9)} adds an interval per leaf. See
+the section on quantiles.}
 
 \item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
 \code{"none"} to keep the grown tree.}
@@ -229,6 +230,17 @@ and have the lowest pinball loss on the training data. These are the
 quantiles of the isotonic distributional regression of Henzi, Ziegel and
 Gneiting (2021) on the leaves. When several sets of values share the lowest
 loss, every leaf gets its lowest value among them.
+
+With several levels one tree holds all of them: every leaf has a value per
+level, in the columns \code{q10}, \code{q50}, \code{q90} and so on of the node table, and
+\code{\link[=predict]{predict()}} with \code{type = "quantile"} returns them. The levels are made
+monotone one by one, and the values of two levels never cross. A pair of
+leaves violates the order when it does so at one of the levels, \code{\link[=ict]{ict()}}
+merges two sibling leaves when they agree at every level, and the size of
+the tree is selected on the pinball loss averaged over the levels. The
+fitted value of the tree, which the plot shows and \code{\link[=predict]{predict()}} returns by
+default, is the level 0.5 when it is among the levels and otherwise the
+level closest to it.
 
 Such a tree keeps the responses of the training data, since a quantile
 cannot be updated from sums, so the object grows with the number of rows.

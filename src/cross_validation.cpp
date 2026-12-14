@@ -88,15 +88,15 @@ SequenceTree::SequenceTree(
     this->grownValue.assign(value.begin(), value.end());
     this->mean = nodes.containsElementNamed("grownValue") ? Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
     this->size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
-    this->percent = treePercent(tree);
-    if (this->percent > 0) {
+    this->percents = treePercents(tree);
+    if (!this->percents.empty()) {
       if (!solver.isNULL()) {
         Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
       }
       this->grownObservations = leafObservations(tree);
+      this->grownQuantiles = readQuantileColumns(nodes, this->percents);
     }
   } else {
-    this->percent = 0;
     const Rcpp::CharacterVector classes = tree["classes"];
     const Rcpp::IntegerVector label = nodes["label"];
     this->grownLabel.assign(label.begin(), label.end());
@@ -150,7 +150,7 @@ void SequenceTree::cutBack(const double complexity) {
   }
   sortPairs(state.pairs);
 
-  if (this->regression && this->percent > 0) {
+  if (this->regression && !this->percents.empty()) {
     // The responses of every leaf of the tree that was cut back: those of
     // the leaves of the grown tree that it holds
     std::vector<std::vector<double>> observations(this->nNodes);
@@ -164,7 +164,8 @@ void SequenceTree::cutBack(const double complexity) {
         std::sort(observations[k].begin(), observations[k].end());
       }
     }
-    this->valueOf = ictQuantiles(state, this->grownValue, observations, this->percent);
+    this->quantileOf = ictQuantiles(state, this->grownQuantiles, observations, this->percents);
+    this->valueOf = this->quantileOf[mainLevel(this->percents)];
   } else if (this->regression) {
     // The built-in solver is exact, so its solution can be carried from step
     // to step. A solver written in R relabels every tree on its own.
@@ -193,6 +194,16 @@ void SequenceTree::cutBack(const double complexity) {
       this->leafOf[k] = p < 0 ? -1 : this->leafOf[p];
     }
   }
+}
+
+double SequenceTree::pinballOf(const double response, const int leaf, const double scale) const {
+  double loss = 0.0;
+  for (size_t j = 0; j < this->percents.size(); j++) {
+    const double level = this->percents[j] / 100.0;
+    const double difference = (response - this->quantileOf[j][leaf]) / scale;
+    loss += difference >= 0.0 ? level * difference : (level - 1.0) * difference;
+  }
+  return loss / static_cast<double>(this->percents.size());
 }
 
 std::vector<double> SequenceTree::fitRows(
@@ -434,11 +445,10 @@ Rcpp::List cvErrors(
   }
   const size_t leafSize = checkGrowArguments(X, Rf_xlength(y), monotoneCols, minLeafSize);
   const double depth = checkStoppingRules(maxDepth, minImprovement);
-  const int percent = quantilesPercent(quantiles);
-  if (percent > 0 && !regression) {
+  const std::vector<int> percents = quantilesPercents(quantiles);
+  if (!percents.empty() && !regression) {
     Rcpp::stop("quantiles needs a numeric response.");
   }
-  const double level = percent / 100.0;
   const R_xlen_t nRows = X.nrow();
 
   if (fold.length() != nRows) {
@@ -505,7 +515,7 @@ Rcpp::List cvErrors(
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
     const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percent)
+      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents)
       : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
@@ -523,10 +533,9 @@ Rcpp::List cvErrors(
         if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
 
         double error;
-        if (percent > 0) {
+        if (!percents.empty()) {
           // The pinball loss, as a share of the range of the response
-          const double difference = (response[out[i]] - steps.valueOf[leaf]) / scale;
-          error = difference >= 0.0 ? level * difference : (level - 1.0) * difference;
+          error = steps.pinballOf(response[out[i]], leaf, scale);
         } else if (regression) {
           const double difference = (steps.valueOf[leaf] - response[out[i]]) / scale;
           error = difference * difference;
@@ -571,7 +580,7 @@ Rcpp::List sequenceTable(
   const Rcpp::List nodes = tree["nodes"];
   std::vector<Rcpp::NumericVector> counts;
   Rcpp::NumericVector sse, size, mean;
-  if (steps.percent > 0) {
+  if (!steps.percents.empty()) {
     size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
   } else if (steps.regression) {
     sse = Rcpp::as<Rcpp::NumericVector>(nodes["sse"]);
@@ -598,11 +607,15 @@ Rcpp::List sequenceTable(
 
     // A tree for a quantile: the pinball loss of the responses of every leaf
     // of the grown tree around the value of the leaf that holds it
-    if (steps.percent > 0) {
+    if (!steps.percents.empty()) {
+      std::vector<double> values(steps.percents.size());
       for (int k = 0; k < steps.nNodes; k++) {
         const std::vector<double> &observations = steps.grownObservations[k];
         if (observations.empty()) continue;
-        sum += pinballLoss(observations, steps.valueOf[steps.leafOf[k]], steps.percent);
+        for (size_t j = 0; j < values.size(); j++) {
+          values[j] = steps.quantileOf[j][steps.leafOf[k]];
+        }
+        sum += meanPinballLoss(observations, values, steps.percents);
         rows += observations.size();
       }
       error[s] = static_cast<double>(sum) / static_cast<double>(rows);
@@ -665,10 +678,8 @@ Rcpp::NumericMatrix cvFoldErrors(
     for (R_xlen_t i = 0; i < nRows; i++) {
       const int leaf = steps.leafOf[leafRow[i] - 1];
       if (leaf < 0) Rcpp::stop("leafRow must hold rows of leaves of the grown tree.");
-      if (steps.percent > 0) {
-        const double level = steps.percent / 100.0;
-        const double difference = response[i] - steps.valueOf[leaf];
-        errors(i, s) = difference >= 0.0 ? level * difference : (level - 1.0) * difference;
+      if (!steps.percents.empty()) {
+        errors(i, s) = steps.pinballOf(response[i], leaf, 1.0);
       } else if (steps.regression) {
         const double difference = steps.valueOf[leaf] - response[i];
         errors(i, s) = difference * difference;

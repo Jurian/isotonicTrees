@@ -381,36 +381,53 @@ std::vector<double> ictValues(
   return valueOf;
 }
 
-std::vector<double> ictQuantiles(
+std::vector<std::vector<double>> ictQuantiles(
     IctState &state,
-    const std::vector<double> &value,
+    const std::vector<std::vector<double>> &value,
     std::vector<std::vector<double>> &observations,
-    const int percent) {
+    const std::vector<int> &percents) {
 
-  std::vector<double> valueOf(value);
+  std::vector<std::vector<double>> valueOf(value);
+  const size_t nLevels = percents.size();
 
   runRounds(
     state,
-    [&](const int a, const int b) { return valueOf[a] > valueOf[b]; },
+    [&](const int a, const int b) {
+      for (size_t j = 0; j < nLevels; j++) {
+        if (valueOf[j][a] > valueOf[j][b]) return true;
+      }
+      return false;
+    },
     [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
       // The responses are lent to the solver and taken back
       std::vector<std::vector<double>> groups(leafRows.size());
       for (size_t l = 0; l < leafRows.size(); l++) {
         groups[l].swap(observations[leafRows[l]]);
       }
-      const std::vector<double> newValues = solveIsotonicQuantiles(groups, leafPairs, percent);
+      for (size_t j = 0; j < nLevels; j++) {
+        const std::vector<double> newValues = solveIsotonicQuantiles(groups, leafPairs, percents[j]);
+        for (size_t l = 0; l < leafRows.size(); l++) {
+          valueOf[j][leafRows[l]] = newValues[l];
+        }
+      }
       for (size_t l = 0; l < leafRows.size(); l++) {
-        valueOf[leafRows[l]] = newValues[l];
         groups[l].swap(observations[leafRows[l]]);
       }
     },
-    [&](const int l, const int r) { return valueOf[l] == valueOf[r]; },
+    [&](const int l, const int r) {
+      for (size_t j = 0; j < nLevels; j++) {
+        if (valueOf[j][l] != valueOf[j][r]) return false;
+      }
+      return true;
+    },
     [&](const int k) {
-      // The merged node keeps the value that its two children share, and
+      // The merged node keeps the values that its two children share, and
       // takes over their responses
       const int l = state.leftRow[k];
       const int r = state.rightRow[k];
-      valueOf[k] = valueOf[l];
+      for (size_t j = 0; j < nLevels; j++) {
+        valueOf[j][k] = valueOf[j][l];
+      }
       observations[k].resize(observations[l].size() + observations[r].size());
       std::merge(observations[l].begin(), observations[l].end(), observations[r].begin(), observations[r].end(),
                  observations[k].begin());
@@ -451,18 +468,30 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
 
   IctState state = readState(tree);
 
-  // A tree for a quantile is relabelled from the responses of its leaves
-  std::vector<double> valueOf;
-  const int percent = treePercent(tree);
-  if (percent > 0) {
+  // A tree for quantiles is relabelled from the responses of its leaves, at
+  // every level. Its value is the quantile of the main level.
+  const std::vector<int> percents = treePercents(tree);
+  if (!percents.empty()) {
     if (!solver.isNULL()) {
       Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
     }
     std::vector<std::vector<double>> observations = leafObservations(tree);
-    valueOf = ictQuantiles(state, std::vector<double>(value.begin(), value.end()), observations, percent);
-  } else {
-    valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size, solver);
+    const std::vector<std::vector<double>> quantileOf =
+      ictQuantiles(state, readQuantileColumns(nodes, percents), observations, percents);
+
+    Rcpp::List columns;
+    for (size_t j = 0; j < percents.size(); j++) {
+      columns[quantileColumn(percents[j])] = Rcpp::NumericVector(quantileOf[j].begin(), quantileOf[j].end());
+    }
+    const std::vector<double> &main = quantileOf[mainLevel(percents)];
+
+    Rcpp::List result = stateResult(state);
+    result["value"] = Rcpp::NumericVector(main.begin(), main.end());
+    result["quantiles"] = columns;
+    return result;
   }
+
+  const std::vector<double> valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size, solver);
 
   Rcpp::List result = stateResult(state);
   result["value"] = Rcpp::NumericVector(valueOf.begin(), valueOf.end());

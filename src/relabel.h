@@ -174,4 +174,21 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
  */
 Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver);
 
+/**
+ * @brief Compute the monotone quantiles of the leaves of a regression tree for quantiles.
+ *
+ * For every level of the tree the quantiles of the leaves are replaced by the
+ * values that respect the order on the leaves and have the lowest pinball
+ * loss on the training responses (solveIsotonicQuantiles() of
+ * isotonic_quantiles.h). The levels are fitted one by one, and the values of
+ * two levels do not cross. Internal nodes keep their values. Called from
+ * relabel() in R.
+ *
+ * @param tree The tree object of the R side, with the elements `quantiles`
+ *   and `training` (quantile_tree.h).
+ * @return A list with one numeric vector per level, named as the columns of
+ *   the node table, with the value of every row.
+ */
+Rcpp::List relabelQuantiles(const Rcpp::List &tree);
+
 #endif // RELABEL_H

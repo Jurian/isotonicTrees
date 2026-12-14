@@ -204,8 +204,8 @@ test_that("wrong use of quantiles is refused", {
   data <- quantileData(100, 61)
   classes <- cut(data$y, 3)
   expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = 0.505), "multiple of 0.01")
-  expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = c(0.1, 0.9)), "not supported yet")
-  expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = "0.5"), "quantiles must be NULL or a quantile level")
+  expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = c(0.1, 0.9, 0.1)), "every level once")
+  expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = "0.5"), "quantiles must be NULL or quantile levels")
   expect_error(isotonicTree(data$X, classes, quantiles = 0.5), "needs a numeric response")
   solver <- function(values, weights, pairs) isotonicRegression(values, weights, pairs)
   expect_error(isotonicTree(data$X, data$y, quantiles = 0.5, solver = solver), "built-in solver")
@@ -222,4 +222,121 @@ test_that("wrong use of quantiles is refused", {
   expect_error(ict(broken), "do not match its node table")
   broken$training$leaf <- rev(tree$training$leaf)[-1]
   expect_error(ict(broken), "one leaf and one response")
+})
+
+# --- several levels in one tree ----------------------------------------------
+
+test_that("a tree for several levels holds the quantiles of the trees for one level", {
+  data <- quantileData(500, 71)
+  levels <- c(0.9, 0.1, 0.5)
+  tree <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)
+  expect_identical(tree$quantiles, c(0.1, 0.5, 0.9))
+  single <- lapply(tree$quantiles, function(level) regressionTree(data$X, data$y, data$monotone, 5, quantiles = level))
+  expect_identical(tree$nodes$q10, single[[1]]$nodes$value)
+  expect_identical(tree$nodes$q50, single[[2]]$nodes$value)
+  expect_identical(tree$nodes$q90, single[[3]]$nodes$value)
+  expect_identical(tree$nodes$value, tree$nodes$q50)
+  expect_equal(tree$nodes$loss, (single[[1]]$nodes$loss + single[[2]]$nodes$loss + single[[3]]$nodes$loss) / 3,
+               tolerance = 1e-12)
+  expect_identical(tree$training, single[[1]]$training)
+  expect_true(all(tree$nodes$q10 <= tree$nodes$q50 & tree$nodes$q50 <= tree$nodes$q90))
+
+  # A single level keeps its column next to the value
+  expect_identical(single[[1]]$nodes$q10, single[[1]]$nodes$value)
+
+  # Without the level one half the value is the level closest to it, the
+  # lower one of two that are equally close
+  expect_identical(regressionTree(data$X, data$y, data$monotone, 5, quantiles = c(0.1, 0.9))$nodes$value, tree$nodes$q10)
+  expect_identical(regressionTree(data$X, data$y, data$monotone, 5, quantiles = c(0.1, 0.7, 0.9))$nodes$value,
+                   regressionTree(data$X, data$y, data$monotone, 5, quantiles = 0.7)$nodes$value)
+
+  # A pair violates the order when it does so at one of the levels
+  violating <- monotoneViolations(tree)[c("lower", "upper")]
+  perLevel <- unique(do.call(rbind, lapply(single, function(one) monotoneViolations(one)[c("lower", "upper")])))
+  perLevel <- perLevel[order(perLevel$lower, perLevel$upper), ]
+  rownames(perLevel) <- NULL
+  expect_identical(violating, perLevel)
+  expect_gt(nrow(violating), max(vapply(single, function(one) nrow(monotoneViolations(one)), integer(1))))
+  expect_false(isMonotone(tree))
+})
+
+test_that("relabel() and ict() make every level of a tree for several levels monotone", {
+  for (seed in 1:3) {
+    data <- quantileData(400, 80 + seed)
+    levels <- c(0.1, 0.5, 0.9)
+    tree <- regressionTree(data$X, data$y, data$monotone, 4, quantiles = levels)
+    single <- lapply(levels, function(level) regressionTree(data$X, data$y, data$monotone, 4, quantiles = level))
+    relabelled <- relabel(tree)
+    expect_true(isMonotone(relabelled))
+    columns <- c("q10", "q50", "q90")
+    for (j in 1:3) {
+      expect_identical(relabelled$nodes[[columns[j]]], relabel(single[[j]])$nodes$value)
+      expect_identical(relabelled$nodes[[paste0("grown_", columns[j])]], tree$nodes[[columns[j]]])
+    }
+    expect_identical(relabelled$nodes$value, relabelled$nodes$q50)
+    leaves <- relabelled$nodes[relabelled$nodes$leaf, ]
+    expect_true(all(leaves$q10 <= leaves$q50 & leaves$q50 <= leaves$q90))
+
+    made <- ict(tree)
+    expect_true(isMonotone(made))
+    expect_identical(predict(made, data$X, type = "quantile"), predict(relabelled, data$X, type = "quantile"))
+    expect_identical(predict(made, data$X), predict(made, data$X, type = "quantile")[, "q50"])
+    expect_identical(colnames(predict(made, data$X, type = "quantile")), columns)
+    # Two sibling leaves are merged when they agree at every level, so the
+    # tree keeps at least the leaves of the tree for any single level
+    expect_lt(sum(made$nodes$leaf), sum(tree$nodes$leaf))
+    expect_gte(sum(made$nodes$leaf), max(vapply(single, function(one) sum(ict(one)$nodes$leaf), integer(1))))
+    kept <- made$nodes[made$nodes$leaf, ]
+    siblings <- split(kept[columns], kept$parent)
+    expect_false(any(vapply(siblings, function(v) nrow(v) == 2 && all(v[1, ] == v[2, ]), logical(1))))
+    expect_identical(ict(made)$nodes[columns], made$nodes[columns])
+    expect_output(print(made), "quantiles at levels 0.1, 0.5, 0.9")
+    expect_output(print(made), "q90")
+  }
+})
+
+test_that("pruning and cross-validation of a tree for several levels use the mean pinball loss", {
+  data <- quantileData(400, 91)
+  levels <- c(0.1, 0.5, 0.9)
+  meanPinball <- function(y, quantiles) mean(vapply(seq_along(levels), function(j) pinball(y, quantiles[, j], levels[j]), numeric(1)))
+  grown <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)
+  sequence <- pruneSequence(grown)
+  steps <- sequence$steps
+  for (s in unique(round(seq(1, nrow(steps), length.out = 8)))) {
+    pruned <- pruneTree(sequence, steps$alpha[s])
+    expect_equal(steps$error[s], meanPinball(data$y, predict(pruned, data$X, type = "quantile")) / length(data$y),
+                 tolerance = 1e-10)
+  }
+
+  at <- steps$alpha[unique(round(seq(1, nrow(steps), length.out = 12)))]
+  set.seed(7)
+  fold <- sample(rep_len(1:5, length(data$y)))
+  cv <- cvErrors(data$X, data$y, fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels)
+  total <- numeric(length(at))
+  for (v in 1:5) {
+    out <- fold == v
+    partSequence <- pruneSequence(regressionTree(data$X[!out, ], data$y[!out], data$monotone, 5, quantiles = levels))
+    for (s in seq_along(at)) {
+      total[s] <- total[s] + meanPinball(data$y[out], predict(ict(pruneTree(partSequence, at[s])), data$X[out, ], type = "quantile"))
+    }
+  }
+  expect_equal(cv$total * cv$scale, total, tolerance = 1e-10)
+
+  described <- sequenceTable(grown, sequence$pruneAlpha, steps$alpha, NULL, TRUE)
+  for (s in unique(round(seq(1, nrow(steps), length.out = 8)))) {
+    made <- ict(pruneTree(sequence, steps$alpha[s]))
+    expect_identical(described$leaves[s], sum(made$nodes$leaf))
+    expect_equal(described$error[s], meanPinball(data$y, predict(made, data$X, type = "quantile")) / length(data$y),
+                 tolerance = 1e-10)
+  }
+
+  set.seed(5)
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels)
+  set.seed(5)
+  expect_identical(tree, selectTree(sequence, data$X, data$y))
+  expect_true(isMonotone(tree))
+  interval <- predict(tree, data$X, type = "quantile")
+  expect_true(all(interval[, 1] <= interval[, 2] & interval[, 2] <= interval[, 3]))
+  expect_error(predict(regressionTree(data$X, data$y, data$monotone, 5), data$X, type = "quantile"),
+               "needs a tree for quantiles")
 })
