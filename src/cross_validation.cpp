@@ -59,8 +59,7 @@ SequenceTree::SequenceTree(
   // structure
   this->grown = readState(tree);
   this->nNodes = this->grown.nNodes;
-  this->grownPairs.assign(this->grown.pairs.begin(), this->grown.pairs.end());
-  this->grown.pairs.clear();
+  this->grownPairs.swap(this->grown.pairs);
 
   if (pruneAlpha.length() != this->nNodes) {
     Rcpp::stop("pruneAlpha must have one element per row of the node table.");
@@ -128,11 +127,13 @@ void SequenceTree::cutBack(const double complexity) {
 
   // The order on the remaining leaves: every leaf is replaced by its leaf
   // in the pruned tree, since the region of that leaf covers it
+  state.pairs.reserve(this->grownPairs.size());
   for (const std::pair<int, int> &pair : this->grownPairs) {
     const int a = this->leafOf[pair.first];
     const int b = this->leafOf[pair.second];
-    if (a != b) state.pairs.emplace(a, b);
+    if (a != b) state.pairs.emplace_back(a, b);
   }
+  sortPairs(state.pairs);
 
   if (this->regression) {
     this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver);

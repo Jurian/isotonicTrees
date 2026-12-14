@@ -42,11 +42,15 @@
 
 #include <algorithm>
 #include <functional>
-#include <set>
 #include <utility>
 #include <vector>
 #include "ict.h"
 #include "relabel.h"
+
+void sortPairs(std::vector<std::pair<int, int>> &pairs) {
+  std::sort(pairs.begin(), pairs.end());
+  pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+}
 
 IctState readState(const Rcpp::List &tree) {
 
@@ -97,13 +101,15 @@ IctState readState(const Rcpp::List &tree) {
   const Rcpp::IntegerVector lower = order["lower"];
   const Rcpp::IntegerVector upper = order["upper"];
 
+  state.pairs.reserve(lower.length());
   for (R_xlen_t p = 0; p < lower.length(); p++) {
     const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
     if (!known || rowOf[lower[p]] < 0 || rowOf[upper[p]] < 0) {
       Rcpp::stop("The leaf order refers to a node that the node table does not hold.");
     }
-    state.pairs.emplace(rowOf[lower[p]], rowOf[upper[p]]);
+    state.pairs.emplace_back(rowOf[lower[p]], rowOf[upper[p]]);
   }
+  sortPairs(state.pairs);
 
   return state;
 }
@@ -201,14 +207,16 @@ static void runRounds(
     // Every merged leaf is replaced in the order by the leaf it ended up in,
     // which can lie several merges above it
     if (anyPruned) {
-      std::set<std::pair<int, int>> renamed;
+      std::vector<std::pair<int, int>> renamed;
+      renamed.reserve(state.pairs.size());
       for (const std::pair<int, int> &pair : state.pairs) {
         int a = pair.first;
         int b = pair.second;
         while (mergedInto[a] != a) a = mergedInto[a];
         while (mergedInto[b] != b) b = mergedInto[b];
-        if (a != b) renamed.emplace(a, b);
+        if (a != b) renamed.emplace_back(a, b);
       }
+      sortPairs(renamed);
       state.pairs.swap(renamed);
     }
   }
