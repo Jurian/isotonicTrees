@@ -34,6 +34,13 @@
 #' @param minLeafSize The minimum number of observations in a leaf.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
+#' @param maxDepth The largest depth of a node, with the root at depth 0. A
+#'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+#' @param minImprovement The smallest improvement of a split, as a share of
+#'   the impurity of the root: a split is made only when it lowers the
+#'   impurity of the tree, summed over its observations, by at least
+#'   this share of that of the root. The default 0 makes every split that
+#'   lowers the impurity of its node.
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -76,12 +83,12 @@
 #' # The leaves that break the monotone order
 #' monotoneViolations(grown)
 #' @export
-classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE) {
-    .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose)
+classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0) {
+    .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct) {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement)
 }
 
 sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
@@ -225,6 +232,13 @@ prunedRows <- function(parentRow, internal) {
 #' @param minLeafSize The minimum number of observations in a leaf.
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
+#' @param maxDepth The largest depth of a node, with the root at depth 0. A
+#'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+#' @param minImprovement The smallest improvement of a split, as a share of
+#'   the squared error of the root: a split is made only when it lowers the
+#'   squared error of the tree, summed over its observations, by at least
+#'   this share of that of the root. The default 0 makes every split that
+#'   lowers the squared error of its node.
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -264,8 +278,8 @@ prunedRows <- function(parentRow, internal) {
 #' # The leaves that break the monotone order
 #' monotoneViolations(grown)
 #' @export
-regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE) {
-    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose)
+regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0) {
+    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
 relabelLeaves <- function(tree, solver) {

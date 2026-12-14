@@ -239,6 +239,28 @@ size_t checkGrowArguments(
   return static_cast<size_t>(minLeafSize);
 }
 
+double checkStoppingRules(const Rcpp::RObject &maxDepth, const double minImprovement) {
+
+  // NULL and infinity set no limit
+  double depth = R_PosInf;
+  if (!maxDepth.isNULL()) {
+    const bool isNumber = (TYPEOF(maxDepth) == REALSXP || TYPEOF(maxDepth) == INTSXP) &&
+      !Rf_isObject(maxDepth) && Rf_xlength(maxDepth) == 1;
+    depth = isNumber ? Rcpp::as<double>(maxDepth) : NA_REAL;
+
+    const bool whole = R_FINITE(depth) && depth == std::floor(depth);
+    if (ISNAN(depth) || depth < 0 || (!whole && depth != R_PosInf)) {
+      Rcpp::stop("maxDepth must be NULL, a whole number of at least 0, or Inf.");
+    }
+  }
+
+  if (!R_FINITE(minImprovement) || minImprovement < 0 || minImprovement > 1) {
+    Rcpp::stop("minImprovement must be a number from 0 to 1.");
+  }
+
+  return depth;
+}
+
 Rcpp::List featureInfo(const Rcpp::DataFrame &X) {
 
   const size_t nFeatures = X.ncol();

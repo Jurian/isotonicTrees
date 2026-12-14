@@ -218,6 +218,26 @@ public:
   const bool verbose;
 
   /**
+   * @brief The largest depth of a node, with the root at depth 0.
+   *
+   * A node at this depth is not split. Infinite when the depth has no limit,
+   * which is the value until the grower sets another.
+   */
+  double maxDepth = R_PosInf;
+
+  /**
+   * @brief The gain that a split must reach, over the rows of its node.
+   *
+   * The gain of a split is the cost of the node minus the cost of the split,
+   * times the number of rows of the node. The grower sets the required gain
+   * to a share of the cost of the root times the number of rows of the root,
+   * so that a split is judged by what it takes off the cost of the whole
+   * tree. With 0, the value until the grower sets another, every split that
+   * lowers the cost of its node is made.
+   */
+  double requiredGain = 0.0;
+
+  /**
    * @brief Constructs the Env object with the provided dataset and parameters.
    *
    * The constructor initializes the environment with the dataset `X`, target

@@ -131,7 +131,7 @@ RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureS
   this->sse = stats["sse"];
 }
 
-void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex) {
+void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth) {
 
   // Every node created so far is owned by the tree, so an interrupt here frees them all
   Rcpp::checkUserInterrupt();
@@ -139,7 +139,8 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
   std::optional<SplitPoint> bestSplit;
 
   // A node is split only when both children can reach the minimum leaf size
-  if (subIndex.size() >= env->minLeafSize * 2) {
+  // and the node lies above the largest depth
+  if (subIndex.size() >= env->minLeafSize * 2 && static_cast<double>(depth) < env->maxDepth) {
     bestSplit = findBestSplit(env, subIndex);
   }
 
@@ -162,11 +163,11 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 
   Node* nodeLeft = new RegressionNode(parent, leftDomains, bestSplit->bucket1);
   tree->addLeftNode(parent, nodeLeft);
-  buildRegressionTree(tree, nodeLeft, bestSplit->bucket1);
+  buildRegressionTree(tree, nodeLeft, bestSplit->bucket1, depth + 1);
 
   Node* nodeRight = new RegressionNode(parent, rightDomains, bestSplit->bucket2);
   tree->addRightNode(parent, nodeRight);
-  buildRegressionTree(tree, nodeRight, bestSplit->bucket2);
+  buildRegressionTree(tree, nodeRight, bestSplit->bucket2, depth + 1);
 }
 
 //' Grow a regression tree
@@ -195,6 +196,13 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 //' @param minLeafSize The minimum number of observations in a leaf.
 //' @param verbose Whether the splits and leaves are printed while the tree is
 //'   grown.
+//' @param maxDepth The largest depth of a node, with the root at depth 0. A
+//'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+//' @param minImprovement The smallest improvement of a split, as a share of
+//'   the squared error of the root: a split is made only when it lowers the
+//'   squared error of the tree, summed over its observations, by at least
+//'   this share of that of the root. The default 0 makes every split that
+//'   lowers the squared error of its node.
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
@@ -240,7 +248,9 @@ Rcpp::List regressionTree(
     const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
-    const bool verbose = false) {
+    const bool verbose = false,
+    const Rcpp::RObject &maxDepth = R_NilValue,
+    const double minImprovement = 0.0) {
 
   // The response arrives as a general object, so that anything but a plain
   // vector of numbers gets this message
@@ -251,13 +261,14 @@ Rcpp::List regressionTree(
   const Rcpp::NumericVector response = Rcpp::as<Rcpp::NumericVector>(y);
 
   const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
+  const double depth = checkStoppingRules(maxDepth, minImprovement);
 
   std::vector<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
   const SortedColumns sortedColumns(X, monotoneCols);
 
-  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose);
+  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement);
 }
 
 Rcpp::List growRegressionTree(
@@ -267,7 +278,9 @@ Rcpp::List growRegressionTree(
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
-    const bool verbose) {
+    const bool verbose,
+    const double maxDepth,
+    const double minImprovement) {
 
   const size_t nRows = rows.size();
   const size_t nFeatures = X.ncol();
@@ -321,12 +334,17 @@ Rcpp::List growRegressionTree(
   RegressionEnv localEnv(X, standardized, response, sortedColumns, monotoneCols, minLeafSize, verbose);
   env = &localEnv;
 
+  // The stopping rules. The required gain of a split is a share of the cost
+  // of the root over all rows of the tree.
+  localEnv.maxDepth = maxDepth;
+  localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
+
   std::vector<FeatureSpace> featureSpaces(nFeatures);
 
   // The tree owns its nodes and frees them when it goes out of scope
   Tree tree(new RegressionNode(nullptr, featureSpaces, rows));
 
-  buildRegressionTree(&tree, tree.nodes[0], rows);
+  buildRegressionTree(&tree, tree.nodes[0], rows, 0);
 
   // Columns shared by all tree types, followed by the regression columns
   const size_t nNodes = tree.nodes.size();
@@ -352,7 +370,11 @@ Rcpp::List growRegressionTree(
   result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
   result["monotone"] = monotone;
   result["features"] = featureInfo(X);
-  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize));
+  result["control"] = Rcpp::List::create(
+    Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize),
+    Rcpp::Named("maxDepth") = maxDepth,
+    Rcpp::Named("minImprovement") = minImprovement
+  );
   result.attr("class") = "isotonicTree";
 
   env = nullptr;

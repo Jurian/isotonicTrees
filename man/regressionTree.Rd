@@ -4,7 +4,15 @@
 \alias{regressionTree}
 \title{Grow a regression tree}
 \usage{
-regressionTree(X, y, monotoneCols, minLeafSize, verbose = FALSE)
+regressionTree(
+  X,
+  y,
+  monotoneCols,
+  minLeafSize,
+  verbose = FALSE,
+  maxDepth = NULL,
+  minImprovement = 0
+)
 }
 \arguments{
 \item{X}{A data frame with one column per feature. Missing values are not
@@ -21,6 +29,15 @@ with the response.}
 
 \item{verbose}{Whether the splits and leaves are printed while the tree is
 grown.}
+
+\item{maxDepth}{The largest depth of a node, with the root at depth 0. A
+node at this depth is not split. The default \code{NULL} sets no limit, as\verb{n//'   does }Inf`.}
+
+\item{minImprovement}{The smallest improvement of a split, as a share of
+the squared error of the root: a split is made only when it lowers the
+squared error of the tree, summed over its observations, by at least
+this share of that of the root. The default 0 makes every split that
+lowers the squared error of its node.}
 }
 \value{
 An object of class \code{isotonicTree}, a list with the following

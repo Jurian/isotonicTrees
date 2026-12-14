@@ -309,6 +309,10 @@ private:
  *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
  *   ictRounds(). Not used for a regression tree.
+ * @param maxDepth The largest depth of a node of the trees, with the root at
+ *   depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
+ * @param minImprovement The smallest improvement of a split as a share of the
+ *   cost of the root of its tree, from 0 to 1.
  * @return A list with, per complexity in `at`, `total`, the sum of the errors
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a
@@ -323,7 +327,9 @@ Rcpp::List cvErrors(
     const double minLeafSize,
     const Rcpp::NumericVector &at,
     const Rcpp::RObject &solver,
-    const bool direct);
+    const bool direct,
+    const Rcpp::RObject &maxDepth,
+    const double minImprovement);
 
 /**
  * @brief Describe the monotone tree of every step of a pruning sequence.

@@ -72,15 +72,23 @@
 #' is grown, so the time depends on the number of leaves of the grown tree,
 #' before any pruning. With `minLeafSize` as the only limit, noisy data can
 #' give one leaf for every 9 or 10 rows. In our measurements on simulated data
-#' a tree of 11,000 leaves was grown in about a second, a tree of 45,000 leaves
-#' in about a minute, and a tree of 90,000 leaves in several minutes with 2 GB
-#' of memory. Making the grown tree monotone took less than 10 seconds in each
-#' case. [leafOrder()] and [monotoneViolations()] return all pairs, which
+#' a tree of 11,000 leaves was grown in about a second and a tree of 45,000
+#' leaves in about 12 seconds with 600 MB of memory, and both the time and the
+#' memory grow with the square of the number of leaves. Making the grown tree
+#' monotone took less than 10 seconds in each case. [leafOrder()] and [monotoneViolations()] return all pairs, which
 #' numbered 33 million at 11,000 leaves and 500 million at 45,000 leaves, where
 #' they took several GB of memory. Printing counts the pairs without storing
 #' them. The default `prune = "cv"` grows and prunes a tree in every fold. On
 #' data with many rows a larger `minLeafSize` keeps the grown tree and the time
-#' small, and leaves of a few observations add little there.
+#' small, and leaves of a few observations add little there. A hint says so
+#' before the tree is grown.
+#'
+#' `maxDepth` and `minImprovement` stop the growing early and are switched off
+#' by default, since the size of the tree is selected by pruning afterwards.
+#' The trees of the cross-validation are grown with the same rules. Of the
+#' two, `maxDepth` is the safer one: `minImprovement` judges a split on its
+#' own, and so it also stops at a split that gains little itself and makes a
+#' good split possible below it, which pruning a fully grown tree would keep.
 #'
 #' The tree can be specified by a data frame of features and a response, or
 #' by a formula and a data frame, as in
@@ -94,8 +102,8 @@
 #' @section Hints:
 #' Some input is valid and probably not what was meant: a numeric response
 #' that looks like class labels, plain factors among the features, a factor with many
-#' levels that makes growing slow, or fewer rows than parts for the
-#' cross-validation. `isotonicTree()` then gives a hint that says what it
+#' levels that makes growing slow, so many rows that the grown tree becomes
+#' very large, or fewer rows than parts for the cross-validation. `isotonicTree()` then gives a hint that says what it
 #' does and how to state the choice. All hints of a call come as one message,
 #' before the tree is grown. `options(isotonicTrees.hints = FALSE)` switches
 #' hints off. A hint is a message of class `isotonicTreesHint`, so
@@ -113,6 +121,14 @@
 #'   monotone features. A logical vector with names is matched to the features
 #'   by name, and without names by position.
 #' @param minLeafSize The minimum number of observations in a leaf.
+#' @param maxDepth The largest depth of a node, with the root at depth 0. A
+#'   node at this depth is not split, so `maxDepth = 3` gives at most 8
+#'   leaves. The default `NULL` sets no limit, as does `Inf`.
+#' @param minImprovement The smallest improvement of a split, as a share of
+#'   the impurity or squared error of the root: a split is made only when it
+#'   lowers the impurity or squared error of the tree, summed over its
+#'   observations, by at least this share of that of the root. The default 0
+#'   makes every split that lowers the impurity or squared error of its node.
 #' @param type The type of the tree: `"auto"` to follow the response,
 #'   `"classification"` or `"regression"`.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
@@ -156,7 +172,7 @@ isotonicTree <- function(x, ...) {
 
 #' @rdname isotonicTree
 #' @export
-isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
+isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -177,13 +193,14 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
     if (type == "regression" && stated == "auto") classLikeHint(y),
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
+    largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
     if (prune == "cv") foldsHint(rows, folds)
   ))
 
   if (type == "regression") {
-    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose)
+    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
   } else {
-    grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose)
+    grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
   }
 
   # Cross-validation needs at least two rows and at most one part per row
@@ -199,7 +216,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7,
 #' @rdname isotonicTree
 #' @importFrom stats terms
 #' @export
-isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7,
+isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -208,7 +225,8 @@ isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7,
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
   }
   frame <- formulaColumns(x, data)
-  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, type = type,
+  isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, maxDepth = maxDepth,
+                       minImprovement = minImprovement, type = type,
                        prune = prune, folds = folds, se = se, solver = solver, verbose = verbose, ictMethod = ictMethod)
 }
 

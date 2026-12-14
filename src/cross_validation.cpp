@@ -398,13 +398,16 @@ Rcpp::List cvErrors(
     const double minLeafSize,
     const Rcpp::NumericVector &at,
     const Rcpp::RObject &solver,
-    const bool direct) {
+    const bool direct,
+    const Rcpp::RObject &maxDepth = R_NilValue,
+    const double minImprovement = 0.0) {
 
   const bool regression = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
   if (!Rf_isFactor(y) && !regression) {
     Rcpp::stop("y must be a factor or a numeric or integer vector.");
   }
   const size_t leafSize = checkGrowArguments(X, Rf_xlength(y), monotoneCols, minLeafSize);
+  const double depth = checkStoppingRules(maxDepth, minImprovement);
   const R_xlen_t nRows = X.nrow();
 
   if (fold.length() != nRows) {
@@ -471,8 +474,8 @@ Rcpp::List cvErrors(
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
     const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false)
-      : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false);
+      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement)
+      : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 

@@ -169,8 +169,9 @@ public:
  * @param tree Pointer to the Tree object.
  * @param parent Pointer to the node to split.
  * @param subIndex The row indices that belong to the node.
+ * @param depth The depth of the node, with the root at depth 0. A node at the largest depth of the environment becomes a leaf.
  */
-void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex);
+void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth);
 
 
 /**
@@ -190,6 +191,8 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
  * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`. A `TRUE` value indicates that the corresponding feature should be constrained to be monotonic.
  * @param minLeafSize The minimum number of samples required in a leaf node, a whole number of at least 1.
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
+ * @param maxDepth The largest depth of a node, with the root at depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
+ * @param minImprovement The smallest improvement of a split as a share of the cost of the root, from 0 to 1.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List regressionTree(
@@ -197,7 +200,9 @@ Rcpp::List regressionTree(
     const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
-    const bool verbose
+    const bool verbose,
+    const Rcpp::RObject &maxDepth,
+    const double minImprovement
 );
 
 /**
@@ -222,6 +227,8 @@ Rcpp::List regressionTree(
  * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
  * @param minLeafSize The minimum number of samples required in a leaf node.
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
+ * @param maxDepth The largest depth of a node, with the root at depth 0, which has passed checkStoppingRules() (utils.h). Infinite for no limit.
+ * @param minImprovement The smallest improvement of a split as a share of the cost of the root, which has passed checkStoppingRules(). The root is the node of the given rows.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List growRegressionTree(
@@ -231,7 +238,9 @@ Rcpp::List growRegressionTree(
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
-    const bool verbose
+    const bool verbose,
+    const double maxDepth = R_PosInf,
+    const double minImprovement = 0.0
 );
 
 #endif // REGRESSION_TREE_H

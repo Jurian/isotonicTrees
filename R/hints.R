@@ -101,3 +101,27 @@ foldsHint <- function(rows, folds) {
   }
   character(0)
 }
+
+# The number of rows per observation of the minimum leaf size above which the
+# grown tree can become very large. Noisy data gives about one leaf per 1.25
+# times the minimum leaf size, so this is a tree of about 20,000 leaves, which
+# took 3 seconds and 240 MB to grow in our measurements. Time and memory grow
+# with the square of the number of leaves, and cross-validation grows a tree
+# in every part.
+largeTreeRows <- 25000
+
+# The hint, given before growing, for data with so many rows that the grown
+# tree can become very large, when no rule stops the growing early.
+largeTreeHint <- function(rows, minLeafSize, maxDepth, minImprovement) {
+  limited <- (is.numeric(maxDepth) && length(maxDepth) == 1 && is.finite(maxDepth)) ||
+    (is.numeric(minImprovement) && length(minImprovement) == 1 && !is.na(minImprovement) && minImprovement > 0)
+  valid <- is.numeric(minLeafSize) && length(minLeafSize) == 1 && !is.na(minLeafSize) && minLeafSize >= 1
+  if (limited || !valid || rows / minLeafSize <= largeTreeRows) {
+    return(character(0))
+  }
+  leaves <- format(signif(rows / (1.25 * minLeafSize), 2), big.mark = ",", scientific = FALSE, trim = TRUE)
+  paste0("With ", format(rows, big.mark = ",", scientific = FALSE, trim = TRUE), " rows and minLeafSize = ", minLeafSize,
+         " the grown tree can have about ", leaves, " leaves on noisy data. The time and the memory to grow it ",
+         "increase with the square of the number of leaves. A larger minLeafSize, or a limit with maxDepth or ",
+         "minImprovement, keeps the grown tree small.")
+}

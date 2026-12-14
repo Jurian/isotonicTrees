@@ -124,7 +124,7 @@ ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& 
   }
 }
 
-void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex) {
+void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth) {
 
   // Every node created so far is owned by the tree, so an interrupt here frees them all
   Rcpp::checkUserInterrupt();
@@ -132,7 +132,8 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t>
   std::optional<SplitPoint> bestSplit;
 
   // A node is split only when both children can reach the minimum leaf size
-  if (subIndex.size() >= env->minLeafSize * 2) {
+  // and the node lies above the largest depth
+  if (subIndex.size() >= env->minLeafSize * 2 && static_cast<double>(depth) < env->maxDepth) {
     bestSplit = findBestSplit(env, subIndex);
   }
 
@@ -155,11 +156,11 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t>
 
   Node* nodeLeft = new ClassificationNode(parent, leftDomains, bestSplit->bucket1);
   tree->addLeftNode(parent, nodeLeft);
-  buildClassificationTree(tree, nodeLeft, bestSplit->bucket1);
+  buildClassificationTree(tree, nodeLeft, bestSplit->bucket1, depth + 1);
 
   Node* nodeRight = new ClassificationNode(parent, rightDomains, bestSplit->bucket2);
   tree->addRightNode(parent, nodeRight);
-  buildClassificationTree(tree, nodeRight, bestSplit->bucket2);
+  buildClassificationTree(tree, nodeRight, bestSplit->bucket2, depth + 1);
 }
 
 //' Grow a classification tree
@@ -195,6 +196,13 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t>
 //' @param minLeafSize The minimum number of observations in a leaf.
 //' @param verbose Whether the splits and leaves are printed while the tree is
 //'   grown.
+//' @param maxDepth The largest depth of a node, with the root at depth 0. A
+//'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+//' @param minImprovement The smallest improvement of a split, as a share of
+//'   the impurity of the root: a split is made only when it lowers the
+//'   impurity of the tree, summed over its observations, by at least
+//'   this share of that of the root. The default 0 makes every split that
+//'   lowers the impurity of its node.
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
@@ -243,7 +251,9 @@ Rcpp::List classificationTree(
     const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
-    const bool verbose = false) {
+    const bool verbose = false,
+    const Rcpp::RObject &maxDepth = R_NilValue,
+    const double minImprovement = 0.0) {
 
   // The labels arrive as a general object, so that anything but a factor
   // gets this message
@@ -253,6 +263,7 @@ Rcpp::List classificationTree(
   const Rcpp::IntegerVector labels(y);
 
   const size_t leafSize = checkGrowArguments(X, labels.length(), monotoneCols, minLeafSize);
+  const double depth = checkStoppingRules(maxDepth, minImprovement);
   if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
     Rcpp::stop("y must not contain missing values.");
   }
@@ -265,7 +276,7 @@ Rcpp::List classificationTree(
 
   const SortedColumns sortedColumns(X, monotoneCols);
 
-  return growClassificationTree(X, labels, rows, sortedColumns, monotoneCols, leafSize, verbose);
+  return growClassificationTree(X, labels, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement);
 }
 
 void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols, const size_t nClasses) {
@@ -309,7 +320,9 @@ Rcpp::List growClassificationTree(
     const SortedColumns &sortedColumns,
     const Rcpp::LogicalVector &monotoneCols,
     const size_t minLeafSize,
-    const bool verbose) {
+    const bool verbose,
+    const double maxDepth,
+    const double minImprovement) {
 
   const Rcpp::CharacterVector classes = labels.attr("levels");
   const size_t nClasses = classes.length();
@@ -318,12 +331,17 @@ Rcpp::List growClassificationTree(
   ClassificationEnv localEnv(X, labels, sortedColumns, monotoneCols, minLeafSize, nClasses, verbose);
   env = &localEnv;
 
+  // The stopping rules. The required gain of a split is a share of the cost
+  // of the root over all rows of the tree.
+  localEnv.maxDepth = maxDepth;
+  localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
+
   std::vector<FeatureSpace> featureSpaces(nFeatures);
 
   // The tree owns its nodes and frees them when it goes out of scope
   Tree tree(new ClassificationNode(nullptr, featureSpaces, rows));
 
-  buildClassificationTree(&tree, tree.nodes[0], rows);
+  buildClassificationTree(&tree, tree.nodes[0], rows, 0);
 
   // Columns shared by all tree types, followed by the classification columns
   const size_t nNodes = tree.nodes.size();
@@ -365,7 +383,11 @@ Rcpp::List growClassificationTree(
   result["monotone"] = monotone;
   result["classes"] = classes;
   result["features"] = featureInfo(X);
-  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize));
+  result["control"] = Rcpp::List::create(
+    Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize),
+    Rcpp::Named("maxDepth") = maxDepth,
+    Rcpp::Named("minImprovement") = minImprovement
+  );
   result.attr("class") = "isotonicTree";
 
   env = nullptr;

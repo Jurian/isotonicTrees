@@ -113,6 +113,19 @@ size_t checkGrowArguments(
     const double minLeafSize);
 
 /**
+ * @brief Check the rules that stop the growing of a tree early.
+ *
+ * Stops with a clear message unless the largest depth is `NULL`, a whole
+ * number of at least 0 or infinite, and the smallest improvement is a number
+ * from 0 to 1.
+ *
+ * @param maxDepth The largest depth of a node, with the root at depth 0, as it was passed from R. `NULL` and infinity set no limit.
+ * @param minImprovement The smallest improvement of a split, as a share of the cost of the root.
+ * @return The largest depth as a number, which is infinite when there is no limit.
+ */
+double checkStoppingRules(const Rcpp::RObject &maxDepth, const double minImprovement);
+
+/**
  * @brief Describe the features a tree was grown on.
  *
  * The description travels with the tree to the R side, so that the tree knows

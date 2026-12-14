@@ -526,6 +526,12 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
     if (bestSplitPoint.has_value() && !(bestSplitPoint->cost < nodeCost - margin)) {
       bestSplitPoint.reset();
     }
+
+    // The split must also take the required share off the cost of the tree
+    if (bestSplitPoint.has_value() &&
+        (nodeCost - bestSplitPoint->cost) * static_cast<double>(subIndex.size()) < env->requiredGain) {
+      bestSplitPoint.reset();
+    }
   }
 
   if (env->verbose) {
