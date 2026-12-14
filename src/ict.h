@@ -132,6 +132,10 @@ std::vector<int> ictLabels(
  * @param size The number of observations of the node in every row.
  * @param solver `NULL` for the built-in solver, or an R function with the
  *   signature of isotonicRegression().
+ * @param relabelled A null pointer, or the fitted value of every current
+ *   leaf after relabelling, per row, when the caller has computed the
+ *   isotonic regression of the leaf means already. The first round then
+ *   takes these values in place of a regression of its own.
  * @return The fitted value of the node in every row after the rounds.
  */
 std::vector<double> ictValues(
@@ -139,7 +143,8 @@ std::vector<double> ictValues(
     const std::vector<double> &value,
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
-    const Rcpp::RObject &solver);
+    const Rcpp::RObject &solver,
+    const std::vector<double>* relabelled = nullptr);
 
 /**
  * @brief Run the ICT algorithm on a tree.

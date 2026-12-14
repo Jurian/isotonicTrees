@@ -101,6 +101,61 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
   return counts;
 }
 
+std::vector<std::vector<bool>> monotoneThresholds(
+    const std::vector<std::vector<double>> &counts,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const std::vector<bool> &needed) {
+
+  const size_t nLeaves = counts.size();
+  const size_t nClasses = nLeaves > 0 ? counts[0].size() : 0;
+  const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
+
+  std::vector<std::vector<bool>> reaches(nThresholds);
+  bool any = false;
+  for (size_t c = 0; c < nThresholds; c++) {
+    if (needed[c]) any = true;
+  }
+  if (!any) return reaches;
+
+  // The size of every leaf
+  std::vector<double> weights(nLeaves, 0.0);
+  for (size_t l = 0; l < nLeaves; l++) {
+    for (size_t c = 0; c < nClasses; c++) {
+      weights[l] += counts[l][c];
+    }
+    if (!(weights[l] > 0)) {
+      Rcpp::stop("Every leaf must hold at least one observation.");
+    }
+  }
+
+  // The share of the later leaf is at most that of the earlier leaf, so
+  // every pair of the order is reversed. Pairs that follow from two other
+  // pairs are left out.
+  std::vector<std::pair<size_t, size_t>> pairs;
+  pairs.reserve(order.size());
+  for (const std::pair<size_t, size_t> &pair : order) {
+    pairs.emplace_back(pair.second, pair.first);
+  }
+  pairs = reducePairs(nLeaves, pairs);
+
+  // The surplus of a leaf over one half is its cumulative count minus half
+  // its size. Both are doubled, which makes every surplus a whole number and
+  // the comparison exact.
+  std::vector<double> cumulative(nLeaves, 0.0);
+  std::vector<double> surplus(nLeaves, 0.0);
+  for (size_t c = 0; c < nThresholds; c++) {
+    Rcpp::checkUserInterrupt();
+
+    for (size_t l = 0; l < nLeaves; l++) {
+      cumulative[l] += counts[l][c];
+      surplus[l] = 2.0 * cumulative[l] - weights[l];
+    }
+    if (needed[c]) reaches[c] = isotonicLevelSet(surplus, pairs);
+  }
+
+  return reaches;
+}
+
 std::vector<int> monotoneLabels(
     const std::vector<std::vector<double>> &counts,
     const std::vector<std::pair<size_t, size_t>> &order,
@@ -113,6 +168,26 @@ std::vector<int> monotoneLabels(
 
   const size_t nLeaves = counts.size();
   const size_t nClasses = nLeaves > 0 ? counts[0].size() : 0;
+
+  // The built-in solver needs only the leaves whose adjusted share reaches
+  // one half at every class threshold, which one maximum flow per threshold
+  // gives. A leaf gets the first class at which its share reaches one half.
+  if (!custom) {
+    const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
+    const std::vector<std::vector<bool>> reaches =
+      monotoneThresholds(counts, order, std::vector<bool>(nThresholds, true));
+
+    std::vector<int> labels(nLeaves, static_cast<int>(nClasses));
+    for (size_t l = 0; l < nLeaves; l++) {
+      for (size_t c = 0; c < nThresholds; c++) {
+        if (reaches[c][l]) {
+          labels[l] = static_cast<int>(c + 1);
+          break;
+        }
+      }
+    }
+    return labels;
+  }
 
   // The size of every leaf, which is the weight of its cumulative shares
   std::vector<double> weights(nLeaves, 0.0);
@@ -152,9 +227,8 @@ std::vector<int> monotoneLabels(
   // [0.5 - 1 / (4n), 0.5), so testing against 0.5 - 1 / (4n) gives the labels
   // of the paper. The margin absorbs rounding, and it gives the same labels
   // for any solver that is accurate to within 1 / (4n), ties at exactly one
-  // half included. The argument needs whole-number leaf sizes as weights. The
-  // margin serves a solver written in R. The built-in solver compares whole
-  // numbers and needs none.
+  // half included. The argument needs whole-number leaf sizes as weights.
+  // From here on the solver is one written in R.
   double observations = 0.0;
   for (size_t l = 0; l < nLeaves; l++) {
     observations += weights[l];
@@ -163,7 +237,6 @@ std::vector<int> monotoneLabels(
 
   std::vector<double> cumulative(nLeaves, 0.0);
   std::vector<double> shares(nLeaves, 0.0);
-  std::vector<double> surplus(nLeaves, 0.0);
   std::vector<int> labels(nLeaves, static_cast<int>(nClasses));
   std::vector<bool> allocated(nLeaves, false);
 
@@ -176,29 +249,10 @@ std::vector<int> monotoneLabels(
       shares[l] = cumulative[l] / weights[l];
     }
 
-    if (custom) {
-      const std::vector<double> fitted = callSolver(Rcpp::Function(solver), shares, weightVector, pairMatrix);
-
-      for (size_t l = 0; l < nLeaves; l++) {
-        if (!allocated[l] && fitted[l] >= 0.5 - tolerance) {
-          labels[l] = static_cast<int>(c + 1);
-          allocated[l] = true;
-        }
-      }
-      continue;
-    }
-
-    // The built-in solver needs only the leaves whose adjusted share reaches
-    // one half, which one maximum flow gives. The surplus of a leaf over one
-    // half is its cumulative count minus half its size. Both are doubled,
-    // which makes every surplus a whole number and the comparison exact.
-    for (size_t l = 0; l < nLeaves; l++) {
-      surplus[l] = 2.0 * cumulative[l] - weights[l];
-    }
-    const std::vector<bool> reachesHalf = isotonicLevelSet(surplus, pairs);
+    const std::vector<double> fitted = callSolver(Rcpp::Function(solver), shares, weightVector, pairMatrix);
 
     for (size_t l = 0; l < nLeaves; l++) {
-      if (!allocated[l] && reachesHalf[l]) {
+      if (!allocated[l] && fitted[l] >= 0.5 - tolerance) {
         labels[l] = static_cast<int>(c + 1);
         allocated[l] = true;
       }

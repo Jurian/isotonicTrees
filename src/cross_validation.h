@@ -25,6 +25,12 @@
  * The tree is read once into an IctState of ict.h, together with the parent
  * of every row of the node table and the order on its leaves. cutBack() then
  * works on a copy of that state for one complexity.
+ *
+ * The trees of a sequence are nested, and the isotonic regression of one
+ * step is carried on to the next step, where only a part of it is computed
+ * again. This holds for the built-in solver and for complexities that are
+ * passed in increasing order. In every other case a step is computed on its
+ * own.
  */
 class SequenceTree {
 public:
@@ -174,6 +180,57 @@ private:
    * @brief The step of the sequence of the last call of cutBack(), and -1 before the first call.
    */
   R_xlen_t currentStep;
+
+  /**
+   * @brief Of a regression tree: the isotonic regression of the leaf means of the tree that was cut back, per row.
+   *
+   * The values of the leaves in `fitLeaves` after relabelling and before the
+   * pruning of ICT. They are kept from one step to the next, see updateFit().
+   */
+  std::vector<double> fit;
+
+  /**
+   * @brief The rows of the leaves of the tree that was cut back, in increasing order.
+   */
+  std::vector<int> fitLeaves;
+
+  /**
+   * @brief Bring `fit` and `fitLeaves` to the tree that was just cut back.
+   *
+   * Without the solution of an earlier step the isotonic regression of the
+   * leaf means is computed over all leaves, when their means break the order.
+   *
+   * With the solution of an earlier step of the same sequence only a part is
+   * computed again. A later step merges leaves into a node above them, which
+   * is the earlier problem with one constraint more: the merged leaves get
+   * one value. Let a and b be the lowest and the highest earlier value among
+   * the merged leaves. The leaves whose value is at least a level t form the
+   * largest set with the largest surplus over t among the sets that are
+   * closed under the order (isotonicLevelSet() of isotonic_regression.h).
+   * For a level up to a that set holds all merged leaves, and for a level
+   * above b it holds none of them, so it meets the new constraint and
+   * remains the set of that level. Every leaf with an earlier value below a
+   * or above b therefore keeps its value, and the leaves with a value from a
+   * to b stay within that range. They are solved again on their own. Merged
+   * leaves that had one value keep it, and nothing is solved. Several merges
+   * of one step are handled together: ranges that overlap are joined, and
+   * the leaves of every joined range are solved again.
+   *
+   * @param state The tree that was cut back, with the order on its leaves.
+   * @param incremental Whether `fit` and `fitLeaves` hold the solution of an
+   *   earlier step of the sequence, and `leafOf` the leaf of the tree that
+   *   was cut back for every row.
+   */
+  void updateFit(const IctState &state, const bool incremental);
+
+  /**
+   * @brief Compute the isotonic regression of the means of some leaves.
+   *
+   * @param rows The rows of the leaves, in increasing order.
+   * @param pairs The order on those leaves, as pairs of rows.
+   * @return The fitted value of every leaf, in the order of `rows`.
+   */
+  std::vector<double> fitRows(const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) const;
 };
 
 /**

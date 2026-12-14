@@ -42,6 +42,32 @@ int smallestMedian(const std::vector<double> &counts);
 std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const Rcpp::CharacterVector &classes);
 
 /**
+ * @brief Find the leaves whose adjusted cumulative share reaches one half, per class threshold.
+ *
+ * For a class threshold i the cumulative share F_i of a leaf is replaced by
+ * its antitonic regression over the order on the leaves, as monotoneLabels()
+ * describes. This function gives the leaves for which that adjusted share is
+ * at least 0.5, with one maximum flow per threshold
+ * (isotonicLevelSet() of isotonic_regression.h), and does not compute the
+ * adjusted shares. A leaf gets the first class at whose threshold it is
+ * found, and the last class when it is found at none.
+ *
+ * @param counts The class counts of every leaf: counts[l][c] is the number of
+ *   observations of class c + 1 in leaf l. Every leaf must hold at least one
+ *   observation.
+ * @param order The order on the leaves as pairs (a, b) of leaf positions,
+ *   counted from 0, in which leaf a precedes leaf b.
+ * @param needed Per class threshold, of which there is one less than there
+ *   are classes, whether it is to be computed.
+ * @return Per class threshold, for every leaf whether its adjusted share
+ *   reaches one half. A threshold that was not needed has an empty vector.
+ */
+std::vector<std::vector<bool>> monotoneThresholds(
+    const std::vector<std::vector<double>> &counts,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const std::vector<bool> &needed);
+
+/**
  * @brief Compute the monotone labels of a set of leaves.
  *
  * For every class threshold i = 1, ..., k - 1 the cumulative class share
@@ -56,7 +82,7 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  *
  * With the built-in solver the adjusted shares are not computed: the leaves
  * whose adjusted share reaches 0.5 are found directly, with one maximum flow
- * per class threshold, by isotonicLevelSet() of isotonic_regression.h. The
+ * per class threshold, by monotoneThresholds(). The
  * labels are the same. An R function that is given as solver computes the
  * regression itself. That function is called once per class
  * threshold with the arguments of isotonicRegression() in R: the shares, the

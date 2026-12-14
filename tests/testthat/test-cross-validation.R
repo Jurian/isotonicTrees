@@ -60,10 +60,14 @@ test_that("one call per fold gives the errors of pruning, ICT and prediction per
   for (monotone in list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE, FALSE))) {
     grown <- regressionTree(X[!out, ], y[!out], monotone, 6)
     at <- complexitiesAround(grown)
-    for (solver in list("maxflow", solverInR)) {
-      expected <- foldErrorsInR(grown, at, X[out, ], y[out], solver, "direct")
-      expect_identical(foldErrorsInOneCall(grown, at, X[out, ], y[out], solver, "direct"), expected)
-    }
+    # A solver written in R solves every step on its own, as the loop in R
+    # does. The built-in solver carries its solution from step to step and
+    # sums the means of pooled leaves in another sequence, so the errors agree
+    # up to rounding.
+    expected <- foldErrorsInR(grown, at, X[out, ], y[out], solverInR, "direct")
+    expect_identical(foldErrorsInOneCall(grown, at, X[out, ], y[out], solverInR, "direct"), expected)
+    expected <- foldErrorsInR(grown, at, X[out, ], y[out], "maxflow", "direct")
+    expect_equal(foldErrorsInOneCall(grown, at, X[out, ], y[out], "maxflow", "direct"), expected, tolerance = 1e-12)
   }
 })
 
@@ -272,9 +276,12 @@ test_that("one call describes the monotone tree of every step of a regression tr
   y <- X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = 0.5)
   for (monotone in list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE, FALSE))) {
     sequence <- pruneSequence(regressionTree(X, y, monotone, 6))
-    for (solver in list("maxflow", solverInR)) {
-      expect_identical(tableInOneCall(sequence, solver, "direct"), tableInR(sequence, solver, "direct"))
-    }
+    # The errors of the built-in solver agree up to rounding, see above
+    expect_identical(tableInOneCall(sequence, solverInR, "direct"), tableInR(sequence, solverInR, "direct"))
+    described <- tableInOneCall(sequence, "maxflow", "direct")
+    expected <- tableInR(sequence, "maxflow", "direct")
+    expect_identical(described$leaves, expected$leaves)
+    expect_equal(described$error, expected$error, tolerance = 1e-12)
   }
 })
 
@@ -291,4 +298,37 @@ test_that("the table of selectTree() holds the leaves and the error of every ste
   built$control$prune <- prune
   expect_identical(selected, built)
   expect_identical(sum(selected$nodes$leaf), prune$table$ictLeaves[prune$table$selected])
+})
+
+# A SequenceTree carries the isotonic regression of a regression tree from one
+# step to the next when the complexities increase, and solves only the leaves
+# again whose values lie in the range of the merged leaves. Complexities in
+# decreasing order make it solve every step on its own.
+
+test_that("carrying the isotonic regression from step to step gives the result of every step on its own", {
+  set.seed(73)
+  for (case in 1:6) {
+    n <- c(300, 600, 1200)[(case - 1) %% 3 + 1]
+    X <- data.frame(a = runif(n), b = round(runif(n), 1), c = runif(n), f = factor(sample(c("a", "b", "c"), n, replace = TRUE)))
+    y <- X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = c(0.1, 0.5, 1.5)[(case - 1) %/% 2 + 1])
+    out <- seq_len(n) <= n %/% 5
+    monotone <- list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE))[[case %% 2 + 1]]
+    grown <- regressionTree(X[!out, ], y[!out], monotone, 4)
+    sequence <- pruneSequence(grown)
+    alpha <- sequence$steps$alpha
+    leafRow <- match(predict(grown, X[out, ], type = "node"), grown$nodes$node)
+
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, y[out], NULL, TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, y[out], NULL, TRUE)
+    expect_equal(carried, alone[, rev(seq_along(alpha))], tolerance = 1e-12)
+
+    # Steps that are skipped merge many leaves at once
+    some <- alpha[unique(round(seq(1, length(alpha), length.out = 7)))]
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, y[out], NULL, TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, y[out], NULL, TRUE)
+    expect_equal(carried, alone[, rev(seq_along(some))], tolerance = 1e-12)
+
+    expect_equal(sequenceTable(grown, sequence$pruneAlpha, alpha, NULL, TRUE),
+                 tableInR(sequence, "maxflow", "direct"), tolerance = 1e-12)
+  }
 })

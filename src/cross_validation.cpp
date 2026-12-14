@@ -19,6 +19,11 @@
 // the final tree that it is or falls in, which holds the prediction for the
 // left-out rows of that leaf of the grown tree.
 //
+// The trees of a sequence are nested, so the isotonic regression of the leaf
+// means of one step is carried on to the next (updateFit()): merged leaves
+// that had one value keep it, and otherwise only the leaves within the range
+// of the values of the merged leaves are solved again.
+//
 // cvErrors() grows the tree of every fold on the rows of that fold, without a
 // copy of the data and with one sort of the columns for all folds, and passes the tree object from the grower to the pruning
 // sequence, to the walk of the left-out rows and to a SequenceTree, without
@@ -110,6 +115,7 @@ void SequenceTree::cutBack(const double complexity) {
   // cross-validation come from the sequence of the tree on all rows, and the
   // tree of a fold has a sequence of its own.
   if (step == this->currentStep) return;
+  const bool later = this->currentStep >= 0 && step > this->currentStep;
   this->currentStep = step;
 
   // Cut the tree back: one pass from the top decides for every node whether
@@ -135,7 +141,14 @@ void SequenceTree::cutBack(const double complexity) {
   sortPairs(state.pairs);
 
   if (this->regression) {
-    this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver);
+    // The built-in solver is exact, so its solution can be carried from step
+    // to step. A solver written in R relabels every tree on its own.
+    if (this->solver.isNULL()) {
+      this->updateFit(state, later && !this->fitLeaves.empty());
+      this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver, &this->fit);
+    } else {
+      this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver);
+    }
   } else {
     this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct);
   }
@@ -152,6 +165,146 @@ void SequenceTree::cutBack(const double complexity) {
       this->leafOf[k] = p < 0 ? -1 : this->leafOf[p];
     }
   }
+}
+
+std::vector<double> SequenceTree::fitRows(
+    const std::vector<int> &rows,
+    const std::vector<std::pair<int, int>> &pairs) const {
+
+  // The leaves and the pairs reach the solver as the rounds of ICT pass them:
+  // the leaves in the sequence of the node table, the pairs sorted
+  std::vector<int> positionOf(this->nNodes, -1);
+  std::vector<double> leafMeans(rows.size()), leafSizes(rows.size());
+  for (size_t l = 0; l < rows.size(); l++) {
+    positionOf[rows[l]] = static_cast<int>(l);
+    leafMeans[l] = this->mean[rows[l]];
+    leafSizes[l] = this->size[rows[l]];
+  }
+
+  std::vector<std::pair<size_t, size_t>> leafPairs;
+  leafPairs.reserve(pairs.size());
+  for (const std::pair<int, int> &pair : pairs) {
+    leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
+  }
+
+  return monotoneValues(leafMeans, leafSizes, leafPairs, this->solver);
+}
+
+void SequenceTree::updateFit(const IctState &state, const bool incremental) {
+
+  std::vector<int> leaves;
+  for (int k = 0; k < this->nNodes; k++) {
+    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
+  }
+
+  std::vector<double> newFit(this->nNodes, 0.0);
+
+  if (!incremental) {
+    bool violating = false;
+    for (const std::pair<int, int> &pair : state.pairs) {
+      if (this->mean[pair.first] > this->mean[pair.second]) {
+        violating = true;
+        break;
+      }
+    }
+
+    if (violating) {
+      const std::vector<double> solved = this->fitRows(leaves, state.pairs);
+      for (size_t l = 0; l < leaves.size(); l++) {
+        newFit[leaves[l]] = solved[l];
+      }
+    } else {
+      for (const int k : leaves) {
+        newFit[k] = this->mean[k];
+      }
+    }
+
+    this->fit.swap(newFit);
+    this->fitLeaves.swap(leaves);
+    return;
+  }
+
+  // The lowest and the highest earlier value among the leaves that were
+  // merged into every new leaf. A leaf that was a leaf before keeps its value
+  // for now.
+  std::vector<double> lowest(this->nNodes, 0.0), highest(this->nNodes, 0.0);
+  std::vector<bool> merged(this->nNodes, false);
+  for (const int q : this->fitLeaves) {
+    const int p = this->leafOf[q];
+    if (p == q) {
+      newFit[q] = this->fit[q];
+    } else if (!merged[p]) {
+      merged[p] = true;
+      lowest[p] = this->fit[q];
+      highest[p] = this->fit[q];
+    } else {
+      lowest[p] = std::min(lowest[p], this->fit[q]);
+      highest[p] = std::max(highest[p], this->fit[q]);
+    }
+  }
+
+  // Merged leaves with one value keep it. The others open a range of values
+  // that has to be solved again.
+  std::vector<std::pair<double, double>> ranges;
+  for (const int p : leaves) {
+    if (!merged[p]) continue;
+    newFit[p] = lowest[p];
+    if (lowest[p] < highest[p]) ranges.emplace_back(lowest[p], highest[p]);
+  }
+
+  if (!ranges.empty()) {
+
+    // Ranges that overlap or touch are joined
+    std::sort(ranges.begin(), ranges.end());
+    std::vector<std::pair<double, double>> joined;
+    for (const std::pair<double, double> &range : ranges) {
+      if (!joined.empty() && range.first <= joined.back().second) {
+        joined.back().second = std::max(joined.back().second, range.second);
+      } else {
+        joined.push_back(range);
+      }
+    }
+
+    // The joined range of every leaf, by the value that it has so far. A new
+    // leaf of merged leaves stands at their lowest value, which lies in the
+    // same joined range as their highest.
+    std::vector<int> rangeOf(this->nNodes, -1);
+    std::vector<std::vector<int>> rows(joined.size());
+    for (const int k : leaves) {
+      const double value = newFit[k];
+      size_t from = 0, to = joined.size();
+      while (from < to) {
+        const size_t middle = (from + to) / 2;
+        if (joined[middle].second < value) {
+          from = middle + 1;
+        } else {
+          to = middle;
+        }
+      }
+      if (from < joined.size() && joined[from].first <= value) {
+        rangeOf[k] = static_cast<int>(from);
+        rows[from].push_back(k);
+      }
+    }
+
+    // A leaf between two leaves of a range in the order lies in that range
+    // as well, so the pairs within a range carry all of its constraints
+    std::vector<std::vector<std::pair<int, int>>> pairsOf(joined.size());
+    for (const std::pair<int, int> &pair : state.pairs) {
+      const int range = rangeOf[pair.first];
+      if (range >= 0 && range == rangeOf[pair.second]) pairsOf[range].push_back(pair);
+    }
+
+    for (size_t j = 0; j < joined.size(); j++) {
+      const std::vector<double> solved = this->fitRows(rows[j], pairsOf[j]);
+      for (size_t l = 0; l < rows[j].size(); l++) {
+        newFit[rows[j][l]] = solved[l];
+      }
+    }
+  }
+
+  this->fit.swap(newFit);
+  this->fitLeaves.swap(leaves);
 }
 
 // [[Rcpp::export]]

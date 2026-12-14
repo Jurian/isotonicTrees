@@ -306,7 +306,8 @@ std::vector<double> ictValues(
     const std::vector<double> &value,
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
-    const Rcpp::RObject &solver) {
+    const Rcpp::RObject &solver,
+    const std::vector<double>* relabelled) {
 
   std::vector<double> valueOf(value);
 
@@ -330,6 +331,14 @@ std::vector<double> ictValues(
     state,
     [&](const int a, const int b) { return valueOf[a] > valueOf[b]; },
     [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+      // The caller may have relabelled the leaves that the first round finds
+      if (relabelled != nullptr && state.rounds == 1) {
+        for (const int k : leafRows) {
+          valueOf[k] = (*relabelled)[k];
+        }
+        return;
+      }
+
       std::vector<double> leafMeans(leafRows.size()), leafSizes(leafRows.size());
       for (size_t l = 0; l < leafRows.size(); l++) {
         leafMeans[l] = mean[leafRows[l]];
