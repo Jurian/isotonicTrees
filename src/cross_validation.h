@@ -1,26 +1,228 @@
 // cross_validation.h
 //
-// The work of selectTree() for one fold of the cross-validation: every tree
-// of the pruning sequence of the fold is cut back, made monotone by ICT and
-// judged on the rows that were left out. cvFoldErrors() does this for all
-// steps in one call, on the state of ict.h, so that no tree object is built
-// per step. The implementation is in cross_validation.cpp.
+// The cross-validation of selectTree(). A SequenceTree holds a grown tree
+// with its pruning sequence, and cuts it back at a complexity and makes it
+// monotone by ICT on the state of ict.h, so that no tree object is built per
+// step. cvErrors() runs all folds in one call: for every fold it grows a tree
+// on the rows of the fold, computes its pruning sequence, sends the left-out
+// rows down the tree and adds up their errors for every step. cvFoldErrors()
+// gives the errors of the left-out rows of one fold for a tree that the
+// caller grew, and growOnRows() grows a tree on some of the rows of the data.
+// Both serve the tests. The implementation is in cross_validation.cpp.
 
 #ifndef CROSS_VALIDATION_H
 #define CROSS_VALIDATION_H
 
+#include <utility>
+#include <vector>
 #include <Rcpp.h>
+#include "ict.h"
+
+/**
+ * @brief A grown tree with its pruning sequence, which is cut back and made monotone per complexity.
+ *
+ * The tree is read once into an IctState of ict.h, together with the parent
+ * of every row of the node table and the order on its leaves. cutBack() then
+ * works on a copy of that state for one complexity.
+ */
+class SequenceTree {
+public:
+  /**
+   * @brief The number of rows of the node table.
+   */
+  int nNodes;
+
+  /**
+   * @brief Whether the tree is a regression tree.
+   */
+  bool regression;
+
+  /**
+   * @brief After cutBack(): per row of the node table the row of the leaf of the monotone tree that the node is or falls in.
+   *
+   * The rows count from 0. An internal node of the monotone tree has -1.
+   */
+  std::vector<int> leafOf;
+
+  /**
+   * @brief After cutBack() on a classification tree: the label of the node in every row, as a class code counted from 1.
+   */
+  std::vector<int> labelOf;
+
+  /**
+   * @brief After cutBack() on a regression tree: the fitted value of the node in every row.
+   */
+  std::vector<double> valueOf;
+
+  /**
+   * @brief After cutBack(): the number of leaves of the monotone tree.
+   */
+  int leaves;
+
+  /**
+   * @brief Reads a grown tree and its pruning sequence.
+   *
+   * @param tree A tree object of class `isotonicTree` before relabelling. The
+   *   constructor uses its elements `nodes` (the columns `node`, `left`,
+   *   `right`, `leaf`, and `label` and `n_<class>` or `value` and `n`),
+   *   `leafOrder`, `classes` and `type`.
+   * @param pruneAlpha Per row of the node table the complexity at which the
+   *   node becomes a leaf, `NA` for a leaf of the grown tree, as
+   *   pruningSequence() of pruning.h returns it.
+   * @param stepAlpha The complexities of the steps of the pruning sequence,
+   *   in increasing order.
+   * @param solver `NULL` for the built-in solver, or an R function with the
+   *   signature of isotonicRegression().
+   * @param direct The version of ICT for a classification tree, as in
+   *   ictRounds(). Not used for a regression tree.
+   */
+  SequenceTree(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha,
+    const Rcpp::RObject &solver,
+    const bool direct);
+
+  /**
+   * @brief Cuts the grown tree back at a complexity and makes the result monotone.
+   *
+   * The tree is cut back as pruneTree() in R does: the step of the sequence
+   * is the last one whose complexity is at most the given one, and every node
+   * that the sequence prunes at or before that step becomes a leaf. The order
+   * on the leaves of the grown tree is carried over by replacing every leaf
+   * by the leaf it falls in. The pruned tree then goes through the rounds of
+   * ICT, with ictLabels() or ictValues() of ict.h. The result is the tree of
+   * pruneTree() and ict() in R, and is left in `leafOf`, `labelOf` or
+   * `valueOf`, and `leaves`.
+   *
+   * @param complexity The complexity at which the tree is cut back, at least
+   *   that of the first step. Infinity selects the last step.
+   */
+  void cutBack(const double complexity);
+
+private:
+  /**
+   * @brief The grown tree, without the order on its leaves.
+   */
+  IctState grown;
+
+  /**
+   * @brief The order on the leaves of the grown tree, as pairs of rows.
+   */
+  std::vector<std::pair<int, int>> grownPairs;
+
+  /**
+   * @brief The row of the parent of every row, and -1 for the root.
+   */
+  std::vector<int> parentRow;
+
+  /**
+   * @brief Per row the complexity at which the node becomes a leaf.
+   */
+  Rcpp::NumericVector pruneAlpha;
+
+  /**
+   * @brief The complexities of the steps of the pruning sequence.
+   */
+  Rcpp::NumericVector stepAlpha;
+
+  /**
+   * @brief The solver of the isotonic regression.
+   */
+  Rcpp::RObject solver;
+
+  /**
+   * @brief The version of ICT for a classification tree.
+   */
+  bool direct;
+
+  /**
+   * @brief The label of every node of a grown classification tree.
+   */
+  std::vector<int> grownLabel;
+
+  /**
+   * @brief One vector per class, with the count of that class in every node.
+   */
+  std::vector<Rcpp::NumericVector> counts;
+
+  /**
+   * @brief The fitted value of every node of a grown regression tree.
+   */
+  std::vector<double> grownValue;
+
+  /**
+   * @brief The mean of the observations of every node of a regression tree.
+   */
+  Rcpp::NumericVector mean;
+
+  /**
+   * @brief The number of observations of every node of a regression tree.
+   */
+  Rcpp::NumericVector size;
+
+  /**
+   * @brief Per row whether the node is an internal node of the tree that was cut back.
+   */
+  std::vector<bool> internal;
+};
+
+/**
+ * @brief Compute the cross-validated errors of every step of a pruning sequence.
+ *
+ * The rows of the data are divided into parts by `fold`. For every part a
+ * tree is grown on the rows of the other parts, with growClassificationTree()
+ * or growRegressionTree(), and its pruning sequence is computed. The left-out
+ * rows go down that tree once. For every complexity in `at` the tree is cut
+ * back and made monotone by a SequenceTree, and the error of every left-out
+ * row is the error of the leaf that its leaf of the grown tree is or was
+ * merged into.
+ *
+ * The error of a row is the absolute difference of the class codes for a
+ * classification tree. For a regression tree it is the squared difference of
+ * the values, as a share of the squared range of the response: the
+ * difference is divided by the range before it is squared. No squared error
+ * is larger than the squared range, since the fitted values lie within the
+ * range of the response, so the shares lie between 0 and 1 for every unit of
+ * the response and their sums cannot overflow.
+ *
+ * Per complexity the function keeps the sum of the errors, and their mean and
+ * sum of squared deviations from the mean, which are updated row by row
+ * (Welford, 1962). The errors of the single rows are not stored.
+ *
+ * @param X The feature data.
+ * @param y A factor for a classification tree, or a numeric or integer vector
+ *   for a regression tree, with one element per row of `X`.
+ * @param fold Per row of `X` its part, counted from 1.
+ * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
+ * @param minLeafSize The minimum number of samples required in a leaf node, a whole number of at least 1.
+ * @param at The complexities at which the trees are cut back. Infinity
+ *   selects the last step.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @param direct The version of ICT for a classification tree, as in
+ *   ictRounds(). Not used for a regression tree.
+ * @return A list with, per complexity in `at`, `total`, the sum of the errors
+ *   of all rows, and `se`, the standard deviation of the errors divided by
+ *   the square root of the number of rows, and further `scale`: 1 for a
+ *   classification tree and the range of the response for a regression tree,
+ *   by whose square the errors were divided.
+ */
+Rcpp::List cvErrors(
+    const Rcpp::DataFrame &X,
+    const Rcpp::RObject &y,
+    const Rcpp::IntegerVector &fold,
+    const Rcpp::LogicalVector &monotoneCols,
+    const double minLeafSize,
+    const Rcpp::NumericVector &at,
+    const Rcpp::RObject &solver,
+    const bool direct);
 
 /**
  * @brief Compute the errors of the left-out rows of one fold for every step of a pruning sequence.
  *
- * For every complexity in `at` the tree of the fold is cut back as
- * pruneTree() in R does: the step of the sequence of the fold is the last one
- * whose complexity is at most the given one, and every node that the sequence
- * prunes at or before that step becomes a leaf. The order on the leaves of
- * the grown tree is carried over by replacing every leaf by the leaf it falls
- * in. The pruned tree then goes through the rounds of ICT, with ictLabels()
- * or ictValues() of ict.h.
+ * For every complexity in `at` the tree of the fold is cut back and made
+ * monotone by a SequenceTree.
  *
  * A left-out row falls in one leaf of the grown tree, and in every pruned
  * tree it falls in the leaf that this leaf is or was merged into. The rows
@@ -30,12 +232,11 @@
  * difference of the values for a regression tree.
  *
  * The result is the same as that of pruneTree(), ict() and predict() in R
- * for every step.
+ * for every step. The tests use the function to check that.
  *
  * @param tree The tree grown on the rows of the fold, an object of class
- *   `isotonicTree` before relabelling. The function uses its elements `nodes`
- *   (the columns `node`, `left`, `right`, `leaf`, and `label` and `n_<class>`
- *   or `value` and `n`), `leafOrder`, `classes` and `type`.
+ *   `isotonicTree` before relabelling, as the constructor of SequenceTree
+ *   uses it.
  * @param pruneAlpha Per row of the node table the complexity at which the
  *   node becomes a leaf, `NA` for a leaf of the grown tree, as
  *   pruneSequence() returns it.
@@ -63,5 +264,32 @@ Rcpp::NumericMatrix cvFoldErrors(
     const Rcpp::NumericVector &response,
     const Rcpp::RObject &solver,
     const bool direct);
+
+/**
+ * @brief Grow a tree on some of the rows of the data.
+ *
+ * Gives the R side access to growClassificationTree() and
+ * growRegressionTree(), which grow the tree of a fold from the rows of that
+ * fold. The tests use it to compare such a tree with the tree grown on a data
+ * frame that holds only those rows.
+ *
+ * The arguments are validated as by classificationTree() and
+ * regressionTree().
+ *
+ * @param X A DataFrame containing the feature data.
+ * @param y A factor for a classification tree, or a numeric or integer vector
+ *   for a regression tree, with one element per row of `X`.
+ * @param rows The rows of `X` to grow the tree on, counted from 1 and in
+ *   increasing order.
+ * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
+ * @param minLeafSize The minimum number of samples required in a leaf node, a whole number of at least 1.
+ * @return A list of class `isotonicTree`.
+ */
+Rcpp::List growOnRows(
+    const Rcpp::DataFrame &X,
+    const Rcpp::RObject &y,
+    const Rcpp::IntegerVector &rows,
+    const Rcpp::LogicalVector &monotoneCols,
+    const double minLeafSize);
 
 #endif // CROSS_VALIDATION_H

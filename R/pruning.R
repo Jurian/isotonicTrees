@@ -202,7 +202,6 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   cross-validated error `cvError`, its standard error `cvSE`, and whether the
 #'   step was `selected`.
 #' @seealso [pruneSequence()], [isotonicTree()]
-#' @importFrom stats predict sd
 #' @examples
 #' # The volume of a tree increases with its girth and its height
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
@@ -250,41 +249,31 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
 
   X <- X[features]
   fold <- sample(rep_len(seq_len(folds), n))
-  errors <- matrix(0, n, nSteps)
 
-  for (v in seq_len(folds)) {
-    out <- fold == v
-    grow <- if (regression) regressionTree else classificationTree
-    grown <- grow(X[!out, , drop = FALSE], y[!out], unname(tree$monotone), tree$control$minLeafSize)
-    foldSequence <- pruneSequence(grown)
-    # A left-out row falls in one leaf of the grown tree, and in every tree of
-    # the sequence in the leaf that this leaf was merged into. The rows go
-    # down the grown tree once, and cvFoldErrors() cuts the tree back, runs
-    # ICT and looks up the predictions for all steps in one call.
-    leafRow <- match(predict(grown, X[out, , drop = FALSE], type = "node"), grown$nodes$node)
-    errors[out, ] <- cvFoldErrors(grown, foldSequence$pruneAlpha, foldSequence$steps$alpha, at, leafRow,
-                                  if (regression) y[out] else as.integer(y[out]),
-                                  if (is.function(solver)) solver else NULL, ictMethod == "direct")
-  }
+  # All parts are handled in one call: for every part a tree is grown on the
+  # rows of the other parts, and the errors of the left-out rows are added up
+  # for every step. The rows are named by their part, so the data is not
+  # copied.
+  cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
+                 if (is.function(solver)) solver else NULL, ictMethod == "direct")
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of
   # the response and carry rounding. They are compared as shares of the
-  # largest squared error, which keeps the selection the same for any unit and
-  # keeps the sums from overflowing, and two steps tie when their sums differ
-  # by a small share of the largest sum.
-  scale <- if (regression && max(errors) > 0) max(errors) else 1
-  shares <- errors / scale
-  totals <- colSums(shares)
+  # squared range of the response, which keeps the selection the same for any
+  # unit and keeps the sums from overflowing, and two steps tie when their
+  # sums differ by a small share of the largest sum.
+  totals <- cv$total
   meanShare <- totals / n
-  seShare <- apply(shares, 2, sd) / sqrt(n)
+  seShare <- cv$se
   margin <- if (regression) 1e-10 * max(totals) else 0
   best <- which(totals <= min(totals) + margin)
   threshold <- meanShare[max(best)] + se * seShare[max(best)]
   selected <- max(which(meanShare <= threshold + if (regression) margin / n else 1e-12))
-  cvError <- meanShare * scale
-  cvSE <- seShare * scale
-
+  # The shares are multiplied by the range twice, since its square can
+  # overflow while the errors are ordinary numbers
+  cvError <- meanShare * cv$scale * cv$scale
+  cvSE <- seShare * cv$scale * cv$scale
   ictTrees <- lapply(steps$alpha, function(alpha) ictWith(pruneTree(sequence, alpha), solver, ictMethod))
   result <- ictTrees[[selected]]
   result$control$prune <- list(

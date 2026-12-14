@@ -25,6 +25,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cvErrors
+Rcpp::List cvErrors(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::IntegerVector& fold, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const Rcpp::NumericVector& at, const Rcpp::RObject& solver, const bool direct);
+RcppExport SEXP _isotonicTrees_cvErrors(SEXP XSEXP, SEXP ySEXP, SEXP foldSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP atSEXP, SEXP solverSEXP, SEXP directSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type fold(foldSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
+    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type at(atSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type solver(solverSEXP);
+    Rcpp::traits::input_parameter< const bool >::type direct(directSEXP);
+    rcpp_result_gen = Rcpp::wrap(cvErrors(X, y, fold, monotoneCols, minLeafSize, at, solver, direct));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cvFoldErrors
 Rcpp::NumericMatrix cvFoldErrors(const Rcpp::List& tree, const Rcpp::NumericVector& pruneAlpha, const Rcpp::NumericVector& stepAlpha, const Rcpp::NumericVector& at, const Rcpp::IntegerVector& leafRow, const Rcpp::NumericVector& response, const Rcpp::RObject& solver, const bool direct);
 RcppExport SEXP _isotonicTrees_cvFoldErrors(SEXP treeSEXP, SEXP pruneAlphaSEXP, SEXP stepAlphaSEXP, SEXP atSEXP, SEXP leafRowSEXP, SEXP responseSEXP, SEXP solverSEXP, SEXP directSEXP) {
@@ -40,6 +58,21 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type solver(solverSEXP);
     Rcpp::traits::input_parameter< const bool >::type direct(directSEXP);
     rcpp_result_gen = Rcpp::wrap(cvFoldErrors(tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct));
+    return rcpp_result_gen;
+END_RCPP
+}
+// growOnRows
+Rcpp::List growOnRows(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::IntegerVector& rows, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize);
+RcppExport SEXP _isotonicTrees_growOnRows(SEXP XSEXP, SEXP ySEXP, SEXP rowsSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type rows(rowsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
+    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
+    rcpp_result_gen = Rcpp::wrap(growOnRows(X, y, rows, monotoneCols, minLeafSize));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -205,7 +238,9 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 5},
+    {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 8},
     {"_isotonicTrees_cvFoldErrors", (DL_FUNC) &_isotonicTrees_cvFoldErrors, 8},
+    {"_isotonicTrees_growOnRows", (DL_FUNC) &_isotonicTrees_growOnRows, 5},
     {"_isotonicTrees_ictRounds", (DL_FUNC) &_isotonicTrees_ictRounds, 3},
     {"_isotonicTrees_ictRoundsRegression", (DL_FUNC) &_isotonicTrees_ictRoundsRegression, 2},
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},

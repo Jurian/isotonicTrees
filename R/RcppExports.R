@@ -80,8 +80,16 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE)
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose)
 }
 
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct)
+}
+
 cvFoldErrors <- function(tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct) {
     .Call(`_isotonicTrees_cvFoldErrors`, tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct)
+}
+
+growOnRows <- function(X, y, rows, monotoneCols, minLeafSize) {
+    .Call(`_isotonicTrees_growOnRows`, X, y, rows, monotoneCols, minLeafSize)
 }
 
 ictRounds <- function(tree, solver, direct) {

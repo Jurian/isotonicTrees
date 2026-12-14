@@ -90,3 +90,132 @@ test_that("wrong input to cvFoldErrors() is refused", {
                "leaves of the grown tree")
   expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, -1, leafRow, y, NULL, TRUE), "below the first step")
 })
+
+# cvErrors() runs all folds in one call and keeps sums in place of the errors
+# of the single rows. It must give the sums and the selection of the loop
+# over the folds that selectTree() made before: per fold a tree grown on a
+# copy of the rows of the fold, and one matrix with the error of every row
+# for every step.
+
+# The complexities at which selectTree() cuts the trees of the folds back
+cutPoints <- function(sequence, regression) {
+  alpha <- sequence$steps$alpha
+  following <- c(alpha[-1], Inf)
+  at <- if (regression) sqrt(alpha) * sqrt(following) else sqrt(alpha * following)
+  at[length(at)] <- Inf
+  at
+}
+
+# The errors of all rows for every step, from one tree per fold
+errorsPerFold <- function(X, y, fold, monotone, minLeafSize, at, solver, method) {
+  regression <- is.numeric(y)
+  errors <- matrix(0, nrow(X), length(at))
+  for (v in sort(unique(fold))) {
+    out <- fold == v
+    grow <- if (regression) regressionTree else classificationTree
+    grown <- grow(X[!out, , drop = FALSE], y[!out], monotone, minLeafSize)
+    errors[out, ] <- foldErrorsInOneCall(grown, at, X[out, , drop = FALSE], y[out], solver, method)
+  }
+  errors
+}
+
+# The step that selectTree() selected before, from the errors of all rows
+selectedInR <- function(errors, regression, se) {
+  n <- nrow(errors)
+  scale <- if (regression && max(errors) > 0) max(errors) else 1
+  shares <- errors / scale
+  totals <- colSums(shares)
+  meanShare <- totals / n
+  seShare <- apply(shares, 2, sd) / sqrt(n)
+  margin <- if (regression) 1e-10 * max(totals) else 0
+  best <- which(totals <= min(totals) + margin)
+  threshold <- meanShare[max(best)] + se * seShare[max(best)]
+  max(which(meanShare <= threshold + if (regression) margin / n else 1e-12))
+}
+
+test_that("all folds in one call give the error sums of one tree per fold for a classification tree", {
+  skipWithout("MASS")
+  for (name in c("boston", "cpus", "rooms")) {
+    case <- benchmarks[[name]]
+    monotone <- unname(case$tree$monotone)
+    minLeafSize <- case$tree$control$minLeafSize
+    at <- cutPoints(pruneSequence(case$tree), FALSE)
+    n <- nrow(case$X)
+    set.seed(41)
+    fold <- sample(rep_len(1:5, n))
+    for (method in c("direct", "original")) {
+      errors <- errorsPerFold(case$X, case$y, fold, monotone, minLeafSize, at, "maxflow", method)
+      cv <- cvErrors(case$X, case$y, fold, monotone, minLeafSize, at, NULL, method == "direct")
+      # Sums of whole numbers are exact
+      expect_identical(cv$total, colSums(errors))
+      expect_equal(cv$se, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-12)
+      expect_identical(cv$scale, 1)
+    }
+    errors <- errorsPerFold(case$X, case$y, fold, monotone, minLeafSize, at, solverInR, "direct")
+    expect_identical(cvErrors(case$X, case$y, fold, monotone, minLeafSize, at, solverInR, TRUE)$total, colSums(errors))
+  }
+})
+
+test_that("all folds in one call give the error sums of one tree per fold for a regression tree", {
+  set.seed(43)
+  n <- 400
+  X <- data.frame(a = runif(n), b = round(runif(n), 1), f = factor(sample(c("a", "b", "c"), n, replace = TRUE)))
+  y <- 50 + 10 * (X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = 0.5))
+  fold <- sample(rep_len(1:5, n))
+  for (monotone in list(c(TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE))) {
+    at <- cutPoints(pruneSequence(regressionTree(X, y, monotone, 6)), TRUE)
+    errors <- errorsPerFold(X, y, fold, monotone, 6, at, "maxflow", "direct")
+    cv <- cvErrors(X, y, fold, monotone, 6, at, NULL, TRUE)
+    expect_identical(cv$scale, diff(range(y)))
+    expect_equal(cv$total * cv$scale^2, colSums(errors), tolerance = 1e-12)
+    expect_equal(cv$se * cv$scale^2, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-10)
+  }
+})
+
+test_that("selectTree() selects the step of the loop over the folds and reports its errors", {
+  skipWithout("MASS")
+  for (name in c("boston", "cpus")) {
+    case <- benchmarks[[name]]
+    sequence <- pruneSequence(case$tree)
+    for (se in c(0, 1)) {
+      set.seed(47)
+      selected <- selectTree(sequence, case$X, case$y, folds = 5, se = se)
+      prune <- selected$control$prune
+      errors <- errorsPerFold(case$X, case$y, prune$fold, unname(case$tree$monotone), case$tree$control$minLeafSize,
+                              cutPoints(sequence, FALSE), "maxflow", "direct")
+      expect_identical(which(prune$table$selected), selectedInR(errors, FALSE, se))
+      expect_equal(prune$table$cvError, colMeans(errors), tolerance = 1e-12)
+      expect_equal(prune$table$cvSE, apply(errors, 2, sd) / sqrt(nrow(errors)), tolerance = 1e-12)
+    }
+  }
+
+  set.seed(53)
+  n <- 300
+  X <- data.frame(a = runif(n), b = runif(n))
+  for (unit in c(1, 1e-6, 1e150)) {
+    y <- unit * (X$a + X$b + rnorm(n, sd = 0.4))
+    sequence <- pruneSequence(regressionTree(X, y, c(TRUE, TRUE), 6))
+    for (se in c(0, 1)) {
+      set.seed(59)
+      selected <- selectTree(sequence, X, y, folds = 5, se = se)
+      prune <- selected$control$prune
+      # The squared errors are computed on a response of ordinary size
+      errors <- errorsPerFold(X, y / unit, prune$fold, c(TRUE, TRUE), 6, cutPoints(sequence, TRUE) / unit^2,
+                              "maxflow", "direct")
+      expect_identical(which(prune$table$selected), selectedInR(errors, TRUE, se))
+      expect_equal(prune$table$cvError / unit^2, colMeans(errors), tolerance = 1e-9)
+      expect_equal(prune$table$cvSE / unit^2, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-9)
+    }
+  }
+})
+
+test_that("wrong input to cvErrors() is refused", {
+  X <- data.frame(a = c(1, 2, 3, 4, 5, 6))
+  y <- factor(c("lo", "lo", "hi", "lo", "hi", "hi"), levels = c("lo", "hi"))
+  expect_error(cvErrors(X, y, c(1L, 2L), TRUE, 1, 0, NULL, TRUE), "one element per row")
+  expect_error(cvErrors(X, y, c(1L, 2L, 1L, 2L, 0L, 1L), TRUE, 1, 0, NULL, TRUE), "at least 1")
+  expect_error(cvErrors(X, y, c(1L, 2L, 1L, 2L, NA, 1L), TRUE, 1, 0, NULL, TRUE), "at least 1")
+  expect_error(cvErrors(X, y, rep(1L, 6), TRUE, 1, 0, NULL, TRUE), "leave rows to grow")
+  expect_error(cvErrors(X, as.character(y), rep(1:2, 3), TRUE, 1, 0, NULL, TRUE), "factor or a numeric")
+  expect_error(cvErrors(X, c(1, 2, NA, 4, 5, 6), rep(1:2, 3), TRUE, 1, 0, NULL, TRUE), "missing or infinite")
+})

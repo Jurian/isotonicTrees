@@ -4,8 +4,11 @@
 // absolute error as split criterion (section 4.1 of the ICT paper), and
 // returns it to R as an object of class `isotonicTree`.
 //
-// The exported function classificationTree() validates its arguments, wraps
-// the data and parameters in a ClassificationEnv and creates the root node.
+// The exported function classificationTree() validates its arguments and
+// passes all rows of the data to growClassificationTree(), which wraps the
+// data and parameters in a ClassificationEnv and creates the root node from
+// the rows it is given. The cross-validation (cross_validation.h) calls it
+// with the rows of a fold.
 // buildClassificationTree() then splits nodes recursively: it asks
 // findBestSplit() (split_logic.h) for the best improving split, derives the
 // feature spaces of the two children and recurses into them. A node without
@@ -255,7 +258,16 @@ Rcpp::List classificationTree(
   }
 
   const Rcpp::CharacterVector classes = labels.attr("levels");
-  const size_t nClasses = classes.length();
+  checkFactorLevels(X, monotoneCols, classes.length());
+
+  std::deque<size_t> rows(X.nrow());
+  std::iota(rows.begin(), rows.end(), 0);
+
+  return growClassificationTree(X, labels, rows, monotoneCols, leafSize, verbose);
+}
+
+void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols, const size_t nClasses) {
+
   const size_t nFeatures = X.ncol();
 
   // With more than two classes, a split on an unordered factor tries every
@@ -286,18 +298,29 @@ Rcpp::List classificationTree(
       }
     }
   }
+}
 
-  ClassificationEnv localEnv(X, labels, monotoneCols, leafSize, nClasses, verbose);
+Rcpp::List growClassificationTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &labels,
+    const std::deque<size_t> &rows,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t minLeafSize,
+    const bool verbose) {
+
+  const Rcpp::CharacterVector classes = labels.attr("levels");
+  const size_t nClasses = classes.length();
+  const size_t nFeatures = X.ncol();
+
+  ClassificationEnv localEnv(X, labels, monotoneCols, minLeafSize, nClasses, verbose);
   env = &localEnv;
 
   std::vector<FeatureSpace> featureSpaces(nFeatures);
-  std::deque<size_t> subIndex(X.nrow());
-  std::iota(subIndex.begin(), subIndex.end(), 0);
 
   // The tree owns its nodes and frees them when it goes out of scope
-  Tree tree(new ClassificationNode(nullptr, featureSpaces, subIndex));
+  Tree tree(new ClassificationNode(nullptr, featureSpaces, rows));
 
-  buildClassificationTree(&tree, tree.nodes[0], subIndex);
+  buildClassificationTree(&tree, tree.nodes[0], rows);
 
   // Columns shared by all tree types, followed by the classification columns
   const size_t nNodes = tree.nodes.size();
@@ -339,7 +362,7 @@ Rcpp::List classificationTree(
   result["monotone"] = monotone;
   result["classes"] = classes;
   result["features"] = featureInfo(X);
-  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(leafSize));
+  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize));
   result.attr("class") = "isotonicTree";
 
   env = nullptr;

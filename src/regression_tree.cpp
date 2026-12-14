@@ -4,9 +4,11 @@
 // and returns it to R as an object of class `isotonicTree`. The file mirrors
 // classification_tree.cpp.
 //
-// The exported function regressionTree() validates its arguments, makes a
-// standardized copy of the response for the split search, wraps the data and
-// parameters in a RegressionEnv and creates the root node.
+// The exported function regressionTree() validates its arguments and passes
+// all rows of the data to growRegressionTree(), which makes a standardized
+// copy of the response for the split search, wraps the data and parameters in
+// a RegressionEnv and creates the root node from the rows it is given. The
+// cross-validation (cross_validation.h) calls it with the rows of a fold.
 // buildRegressionTree() then splits nodes recursively: it asks
 // findBestSplit() (split_logic.h) for the best improving split, derives the
 // feature spaces of the two children and recurses into them. A node without
@@ -249,13 +251,27 @@ Rcpp::List regressionTree(
 
   const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
 
-  const size_t nRows = response.length();
+  std::deque<size_t> rows(X.nrow());
+  std::iota(rows.begin(), rows.end(), 0);
+
+  return growRegressionTree(X, response, rows, monotoneCols, leafSize, verbose);
+}
+
+Rcpp::List growRegressionTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::NumericVector &response,
+    const std::deque<size_t> &rows,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t minLeafSize,
+    const bool verbose) {
+
+  const size_t nRows = rows.size();
   const size_t nFeatures = X.ncol();
 
   double sum = 0.0;
-  double lowest = response[0];
+  double lowest = response[rows.front()];
   double highest = lowest;
-  for (size_t row = 0; row < nRows; row++) {
+  for (const size_t row : rows) {
     const double value = response[row];
     if (!R_FINITE(value)) {
       Rcpp::stop("y must not contain missing or infinite values.");
@@ -266,7 +282,8 @@ Rcpp::List regressionTree(
   }
 
   // The standardized response of the split search: mean 0 and standard
-  // deviation 1 over all rows. A constant response keeps its deviations of 0.
+  // deviation 1 over the rows of the tree. A constant response keeps its
+  // deviations of 0.
   double mean = sum / static_cast<double>(nRows);
 
   // Equal values have that value as their mean, as in calculateNodeStats().
@@ -275,13 +292,13 @@ Rcpp::List regressionTree(
     mean = lowest;
   } else if (!R_FINITE(mean)) {
     mean = 0.0;
-    for (size_t row = 0; row < nRows; row++) {
+    for (const size_t row : rows) {
       mean += response[row] / static_cast<double>(nRows);
     }
   }
 
   double sumOfSquares = 0.0;
-  for (size_t row = 0; row < nRows; row++) {
+  for (const size_t row : rows) {
     const double deviation = response[row] - mean;
     sumOfSquares += deviation * deviation;
   }
@@ -290,22 +307,22 @@ Rcpp::List regressionTree(
     Rcpp::stop("The values of y lie too far apart to compute their squared error.");
   }
 
-  Rcpp::NumericVector standardized(nRows);
-  for (size_t row = 0; row < nRows; row++) {
+  // One element per row of the data, of which only the rows of the tree are
+  // read
+  Rcpp::NumericVector standardized(X.nrow());
+  for (const size_t row : rows) {
     standardized[row] = deviationScale > 0.0 ? (response[row] - mean) / deviationScale : 0.0;
   }
 
-  RegressionEnv localEnv(X, standardized, response, monotoneCols, leafSize, verbose);
+  RegressionEnv localEnv(X, standardized, response, monotoneCols, minLeafSize, verbose);
   env = &localEnv;
 
   std::vector<FeatureSpace> featureSpaces(nFeatures);
-  std::deque<size_t> subIndex(nRows);
-  std::iota(subIndex.begin(), subIndex.end(), 0);
 
   // The tree owns its nodes and frees them when it goes out of scope
-  Tree tree(new RegressionNode(nullptr, featureSpaces, subIndex));
+  Tree tree(new RegressionNode(nullptr, featureSpaces, rows));
 
-  buildRegressionTree(&tree, tree.nodes[0], subIndex);
+  buildRegressionTree(&tree, tree.nodes[0], rows);
 
   // Columns shared by all tree types, followed by the regression columns
   const size_t nNodes = tree.nodes.size();
@@ -331,7 +348,7 @@ Rcpp::List regressionTree(
   result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
   result["monotone"] = monotone;
   result["features"] = featureInfo(X);
-  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(leafSize));
+  result["control"] = Rcpp::List::create(Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize));
   result.attr("class") = "isotonicTree";
 
   env = nullptr;

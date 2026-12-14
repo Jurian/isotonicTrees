@@ -198,4 +198,35 @@ Rcpp::List regressionTree(
     const bool verbose
 );
 
+/**
+ * @brief Grows a regression tree on some of the rows of the data.
+ *
+ * The part of regressionTree() that follows the validation of its arguments.
+ * The root of the tree holds the given rows, and the other rows of the data
+ * take no part: the response is standardized over the given rows only. The
+ * columns are sorted over all rows of the data, and a node orders its own
+ * rows by their position in that order, in which rows with the same value
+ * keep the sequence of the data. The tree is therefore the one that
+ * regressionTree() grows on a data frame with only the given rows, in the
+ * same sequence.
+ *
+ * Stops when the response of one of the given rows is missing or infinite.
+ *
+ * @param X A DataFrame containing the feature data, which has passed checkGrowArguments() (utils.h).
+ * @param response The response, one value per row of `X`.
+ * @param rows The rows of `X` to grow the tree on, counted from 0 and in increasing order. At least one row.
+ * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
+ * @param minLeafSize The minimum number of samples required in a leaf node.
+ * @param verbose Whether the splits and leaves are printed while the tree is grown.
+ * @return A list of class `isotonicTree`.
+ */
+Rcpp::List growRegressionTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::NumericVector &response,
+    const std::deque<size_t> &rows,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t minLeafSize,
+    const bool verbose
+);
+
 #endif // REGRESSION_TREE_H

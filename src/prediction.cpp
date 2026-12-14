@@ -2,18 +2,21 @@
 //
 // Sends rows of new data down a finished tree.
 //
-// predictLeaves() works on the tree object of the R side. It first prepares
+// leafRowsOf() works on the tree object of the R side. It first prepares
 // the walk: it locates the data of every feature, numbers the rows of the
 // node table by their node number and stores, for every internal node, the
 // column it is split on, the rows of its two children and, for a split on an
 // unordered factor, the level codes that go to the first child. This
 // preparation is proportional to the number of nodes and builds no Tree or
 // Node objects. The function then walks every row of the new data from the
-// root to a leaf and returns the node number of that leaf.
+// root to a leaf and returns the row of the node table of that leaf. The
+// cross-validation (cross_validation.h) calls it with the left-out rows of a
+// fold and the data the tree was grown on.
 //
-// The function is called from predict.isotonicTree() in R, which checks the
-// new data and brings it into the form that is expected here. The checks in
-// this file guard against a tree object that was changed by hand.
+// predictLeaves() walks all rows of new data and returns the node numbers of
+// their leaves. It is called from predict.isotonicTree() in R, which checks
+// the new data and brings it into the form that is expected here. The checks
+// in this file guard against a tree object that was changed by hand.
 
 #include "prediction.h"
 
@@ -25,8 +28,7 @@ struct FeatureColumn {
   int nLevels = 0;
 };
 
-// [[Rcpp::export]]
-Rcpp::IntegerVector predictLeaves(const Rcpp::List &tree, const Rcpp::List &newdata, const int nRows) {
+std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, const std::vector<size_t> &rows) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::List features = tree["features"];
@@ -41,11 +43,17 @@ Rcpp::IntegerVector predictLeaves(const Rcpp::List &tree, const Rcpp::List &newd
   std::vector<FeatureColumn> columns(nFeatures);
   std::unordered_map<std::string, size_t> columnOf;
 
+  // Every row must lie within the vectors
+  size_t needed = 0;
+  for (const size_t row : rows) {
+    needed = std::max(needed, row + 1);
+  }
+
   for (size_t i = 0; i < nFeatures; i++) {
     const SEXP column = newdata[i];
 
-    if (Rf_xlength(column) != nRows) {
-      Rcpp::stop("Every vector of newdata must have nRows elements.");
+    if (static_cast<size_t>(Rf_xlength(column)) < needed) {
+      Rcpp::stop("Every vector of newdata must hold the rows that are asked for.");
     }
 
     switch (TYPEOF(column)) {
@@ -132,11 +140,13 @@ Rcpp::IntegerVector predictLeaves(const Rcpp::List &tree, const Rcpp::List &newd
     }
   }
 
-  Rcpp::IntegerVector result(nRows);
+  std::vector<int> result(rows.size());
 
-  for (int row = 0; row < nRows; row++) {
+  for (size_t i = 0; i < rows.size(); i++) {
 
-    if ((row & 65535) == 0) Rcpp::checkUserInterrupt();
+    if ((i & 65535) == 0) Rcpp::checkUserInterrupt();
+
+    const size_t row = rows[i];
 
     int k = root;
     int steps = 0;
@@ -162,7 +172,30 @@ Rcpp::IntegerVector predictLeaves(const Rcpp::List &tree, const Rcpp::List &newd
       k = toLeft ? leftRow[k] : rightRow[k];
     }
 
-    result[row] = node[k];
+    result[i] = k;
+  }
+
+  return result;
+}
+
+// [[Rcpp::export]]
+Rcpp::IntegerVector predictLeaves(const Rcpp::List &tree, const Rcpp::List &newdata, const int nRows) {
+
+  for (R_xlen_t i = 0; i < newdata.length(); i++) {
+    if (Rf_xlength(newdata[i]) != nRows) {
+      Rcpp::stop("Every vector of newdata must have nRows elements.");
+    }
+  }
+
+  std::vector<size_t> rows(nRows);
+  std::iota(rows.begin(), rows.end(), 0);
+  const std::vector<int> leafRow = leafRowsOf(tree, newdata, rows);
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::IntegerVector node = nodes["node"];
+  Rcpp::IntegerVector result(nRows);
+  for (int row = 0; row < nRows; row++) {
+    result[row] = node[leafRow[row]];
   }
 
   return result;

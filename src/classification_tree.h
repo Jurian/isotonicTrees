@@ -190,4 +190,47 @@ Rcpp::List classificationTree(
     const bool verbose
 );
 
+/**
+ * @brief Stop when an unordered factor has too many levels for the split search.
+ *
+ * With more than two classes a split on an unordered factor tries every
+ * subset of the levels in a node, counted with a 64-bit number. A factor that
+ * is not monotone and has 64 or more levels in the data is refused. With one
+ * or two classes nothing is checked, since the subsets are then never
+ * enumerated.
+ *
+ * @param X A DataFrame containing the feature data.
+ * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
+ * @param nClasses The number of classes of the labels.
+ */
+void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols, const size_t nClasses);
+
+/**
+ * @brief Grows a classification tree on some of the rows of the data.
+ *
+ * The part of classificationTree() that follows the validation of its
+ * arguments. The root of the tree holds the given rows, and the other rows of
+ * the data take no part. The columns are sorted over all rows of the data,
+ * and a node orders its own rows by their position in that order, in which
+ * rows with the same value keep the sequence of the data. The tree is
+ * therefore the one that classificationTree() grows on a data frame with
+ * only the given rows, in the same sequence.
+ *
+ * @param X A DataFrame containing the feature data, which has passed checkGrowArguments() (utils.h).
+ * @param labels The class labels, a factor without missing values, one per row of `X`.
+ * @param rows The rows of `X` to grow the tree on, counted from 0 and in increasing order. At least one row.
+ * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
+ * @param minLeafSize The minimum number of samples required in a leaf node.
+ * @param verbose Whether the splits and leaves are printed while the tree is grown.
+ * @return A list of class `isotonicTree`.
+ */
+Rcpp::List growClassificationTree(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &labels,
+    const std::deque<size_t> &rows,
+    const Rcpp::LogicalVector &monotoneCols,
+    const size_t minLeafSize,
+    const bool verbose
+);
+
 #endif // CLASSIFICATION_TREE_H
