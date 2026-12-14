@@ -10,7 +10,8 @@
 // this file.
 //
 // solveIsotonicRegression() is the C++ entry point. It starts with all
-// elements in one block and repeatedly takes a pending block. The block gets
+// elements in one block and repeatedly takes a pending block. A block whose
+// values respect the constraints within it keeps its values. Otherwise the block gets
 // the weighted mean of its values when no part of it can rise above that mean
 // without breaking a constraint. Otherwise the part with the largest surplus
 // over the mean is found as a minimum cut, the block is split into a lower
@@ -209,6 +210,25 @@ std::vector<double> solveIsotonicRegression(
     // Equal values need no pooling, and are returned exactly as they came in
     if (lowest == highest) {
       for (size_t i : block) fitted[i] = lowest;
+      continue;
+    }
+
+    // Values that respect every constraint within the block are their own
+    // isotonic regression, so the block is finished without a flow. Most
+    // blocks of the leaves of a tree end this way, since most leaves take no
+    // part in a violation.
+    bool respected = true;
+    for (size_t j = 0; j < size && respected; j++) {
+      const size_t i = block[j];
+      for (size_t successor : successors[i]) {
+        if (blockOf[successor] == blockOf[i] && values[i] > values[successor]) {
+          respected = false;
+          break;
+        }
+      }
+    }
+    if (respected) {
+      for (size_t i : block) fitted[i] = values[i];
       continue;
     }
 
