@@ -404,6 +404,12 @@ test_that("a hint names the levels that a smallest leaf answers with an extreme 
                  "smallest response as its quantile at level 0.1", class = "isotonicTreesHint")
   expect_no_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 20, quantiles = c(0.1, 0.9), prune = "none"))
   expect_no_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7, quantiles = 0.5, prune = "none"))
+
+  # A tree whose quantiles are calibrated needs no hint
+  expect_no_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7, quantiles = c(0.1, 0.9)))
+  expect_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7,
+                              quantiles = quantileOptions(c(0.1, 0.9), calibrate = FALSE)),
+                 "largest response as its quantile at level 0.9", class = "isotonicTreesHint")
 })
 
 # --- calibration ---------------------------------------------------------------

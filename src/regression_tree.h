@@ -197,6 +197,19 @@ public:
   bool hasLevelOrder() const override;
 
   /**
+   * @brief The share of its cost by which a candidate split must lie below the best split found so far.
+   *
+   * The pinball loss of a split is a sum of distances to order statistics,
+   * and different splits often have exactly the same loss, which the sums
+   * then give with different rounding. With a margin of one part in a
+   * thousand million the first of such splits is kept: the lowest split
+   * value of the first feature.
+   *
+   * @return 1e-9 for splits on the pinball loss, and 0 otherwise.
+   */
+  double tieMargin() const override;
+
+  /**
    * @brief The mean response of the rows of a factor level.
    *
    * @param summary The summary of the rows of the level.

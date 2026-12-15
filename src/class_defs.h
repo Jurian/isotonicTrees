@@ -332,6 +332,20 @@ public:
   virtual double levelKey(const std::vector<double> &summary) const = 0;
 
   /**
+   * @brief The share of its cost by which a candidate split must lie below the best split found so far.
+   *
+   * With a margin of 0 a candidate replaces the best split whenever its cost
+   * is lower. A tree type whose costs of different splits are often equal up
+   * to rounding returns a small positive margin, so that of such splits the
+   * first one found is kept on every platform.
+   *
+   * @return The margin as a share of the cost of the best split, 0 by default.
+   */
+  virtual double tieMargin() const {
+    return 0.0;
+  }
+
+  /**
    * @brief Computes the cost (impurity) of a set of rows.
    *
    * Builds the summary of the rows and returns its cost.

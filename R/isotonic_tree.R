@@ -142,16 +142,17 @@
 #' where the spread did not depend on the features, and the pinball loss did
 #' worse on one small data set. For an unordered factor its search tries the
 #' splits along the levels sorted by their quantile, which may miss the best
-#' subset. Candidate splits often have exactly the same pinball loss, and
-#' which of them is taken then depends on the rounding of sums, so the tree
-#' may differ between platforms where such ties occur.
+#' subset. Candidate splits often have exactly the same pinball loss. Of
+#' splits whose losses differ by less than one part in a thousand million the
+#' first is taken: the lowest split value of the first feature.
 #'
 #' A quantile far from one half needs leaves of some size. A leaf of seven
 #' observations has its smallest response as the quantile at level 0.1 and its
 #' largest at level 0.9, and a new response falls below the smallest of seven
 #' with a chance of one in eight. Small leaves therefore give intervals that
 #' hold fewer new responses than the levels say. `isotonicTree()` gives a hint
-#' when `minLeafSize` allows such leaves, and after cross-validation the tree
+#' when `minLeafSize` allows such leaves in a tree whose quantiles are not
+#' calibrated, and after cross-validation the tree
 #' reports in `control$prune$coverage`, and in its print, how often the
 #' left-out responses lay at or below every quantile. The quantiles are
 #' therefore calibrated by default: every level is moved by what those
@@ -303,7 +304,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
-    if (!is.null(quantiles)) extremeQuantileHint(levels, minLeafSize),
+    if (!is.null(quantiles) && !(quantiles$calibrate && prune$method == "cv" && rows >= 2)) extremeQuantileHint(levels, minLeafSize),
     if (prune$method == "cv") foldsHint(rows, prune$folds)
   ))
 

@@ -8,7 +8,8 @@
 // The cost of a split is the average of the costs of its two children,
 // weighted by their sizes. A split is a candidate only when both children
 // hold at least the minimum leaf size. findBestSplit() asks splitColumn() for
-// the best candidate of every column, keeps the one with the lowest cost and
+// the best candidate of every column, keeps the one with the lowest cost (a
+// candidate replaces the best one only when it is lower by Env::tieMargin()) and
 // returns it only when that cost lies below the cost of the node itself. A
 // node without any cost is not searched.
 //
@@ -258,7 +259,7 @@ std::optional<SplitPoint> splitColumnOrdered(
       const double c2 = env->costOfSummary(upper);
       const double cost = (c1 * (lowerSize / static_cast<double>(n))) + (c2 * (upperSize / static_cast<double>(n)));
 
-      if (!found || cost < bestCost) {
+      if (!found || cost < bestCost * (1.0 - env->tieMargin())) {
         found = true;
         bestCost = cost;
         bestLowerSize = lowerSize;
@@ -390,7 +391,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
 
       if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
         const double cost = splitCost(leftCounts, leftSize);
-        if (bestLeft.empty() || cost < bestCost) {
+        if (bestLeft.empty() || cost < bestCost * (1.0 - env->tieMargin())) {
           bestCost = cost;
           bestLeft = left;
         }
@@ -429,7 +430,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
 
       if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
         const double cost = splitCost(leftCounts, leftSize);
-        if (bestLeft.empty() || cost < bestCost) {
+        if (bestLeft.empty() || cost < bestCost * (1.0 - env->tieMargin())) {
           bestCost = cost;
           bestLeft = left;
         }
@@ -515,7 +516,7 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
       std::optional<SplitPoint> splitPoint = splitColumn(env, subIndex, i);
 
       if (splitPoint.has_value()) {
-        if (!bestSplitPoint.has_value() || splitPoint->cost < bestSplitPoint->cost) {
+        if (!bestSplitPoint.has_value() || splitPoint->cost < bestSplitPoint->cost * (1.0 - env->tieMargin())) {
           // The rows of the two children move along, without a copy
           bestSplitPoint = std::move(splitPoint);
           bestSplitPoint->colIndex = i;

@@ -175,6 +175,10 @@ bool RegressionEnv::hasLevelOrder() const {
   return true;
 }
 
+double RegressionEnv::tieMargin() const {
+  return this->pinballSplits ? 1e-9 : 0.0;
+}
+
 double RegressionEnv::levelKey(const std::vector<double> &summary) const {
   if (this->pinballSplits) {
     double rowsBelow, sumBelow;

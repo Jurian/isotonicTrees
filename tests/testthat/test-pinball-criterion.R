@@ -69,6 +69,39 @@ test_that("every split on the pinball loss is the best one of a full search", {
   }
 })
 
+test_that("of splits with the same pinball loss the first one is taken", {
+  ties <- 0
+  for (case in list(list(seed = 5, levels = 0.5), list(seed = 6, levels = c(0.1, 0.5, 0.9)), list(seed = 7, levels = c(0.25, 0.75)))) {
+    data <- pinballData(250, case$seed)
+    minLeafSize <- 6
+    tree <- regressionTree(data$X, data$y, data$monotone, minLeafSize, quantiles = case$levels, criterion = "pinball")
+    nodes <- tree$nodes
+    rows <- rowsOfNodes(tree, data$X)
+    for (k in which(!nodes$leaf)) {
+      here <- rows[[k]]
+      y <- data$y[here]
+
+      # All candidate splits in the order of the search, with their loss
+      found <- list()
+      for (feature in names(data$X)) {
+        x <- data$X[[feature]][here]
+        for (cut in head(sort(unique(x)), -1)) {
+          left <- x <= cut
+          if (sum(left) >= minLeafSize && sum(!left) >= minLeafSize) {
+            found[[length(found) + 1]] <- list(left = here[left], loss = ownLoss(y[left], case$levels) + ownLoss(y[!left], case$levels))
+          }
+        }
+      }
+      loss <- vapply(found, function(candidate) candidate$loss, numeric(1))
+      equal <- which(loss <= min(loss) * (1 + 1e-7))
+      ties <- ties + (length(equal) > 1)
+      expect_identical(rows[[match(nodes$left[k], nodes$node)]], found[[equal[1]]]$left)
+    }
+  }
+  # The data is rounded so that such splits occur
+  expect_gt(ties, 5)
+})
+
 test_that("a tree grown on the pinball loss differs from the tree grown on the squared error and passes through the package", {
   data <- pinballData(400, 11)
   levels <- c(0.1, 0.5, 0.9)

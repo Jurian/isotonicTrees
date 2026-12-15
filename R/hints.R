@@ -132,7 +132,8 @@ largeTreeHint <- function(rows, minLeafSize, maxDepth, minImprovement) {
 # below it, so it is the smallest when the level times n is at most 1, and the
 # largest when one minus the level times n is below 1. A new response lies
 # beyond the extreme of n responses with a chance of 1 in n + 1, which is more
-# than the level allows.
+# than the level allows. isotonicTree() gives the hint only for a tree whose
+# quantiles are not calibrated, since the calibration moves them outward.
 extremeQuantileHint <- function(quantiles, minLeafSize) {
   valid <- is.numeric(quantiles) && length(quantiles) >= 1 && !anyNA(quantiles) &&
     is.numeric(minLeafSize) && length(minLeafSize) == 1 && !is.na(minLeafSize) && minLeafSize >= 1
@@ -156,6 +157,6 @@ extremeQuantileHint <- function(quantiles, minLeafSize) {
   )
   paste0("With minLeafSize = ", minLeafSize, " a leaf of that size has its ", paste(parts, collapse = " and its "),
          ". New responses then fall beyond these quantiles more often than the levels say. A minLeafSize of at least ",
-         ceiling(2 / outermost), " keeps the quantiles away from the extremes of a leaf. After cross-validation, ",
-         "print() shows how often the left-out responses lay at or below every quantile.")
+         ceiling(2 / outermost), " keeps the quantiles away from the extremes of a leaf. With prune = \"cv\" the ",
+         "quantiles are calibrated on the left-out rows, unless calibrate = FALSE is stated in quantileOptions().")
 }
