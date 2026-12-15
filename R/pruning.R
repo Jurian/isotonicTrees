@@ -256,9 +256,11 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   # copied.
   # A tree from an earlier version of the package has no stopping rules
   minImprovement <- if (is.null(tree$control$minImprovement)) 0 else tree$control$minImprovement
+  # The trees of the parts are grown with the split criterion of the tree
+  criterion <- if (is.null(tree$control$criterion)) "squaredError" else tree$control$criterion
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
                  if (is.function(solver)) solver else NULL, ictMethod == "direct",
-                 tree$control$maxDepth, minImprovement, tree$quantiles)
+                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of

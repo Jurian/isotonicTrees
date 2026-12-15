@@ -350,6 +350,7 @@ private:
  *   trees, as for regressionTree(). The error of a row is then the pinball
  *   loss as a share of the range of the response, averaged over the levels,
  *   and `scale` is to be applied once.
+ * @param criterion The split criterion of the trees, as for regressionTree().
  * @return A list with, per complexity in `at`, `total`, the sum of the errors
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a
@@ -367,7 +368,8 @@ Rcpp::List cvErrors(
     const bool direct,
     const Rcpp::RObject &maxDepth,
     const double minImprovement,
-    const Rcpp::RObject &quantiles);
+    const Rcpp::RObject &quantiles,
+    const std::string &criterion);
 
 /**
  * @brief Describe the monotone tree of every step of a pruning sequence.

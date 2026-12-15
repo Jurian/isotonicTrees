@@ -2,7 +2,9 @@
 //
 // Grows a binary regression tree with the squared error as split criterion,
 // and returns it to R as an object of class `isotonicTree`. The file mirrors
-// classification_tree.cpp.
+// classification_tree.cpp. A tree for quantiles can be grown on the pinball
+// loss as well, for which RegressionEnv keeps a histogram of the response as
+// the summary of a set of rows.
 //
 // The exported function regressionTree() validates its arguments and passes
 // all rows of the data to growRegressionTree(), which makes a standardized
@@ -46,11 +48,44 @@ RegressionEnv::RegressionEnv(
     const bool verbose)
   : Env<REALSXP>(X, standardized, sortedColumns, monotoneCols, minLeafSize, 0, verbose), response(response) {}
 
+void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
+  if (!this->pinballSplits) return;
+
+  this->distinct.clear();
+  this->distinct.reserve(bucket.size());
+  for (const size_t row : bucket) {
+    this->distinct.push_back(this->y[row]);
+  }
+  std::sort(this->distinct.begin(), this->distinct.end());
+  this->distinct.erase(std::unique(this->distinct.begin(), this->distinct.end()), this->distinct.end());
+
+  this->rankOf.resize(this->y.size());
+  for (const size_t row : bucket) {
+    this->rankOf[row] = std::lower_bound(this->distinct.begin(), this->distinct.end(), this->y[row]) - this->distinct.begin();
+  }
+}
+
+size_t RegressionEnv::quantilePosition(const std::vector<double> &summary, const size_t total, const int percent) const {
+  // The number of rows at or below the quantile, as in lowerQuantile()
+  const size_t needed = (static_cast<size_t>(percent) * total + 99) / 100;
+  double below = 0.0;
+  for (size_t c = 0; c + 1 < summary.size(); c++) {
+    below += summary[c];
+    if (below >= static_cast<double>(needed)) return c;
+  }
+  return summary.size() - 1;
+}
+
 std::vector<double> RegressionEnv::emptySummary() const {
+  if (this->pinballSplits) return std::vector<double>(this->distinct.size(), 0.0);
   return std::vector<double>(3, 0.0);
 }
 
 void RegressionEnv::addRow(std::vector<double> &summary, const size_t row) const {
+  if (this->pinballSplits) {
+    summary[this->rankOf[row]] += 1.0;
+    return;
+  }
   const double value = this->y[row];
   summary[0] += 1.0;
   summary[1] += value;
@@ -58,6 +93,10 @@ void RegressionEnv::addRow(std::vector<double> &summary, const size_t row) const
 }
 
 void RegressionEnv::removeRow(std::vector<double> &summary, const size_t row) const {
+  if (this->pinballSplits) {
+    summary[this->rankOf[row]] -= 1.0;
+    return;
+  }
   const double value = this->y[row];
   summary[0] -= 1.0;
   summary[1] -= value;
@@ -65,6 +104,26 @@ void RegressionEnv::removeRow(std::vector<double> &summary, const size_t row) co
 }
 
 double RegressionEnv::costOfSummary(const std::vector<double> &summary) const {
+
+  if (this->pinballSplits) {
+    double rows = 0.0;
+    for (const double count : summary) rows += count;
+    if (rows == 0.0) return 0.0;
+    const size_t total = static_cast<size_t>(std::llround(rows));
+
+    double loss = 0.0;
+    for (const int percent : this->percents) {
+      const double level = percent / 100.0;
+      const double quantile = this->distinct[this->quantilePosition(summary, total, percent)];
+      for (size_t c = 0; c < summary.size(); c++) {
+        if (summary[c] == 0.0) continue;
+        const double difference = this->distinct[c] - quantile;
+        loss += summary[c] * (difference >= 0.0 ? level * difference : (level - 1.0) * difference);
+      }
+    }
+    return loss / (rows * static_cast<double>(this->percents.size()));
+  }
+
   const double n = summary[0];
 
   if (n == 0.0) {
@@ -83,6 +142,12 @@ bool RegressionEnv::hasLevelOrder() const {
 }
 
 double RegressionEnv::levelKey(const std::vector<double> &summary) const {
+  if (this->pinballSplits) {
+    double rows = 0.0;
+    for (const double count : summary) rows += count;
+    const size_t total = static_cast<size_t>(std::llround(rows));
+    return this->distinct[this->quantilePosition(summary, total, this->percents[mainLevel(this->percents)])];
+  }
   return summary[1] / summary[0];
 }
 
@@ -167,6 +232,7 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
   // A node is split only when both children can reach the minimum leaf size
   // and the node lies above the largest depth
   if (subIndex.size() >= env->minLeafSize * 2 && static_cast<double>(depth) < env->maxDepth) {
+    env->prepareNode(subIndex);
     bestSplit = findBestSplit(env, subIndex);
   }
 
@@ -223,7 +289,8 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 //' @param verbose Whether the splits and leaves are printed while the tree is
 //'   grown.
 //' @param maxDepth The largest depth of a node, with the root at depth 0. A
-//'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+//'   node at this depth is not split. The default `NULL` sets no limit, as
+//'   does `Inf`.
 //' @param minImprovement The smallest improvement of a split, as a share of
 //'   the squared error of the root: a split is made only when it lowers the
 //'   squared error of the tree, summed over its observations, by at least
@@ -233,7 +300,18 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 //'   or more quantile levels, multiples of 0.01 from 0.01 to 0.99, for a tree
 //'   whose fitted values are those quantiles of the response: 0.5 gives
 //'   medians, and `c(0.1, 0.5, 0.9)` adds an interval that holds four fifths
-//'   of the responses. The tree is grown on the squared error in both cases.
+//'   of the responses. The tree is grown on the squared error in both cases,
+//'   unless `criterion` asks for the pinball loss.
+//' @param criterion The split criterion: `"squaredError"`, or `"pinball"` for
+//'   a tree for quantiles whose splits are chosen on the pinball loss
+//'   averaged over the levels of `quantiles`. This choice is experimental.
+//'   The search is slow for a response with many distinct values, since its
+//'   time grows with the number of rows of a node times the number of its
+//'   distinct responses, and for an unordered factor it tries the splits
+//'   along the levels sorted by their quantile, which may miss the best
+//'   subset. `minImprovement` is then a share of the pinball loss of the
+//'   root. The settings of the tree hold the criterion in
+//'   `control$criterion`.
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
@@ -299,7 +377,8 @@ Rcpp::List regressionTree(
     const bool verbose = false,
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0,
-    const Rcpp::RObject &quantiles = R_NilValue) {
+    const Rcpp::RObject &quantiles = R_NilValue,
+    const std::string &criterion = "squaredError") {
 
   // The response arrives as a general object, so that anything but a plain
   // vector of numbers gets this message
@@ -312,13 +391,14 @@ Rcpp::List regressionTree(
   const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
   const double depth = checkStoppingRules(maxDepth, minImprovement);
   const std::vector<int> percents = quantilesPercents(quantiles);
+  const bool pinballSplits = pinballCriterion(criterion, percents);
 
   std::vector<size_t> rows(X.nrow());
   std::iota(rows.begin(), rows.end(), 0);
 
   const SortedColumns sortedColumns(X, monotoneCols);
 
-  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement, percents);
+  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement, percents, pinballSplits);
 }
 
 Rcpp::List growRegressionTree(
@@ -331,7 +411,8 @@ Rcpp::List growRegressionTree(
     const bool verbose,
     const double maxDepth,
     const double minImprovement,
-    const std::vector<int> &percents) {
+    const std::vector<int> &percents,
+    const bool pinballSplits) {
 
   const size_t nRows = rows.size();
   const size_t nFeatures = X.ncol();
@@ -388,6 +469,8 @@ Rcpp::List growRegressionTree(
   // The stopping rules. The required gain of a split is a share of the cost
   // of the root over all rows of the tree.
   localEnv.percents = percents;
+  localEnv.pinballSplits = pinballSplits;
+  localEnv.prepareNode(rows);
   localEnv.maxDepth = maxDepth;
   localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
 
@@ -450,6 +533,11 @@ Rcpp::List growRegressionTree(
       levels[j] = percents[j] / 100.0;
     }
     result["quantiles"] = levels;
+    if (pinballSplits) {
+      Rcpp::List control = result["control"];
+      control["criterion"] = "pinball";
+      result["control"] = control;
+    }
     result["training"] = Rcpp::List::create(Rcpp::Named("leaf") = grownLeaf, Rcpp::Named("y") = response);
   }
   result.attr("class") = "isotonicTree";

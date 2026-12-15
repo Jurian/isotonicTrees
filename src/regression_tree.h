@@ -41,10 +41,57 @@ public:
   /**
    * @brief The levels of the quantiles that the nodes report, in hundredths and in increasing order. Empty for the mean.
    *
-   * The grower sets them. The split search works on the squared error in
-   * both cases.
+   * The grower sets them.
    */
   std::vector<int> percents;
+
+  /**
+   * @brief Whether the split search works on the pinball loss. The grower sets it.
+   *
+   * The cost of a set of rows is then the pinball loss of the standardized
+   * response around its quantiles, per row and averaged over the levels of
+   * `percents`. The summary of a set of rows is a histogram: the number of
+   * its rows at every distinct response of the node that is searched, which
+   * prepareNode() lists. A histogram is additive, as the split search
+   * requires, and the cost of a candidate split takes one pass over it. That
+   * makes the search slow for a node with many distinct responses: its time
+   * grows with the number of rows times the number of distinct responses.
+   */
+  bool pinballSplits = false;
+
+  /**
+   * @brief With the pinball loss: the distinct standardized responses of the node that is searched, in increasing order.
+   */
+  std::vector<double> distinct;
+
+  /**
+   * @brief With the pinball loss: per row of the node that is searched the position of its response in `distinct`.
+   *
+   * One element per row of the data, of which only the rows of the node are valid.
+   */
+  std::vector<size_t> rankOf;
+
+  /**
+   * @brief Prepares the split search of a node.
+   *
+   * With the pinball loss it lists the distinct responses of the node and the
+   * position of every row among them, which the summaries refer to. It must
+   * be called before the cost of rows of the node is asked for. With the
+   * squared error it does nothing.
+   *
+   * @param bucket The row indices of the node.
+   */
+  void prepareNode(const std::vector<size_t> &bucket);
+
+  /**
+   * @brief With the pinball loss: the position in `distinct` of the lower sample quantile of a histogram.
+   *
+   * @param summary The histogram of a set of rows, which holds at least one row.
+   * @param total The number of rows in the histogram.
+   * @param percent The level in hundredths.
+   * @return The position of the smallest response with at least the share of the level of the rows at or below it.
+   */
+  size_t quantilePosition(const std::vector<double> &summary, const size_t total, const int percent) const;
 
   /**
    * @brief Calculates the quantiles of a given bucket and the pinball loss around them.
@@ -79,9 +126,10 @@ public:
    * @brief Returns the summary of an empty set of rows: three zeros.
    *
    * The summary of a set of rows in a regression tree holds the number of
-   * rows, the sum and the sum of squares of the standardized response.
+   * rows, the sum and the sum of squares of the standardized response. With
+   * the pinball loss it is a histogram over `distinct`.
    *
-   * @return A vector with three zeros.
+   * @return A vector with three zeros, or with one zero per distinct response.
    */
   std::vector<double> emptySummary() const override;
 
@@ -109,8 +157,11 @@ public:
    * share of the rows, so it minimizes the sum of squared errors of the two
    * children, which is the usual criterion of a regression tree.
    *
-   * @param summary The number of rows, the sum and the sum of squares of the standardized response.
-   * @return The mean squared error, 0 when there are no rows.
+   * With the pinball loss the cost is the pinball loss of the rows around
+   * their quantiles, per row and averaged over the levels.
+   *
+   * @param summary The number of rows, the sum and the sum of squares of the standardized response, or the histogram.
+   * @return The mean squared error or the mean pinball loss, 0 when there are no rows.
    */
   double costOfSummary(const std::vector<double> &summary) const override;
 
@@ -119,7 +170,10 @@ public:
    *
    * For squared error the best subset of levels is always one of the splits
    * along the levels sorted by their mean response (Fisher, 1958; Breiman et
-   * al., 1984, section 8.8).
+   * al., 1984, section 8.8). With the pinball loss the levels are sorted by
+   * their quantile of the main level. No proof is known to us that the best
+   * subset is then among the splits along the sorted levels, so the search of
+   * an unordered factor is a heuristic there.
    *
    * @return Always true.
    */
@@ -129,7 +183,7 @@ public:
    * @brief The mean response of the rows of a factor level.
    *
    * @param summary The summary of the rows of the level.
-   * @return The mean of the standardized response.
+   * @return The mean of the standardized response, or its quantile of the main level with the pinball loss.
    */
   double levelKey(const std::vector<double> &summary) const override;
 
@@ -220,6 +274,7 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
  * @param maxDepth The largest depth of a node, with the root at depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, from 0 to 1.
  * @param quantiles `NULL` for a tree of means, or the levels of the quantiles that the nodes report, which must pass quantilesPercents() (quantile_tree.h).
+ * @param criterion The split criterion, which must pass pinballCriterion() (quantile_tree.h).
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List regressionTree(
@@ -230,7 +285,8 @@ Rcpp::List regressionTree(
     const bool verbose,
     const Rcpp::RObject &maxDepth,
     const double minImprovement,
-    const Rcpp::RObject &quantiles
+    const Rcpp::RObject &quantiles,
+    const std::string &criterion
 );
 
 /**
@@ -258,6 +314,7 @@ Rcpp::List regressionTree(
  * @param maxDepth The largest depth of a node, with the root at depth 0, which has passed checkStoppingRules() (utils.h). Infinite for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, which has passed checkStoppingRules(). The root is the node of the given rows.
  * @param percents The levels of the quantiles that the nodes report, in hundredths and in increasing order, or no levels for the mean. A tree for quantiles has one column per level and the column `loss` in the place of `sse`, and the elements `quantiles` and `training` (quantile_tree.h); the rows that are not given have no leaf there.
+ * @param pinballSplits Whether the splits are chosen on the pinball loss averaged over the levels, which needs at least one level. The settings of the tree then hold the element `criterion`.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List growRegressionTree(
@@ -270,7 +327,8 @@ Rcpp::List growRegressionTree(
     const bool verbose,
     const double maxDepth = R_PosInf,
     const double minImprovement = 0.0,
-    const std::vector<int> &percents = std::vector<int>()
+    const std::vector<int> &percents = std::vector<int>(),
+    const bool pinballSplits = false
 );
 
 #endif // REGRESSION_TREE_H

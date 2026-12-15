@@ -12,7 +12,8 @@ regressionTree(
   verbose = FALSE,
   maxDepth = NULL,
   minImprovement = 0,
-  quantiles = NULL
+  quantiles = NULL,
+  criterion = "squaredError"
 )
 }
 \arguments{
@@ -32,7 +33,8 @@ with the response.}
 grown.}
 
 \item{maxDepth}{The largest depth of a node, with the root at depth 0. A
-node at this depth is not split. The default \code{NULL} sets no limit, as\verb{n//'   does }Inf`.}
+node at this depth is not split. The default \code{NULL} sets no limit, as
+does \code{Inf}.}
 
 \item{minImprovement}{The smallest improvement of a split, as a share of
 the squared error of the root: a split is made only when it lowers the
@@ -44,7 +46,19 @@ lowers the squared error of its node.}
 or more quantile levels, multiples of 0.01 from 0.01 to 0.99, for a tree
 whose fitted values are those quantiles of the response: 0.5 gives
 medians, and \code{c(0.1, 0.5, 0.9)} adds an interval that holds four fifths
-of the responses. The tree is grown on the squared error in both cases.}
+of the responses. The tree is grown on the squared error in both cases,
+unless \code{criterion} asks for the pinball loss.}
+
+\item{criterion}{The split criterion: \code{"squaredError"}, or \code{"pinball"} for
+a tree for quantiles whose splits are chosen on the pinball loss
+averaged over the levels of \code{quantiles}. This choice is experimental.
+The search is slow for a response with many distinct values, since its
+time grows with the number of rows of a node times the number of its
+distinct responses, and for an unordered factor it tries the splits
+along the levels sorted by their quantile, which may miss the best
+subset. \code{minImprovement} is then a share of the pinball loss of the
+root. The settings of the tree hold the criterion in
+\code{control$criterion}.}
 }
 \value{
 An object of class \code{isotonicTree}, a list with the following

@@ -62,6 +62,19 @@ size_t mainLevel(const std::vector<int> &percents);
 std::string quantileColumn(const int percent);
 
 /**
+ * @brief Read the split criterion of a regression tree.
+ *
+ * Stops with a clear message for an unknown criterion and for the pinball
+ * loss in a tree without quantile levels.
+ *
+ * @param criterion The argument `criterion` as it was passed from R: "squaredError" or "pinball".
+ * @param percents The levels of the tree in hundredths, and no levels for a tree of means.
+ * @return True for the pinball loss and false for the squared error.
+ */
+bool pinballCriterion(const std::string &criterion, const std::vector<int> &percents);
+
+
+/**
  * @brief Read the quantiles of every node from a node table.
  *
  * @param nodes The node table of a tree for quantiles.

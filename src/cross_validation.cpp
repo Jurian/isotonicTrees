@@ -437,7 +437,8 @@ Rcpp::List cvErrors(
     const bool direct,
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0,
-    const Rcpp::RObject &quantiles = R_NilValue) {
+    const Rcpp::RObject &quantiles = R_NilValue,
+    const std::string &criterion = "squaredError") {
 
   const bool regression = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
   if (!Rf_isFactor(y) && !regression) {
@@ -449,6 +450,7 @@ Rcpp::List cvErrors(
   if (!percents.empty() && !regression) {
     Rcpp::stop("quantiles needs a numeric response.");
   }
+  const bool pinballSplits = pinballCriterion(criterion, percents);
   const R_xlen_t nRows = X.nrow();
 
   if (fold.length() != nRows) {
@@ -515,7 +517,7 @@ Rcpp::List cvErrors(
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
     const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents)
+      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents, pinballSplits)
       : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);

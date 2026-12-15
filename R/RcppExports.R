@@ -87,8 +87,8 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE,
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL) {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError") {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion)
 }
 
 sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
@@ -237,7 +237,8 @@ prunedRows <- function(parentRow, internal) {
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
 #' @param maxDepth The largest depth of a node, with the root at depth 0. A
-#'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+#'   node at this depth is not split. The default `NULL` sets no limit, as
+#'   does `Inf`.
 #' @param minImprovement The smallest improvement of a split, as a share of
 #'   the squared error of the root: a split is made only when it lowers the
 #'   squared error of the tree, summed over its observations, by at least
@@ -247,7 +248,18 @@ prunedRows <- function(parentRow, internal) {
 #'   or more quantile levels, multiples of 0.01 from 0.01 to 0.99, for a tree
 #'   whose fitted values are those quantiles of the response: 0.5 gives
 #'   medians, and `c(0.1, 0.5, 0.9)` adds an interval that holds four fifths
-#'   of the responses. The tree is grown on the squared error in both cases.
+#'   of the responses. The tree is grown on the squared error in both cases,
+#'   unless `criterion` asks for the pinball loss.
+#' @param criterion The split criterion: `"squaredError"`, or `"pinball"` for
+#'   a tree for quantiles whose splits are chosen on the pinball loss
+#'   averaged over the levels of `quantiles`. This choice is experimental.
+#'   The search is slow for a response with many distinct values, since its
+#'   time grows with the number of rows of a node times the number of its
+#'   distinct responses, and for an unordered factor it tries the splits
+#'   along the levels sorted by their quantile, which may miss the best
+#'   subset. `minImprovement` is then a share of the pinball loss of the
+#'   root. The settings of the tree hold the criterion in
+#'   `control$criterion`.
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -304,8 +316,8 @@ prunedRows <- function(parentRow, internal) {
 #' # The leaves that break the monotone order
 #' monotoneViolations(grown)
 #' @export
-regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL) {
-    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles)
+regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError") {
+    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion)
 }
 
 relabelLeaves <- function(tree, solver) {

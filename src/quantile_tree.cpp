@@ -43,6 +43,18 @@ size_t mainLevel(const std::vector<int> &percents) {
   return best;
 }
 
+bool pinballCriterion(const std::string &criterion, const std::vector<int> &percents) {
+  if (criterion == "squaredError") return false;
+  if (criterion != "pinball") {
+    Rcpp::stop("criterion must be \"squaredError\" or \"pinball\".");
+  }
+  if (percents.empty()) {
+    Rcpp::stop("The criterion \"pinball\" needs quantile levels in quantiles.");
+  }
+  return true;
+}
+
+
 std::string quantileColumn(const int percent) {
   return "q" + std::to_string(percent);
 }
