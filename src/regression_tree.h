@@ -50,14 +50,27 @@ public:
    *
    * The cost of a set of rows is then the pinball loss of the standardized
    * response around its quantiles, per row and averaged over the levels of
-   * `percents`. The summary of a set of rows is a histogram: the number of
-   * its rows at every distinct response of the node that is searched, which
-   * prepareNode() lists. A histogram is additive, as the split search
-   * requires, and the cost of a candidate split takes one pass over it. That
-   * makes the search slow for a node with many distinct responses: its time
-   * grows with the number of rows times the number of distinct responses.
+   * `percents`.
+   *
+   * The summary of a set of rows describes its histogram over the distinct
+   * responses of the node that is searched, which prepareNode() lists: per
+   * distinct response the number of rows and their sum. With K distinct
+   * responses it holds 2K + 2 numbers. The first K are a Fenwick tree of the
+   * numbers of rows, and the next K a Fenwick tree of the sums: element i,
+   * counted from 1, holds the total over the i & -i distinct responses that
+   * end at the i-th. The last two numbers are the number of rows and the sum
+   * of the whole set. Adding or removing a row touches about log K elements,
+   * and a quantile and the loss around it follow from one walk down the
+   * tree, in about log K steps. Every element is a sum over a fixed range of
+   * the histogram, so the summary of two disjoint sets is the element-wise
+   * sum of their summaries, as the split search requires.
    */
   bool pinballSplits = false;
+
+  /**
+   * @brief With the pinball loss: the largest power of two up to the number of distinct responses of the node, where the walk down a Fenwick tree starts.
+   */
+  size_t topStep = 0;
 
   /**
    * @brief With the pinball loss: the distinct standardized responses of the node that is searched, in increasing order.
@@ -84,14 +97,17 @@ public:
   void prepareNode(const std::vector<size_t> &bucket);
 
   /**
-   * @brief With the pinball loss: the position in `distinct` of the lower sample quantile of a histogram.
+   * @brief With the pinball loss: the position in `distinct` of the lower sample quantile of a set of rows.
    *
-   * @param summary The histogram of a set of rows, which holds at least one row.
-   * @param total The number of rows in the histogram.
+   * Walks down the Fenwick tree of the numbers of rows.
+   *
+   * @param summary The summary of a set of rows, which holds at least one row.
    * @param percent The level in hundredths.
+   * @param rowsBelow Receives the number of rows of the set with a response below the quantile.
+   * @param sumBelow Receives the sum of their responses.
    * @return The position of the smallest response with at least the share of the level of the rows at or below it.
    */
-  size_t quantilePosition(const std::vector<double> &summary, const size_t total, const int percent) const;
+  size_t quantilePosition(const std::vector<double> &summary, const int percent, double &rowsBelow, double &sumBelow) const;
 
   /**
    * @brief Calculates the quantiles of a given bucket and the pinball loss around them.
@@ -127,9 +143,10 @@ public:
    *
    * The summary of a set of rows in a regression tree holds the number of
    * rows, the sum and the sum of squares of the standardized response. With
-   * the pinball loss it is a histogram over `distinct`.
+   * the pinball loss it describes the histogram over `distinct`, see
+   * `pinballSplits`.
    *
-   * @return A vector with three zeros, or with one zero per distinct response.
+   * @return A vector with three zeros, or with two zeros per distinct response and two more.
    */
   std::vector<double> emptySummary() const override;
 
@@ -160,7 +177,7 @@ public:
    * With the pinball loss the cost is the pinball loss of the rows around
    * their quantiles, per row and averaged over the levels.
    *
-   * @param summary The number of rows, the sum and the sum of squares of the standardized response, or the histogram.
+   * @param summary The number of rows, the sum and the sum of squares of the standardized response, or the summary of the histogram.
    * @return The mean squared error or the mean pinball loss, 0 when there are no rows.
    */
   double costOfSummary(const std::vector<double> &summary) const override;

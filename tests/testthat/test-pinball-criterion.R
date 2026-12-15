@@ -152,8 +152,12 @@ test_that("isotonicTree() grows on the pinball loss when asked", {
   expect_error(isotonicTree(data$X, factor(data$y > 0.5), monotone = data$monotone, criterion = "pinball"), "needs quantile levels")
   expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, criterion = "absolute"), "should be one of")
 
-  # A hint for a response with many distinct values
-  expect_length(slowPinballHint(data$y), 0)
-  expect_match(slowPinballHint(seq_len(4000) / 7), "4,000 times 4,000")
-  expect_length(slowPinballHint(rep(1:100, 400)), 0)
+  # Many distinct responses are searched as well
+  set.seed(31)
+  wide <- data.frame(a = runif(3000), b = runif(3000))
+  response <- wide$b + (0.1 + wide$a) * rnorm(3000)
+  many <- regressionTree(wide, response, c(TRUE, TRUE), 10, quantiles = levels, criterion = "pinball", maxDepth = 6)
+  expect_equal(many$nodes$loss[1], ownLoss(response, levels), tolerance = 1e-10)
+  first <- match(c(many$nodes$left[1], many$nodes$right[1]), many$nodes$node)
+  expect_equal(sum(many$nodes$loss[first]), bestSplitLoss(wide, response, levels, 10), tolerance = 1e-9)
 })

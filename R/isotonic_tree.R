@@ -140,11 +140,11 @@
 #' and too narrow for the second, which `calibrate` cannot repair. The pinball
 #' loss finds such a feature. In our comparisons the two criteria were close
 #' where the spread did not depend on the features, and the pinball loss did
-#' worse on one small data set. Its search is slow for a response with many
-#' distinct values, since its time grows with the number of rows of a node
-#' times the number of its distinct responses, and for an unordered factor it
-#' tries the splits along the levels sorted by their quantile, which may miss
-#' the best subset.
+#' worse on one small data set. For an unordered factor its search tries the
+#' splits along the levels sorted by their quantile, which may miss the best
+#' subset. Candidate splits often have exactly the same pinball loss, and
+#' which of them is taken then depends on the rounding of sums, so the tree
+#' may differ between platforms where such ties occur.
 #'
 #' A quantile far from one half needs leaves of some size. A leaf of seven
 #' observations has its smallest response as the quantile at level 0.1 and its
@@ -303,7 +303,6 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
     if (!is.null(quantiles)) extremeQuantileHint(quantiles, minLeafSize),
-    if (criterion == "pinball") slowPinballHint(y),
     if (prune == "cv") foldsHint(rows, folds)
   ))
 

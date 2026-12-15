@@ -256,12 +256,11 @@ prunedRows <- function(parentRow, internal) {
 #'   unless `criterion` asks for the pinball loss.
 #' @param criterion The split criterion: `"squaredError"`, or `"pinball"` for
 #'   a tree for quantiles whose splits are chosen on the pinball loss
-#'   averaged over the levels of `quantiles`. This choice is experimental.
-#'   The search is slow for a response with many distinct values, since its
-#'   time grows with the number of rows of a node times the number of its
-#'   distinct responses, and for an unordered factor it tries the splits
-#'   along the levels sorted by their quantile, which may miss the best
-#'   subset. `minImprovement` is then a share of the pinball loss of the
+#'   averaged over the levels of `quantiles`. For an unordered factor the
+#'   search tries the splits along the levels sorted by their quantile,
+#'   which may miss the best subset. Candidate splits with exactly the same
+#'   loss are common, and which of them is taken depends on the rounding of
+#'   sums. `minImprovement` is then a share of the pinball loss of the
 #'   root. The settings of the tree hold the criterion in
 #'   `control$criterion`.
 #' @return An object of class `isotonicTree`, a list with the following

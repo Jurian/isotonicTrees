@@ -159,24 +159,3 @@ extremeQuantileHint <- function(quantiles, minLeafSize) {
          ceiling(2 / outermost), " keeps the quantiles away from the extremes of a leaf. After cross-validation, ",
          "print() shows how often the left-out responses lay at or below every quantile.")
 }
-
-# The number of rows times distinct responses above which growing a tree on
-# the pinball loss takes long. The split search passes over the distinct
-# responses of a node for every candidate split, and growing took about 6
-# seconds at this size with five features and three levels in our
-# measurements, which cross-validation repeats for every part.
-slowPinballSize <- 1e7
-
-# The hint, given before growing, for a response with so many distinct values
-# that the split search on the pinball loss is slow.
-slowPinballHint <- function(y) {
-  rows <- length(y)
-  distinct <- length(unique(y))
-  if (!is.numeric(y) || rows * distinct <= slowPinballSize) {
-    return(character(0))
-  }
-  paste0("With criterion = \"pinball\" the split search takes time in proportion to the number of rows times the number ",
-         "of distinct responses, here ", format(rows, big.mark = ",", scientific = FALSE, trim = TRUE), " times ",
-         format(distinct, big.mark = ",", scientific = FALSE, trim = TRUE), ", so growing the tree will be slow. ",
-         "A response rounded to fewer distinct values makes it faster.")
-}
