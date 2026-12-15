@@ -17,6 +17,7 @@ isotonicTree(x, ...)
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
+  calibrate = FALSE,
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -35,6 +36,7 @@ isotonicTree(x, ...)
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
+  calibrate = FALSE,
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -80,6 +82,12 @@ the mean, or one or more quantile levels, multiples of 0.01 from 0.01 to
 \code{quantiles = 0.5} gives a tree of medians, which has the lowest absolute
 error, and \code{quantiles = c(0.1, 0.5, 0.9)} adds an interval per leaf. See
 the section on quantiles.}
+
+\item{calibrate}{With \code{quantiles} and \code{prune = "cv"}: whether the quantiles
+are moved so that they hold on the left-out rows of the
+cross-validation, as described for \code{\link[=selectTree]{selectTree()}}. An interval between
+two levels then holds about the share of new responses that the levels
+say, where it holds fewer without.}
 
 \item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
 \code{"none"} to keep the grown tree.}
@@ -249,7 +257,8 @@ with a chance of one in eight. Small leaves therefore give intervals that
 hold fewer new responses than the levels say. \code{isotonicTree()} gives a hint
 when \code{minLeafSize} allows such leaves, and after cross-validation the tree
 reports in \code{control$prune$coverage}, and in its print, how often the
-left-out responses lay at or below every quantile.
+left-out responses lay at or below every quantile. \code{calibrate = TRUE} moves
+every level by what those left-out responses show.
 
 Such a tree keeps the responses of the training data, since a quantile
 cannot be updated from sums, so the object grows with the number of rows.

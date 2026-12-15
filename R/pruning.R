@@ -194,6 +194,33 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   `"direct"` for a single relabelling, which is the default, or `"original"`
 #'   for the algorithm as published, which is slower. Not used for a
 #'   regression tree.
+#' @param calibrate For a tree for quantiles: whether the quantiles of the
+#'   selected tree are moved so that they hold on the left-out rows of the
+#'   cross-validation. See the section on calibration.
+#' @section Calibration:
+#' The quantiles of a tree describe the data that it was grown on, and new
+#' responses fall beyond them more often than their levels say, the more so
+#' the smaller the leaves. With `calibrate = TRUE` every level is moved by one
+#' number, the same for all nodes. For every row the response is compared
+#' with the quantile that the tree of the other parts predicted at the
+#' selected step, and the level is moved by the quantile of those differences
+#' at that level, so that the share of the level of the left-out responses
+#' lies at or below the moved quantile. An outer level moves outward. The
+#' columns `q10`, `q50`, `q90` and so on of the node table, and with them
+#' `value` and the predictions, then hold the moved quantiles, and the columns
+#' `fit_q10` and so on hold the quantiles from before, to which the column
+#' `loss` belongs. One number per level keeps the tree monotone. Two levels
+#' that would cross are set to the one closer to the main level.
+#'
+#' This follows the conformalized quantile regression of Romano, Patterson and
+#' Cand\enc{è}{e}s (2019), with the parts of the cross-validation in the place of a
+#' separate calibration set. Their guarantee needs such a set. With the parts
+#' the result is an approximation: the differences come from trees grown on
+#' a part of the data, and the selected tree is grown on all of it. The share
+#' holds over all rows together and not for every leaf.
+#' @references
+#' Romano, Y., Patterson, E. and Cand\enc{è}{e}s, E. J. (2019). Conformalized quantile
+#' regression. *Advances in Neural Information Processing Systems* 32.
 #' @return The selected tree after [ict()]. Its element `control$prune` is a
 #'   list with the `method` (`"cv"`), the number of `folds`, `se`, the
 #'   selected complexity `alpha`, the `fold` of every row, and `table`, a data
@@ -208,6 +235,9 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   it. Quantiles that hold on new data have about the share of the level
 #'   between the two. The share of left-out responses inside the interval of
 #'   two levels is `atOrBelow` of the higher level minus `below` of the lower.
+#'   With `calibrate = TRUE` the list holds `calibrated`, which is `TRUE`, and
+#'   `coverage` has the column `shift`; the shares are those from before the
+#'   shift.
 #' @seealso [pruneSequence()], [isotonicTree()]
 #' @examples
 #' # The volume of a tree increases with its girth and its height
@@ -217,7 +247,8 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' set.seed(1)
 #' selectTree(pruneSequence(grown), X, volume, folds = 5)
 #' @export
-selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("direct", "original")) {
+selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("direct", "original"),
+                       calibrate = FALSE) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }
@@ -243,6 +274,12 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   }
   if (!is.numeric(se) || length(se) != 1 || is.na(se) || se < 0) {
     stop("se must be a single number of at least 0.", call. = FALSE)
+  }
+  if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
+    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (calibrate && is.null(tree$quantiles)) {
+    stop("calibrate needs a tree for quantiles, grown with the argument quantiles.", call. = FALSE)
   }
 
   steps <- sequence$steps
@@ -321,5 +358,57 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
       atOrBelow = cv$atOrBelow[selected, ] / n
     )
   }
+  # The quantiles are moved by what the left-out rows of the selected step
+  # show, which takes the trees of the parts once more for that step
+  if (calibrate) {
+    left <- cvLeftOutQuantiles(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at[selected],
+                               tree$control$maxDepth, minImprovement, tree$quantiles, criterion)
+    result <- calibrateQuantiles(result, y - left)
+  }
   result
+}
+
+# Calibrates the quantiles of a selected tree. residuals holds, per row of the
+# data and per level, the response minus the quantile that the tree of the
+# other parts of the cross-validation predicted for the row. Every level is
+# moved by one number for all nodes: the quantile of its residuals at that
+# level, so that the share of the level of the left-out responses lies at or
+# below the moved quantile. The rank of that residual is counted among n + 1
+# for n rows, and rounded away from the middle, since a new response is one
+# more. The quantiles from before are kept in the columns fit_q10 and so on.
+# One number per level keeps the order between the leaves. Two levels that
+# cross after the move are set to the one that lies closer to the main level.
+calibrateQuantiles <- function(tree, residuals) {
+  columns <- quantileColumns(tree)
+  percent <- round(tree$quantiles * 100)
+  n <- nrow(residuals)
+  shift <- vapply(seq_along(columns), function(j) {
+    rank <- if (percent[j] < 50) {
+      max(1, (percent[j] * (n + 1)) %/% 100)
+    } else if (percent[j] > 50) {
+      min(n, (percent[j] * (n + 1) + 99) %/% 100)
+    } else {
+      (50 * n + 99) %/% 100
+    }
+    sort(residuals[, j])[rank]
+  }, numeric(1))
+
+  nodes <- tree$nodes
+  for (j in seq_along(columns)) {
+    nodes <- withGrownLabel(nodes, columns[j], paste0("fit_", columns[j]))
+    nodes[[columns[j]]] <- nodes[[columns[j]]] + shift[j]
+  }
+  main <- match(mainQuantileColumn(tree), columns)
+  for (j in seq_len(length(columns) - main) + main) {
+    nodes[[columns[j]]] <- pmax(nodes[[columns[j]]], nodes[[columns[j - 1]]])
+  }
+  for (j in rev(seq_len(main - 1))) {
+    nodes[[columns[j]]] <- pmin(nodes[[columns[j]]], nodes[[columns[j + 1]]])
+  }
+  nodes$value <- nodes[[columns[main]]]
+
+  tree$nodes <- nodes
+  tree$control$prune$calibrated <- TRUE
+  tree$control$prune$coverage$shift <- shift
+  tree
 }

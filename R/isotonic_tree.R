@@ -138,7 +138,8 @@
 #' hold fewer new responses than the levels say. `isotonicTree()` gives a hint
 #' when `minLeafSize` allows such leaves, and after cross-validation the tree
 #' reports in `control$prune$coverage`, and in its print, how often the
-#' left-out responses lay at or below every quantile.
+#' left-out responses lay at or below every quantile. `calibrate = TRUE` moves
+#' every level by what those left-out responses show.
 #'
 #' Such a tree keeps the responses of the training data, since a quantile
 #' cannot be updated from sums, so the object grows with the number of rows.
@@ -187,6 +188,11 @@
 #'   `quantiles = 0.5` gives a tree of medians, which has the lowest absolute
 #'   error, and `quantiles = c(0.1, 0.5, 0.9)` adds an interval per leaf. See
 #'   the section on quantiles.
+#' @param calibrate With `quantiles` and `prune = "cv"`: whether the quantiles
+#'   are moved so that they hold on the left-out rows of the
+#'   cross-validation, as described for [selectTree()]. An interval between
+#'   two levels then holds about the share of new responses that the levels
+#'   say, where it holds fewer without.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree.
 #' @param folds,se The number of parts for the cross-validation and the number
@@ -229,7 +235,7 @@ isotonicTree <- function(x, ...) {
 #' @rdname isotonicTree
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
-                                 type = c("auto", "classification", "regression"), quantiles = NULL,
+                                 type = c("auto", "classification", "regression"), quantiles = NULL, calibrate = FALSE,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -252,6 +258,15 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     if (is.function(solver)) {
       stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".", call. = FALSE)
     }
+  }
+  if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
+    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (calibrate && is.null(quantiles)) {
+    stop("calibrate needs quantile levels in quantiles.", call. = FALSE)
+  }
+  if (calibrate && (prune == "none" || rows < 2)) {
+    stop("calibrate needs the cross-validation of prune = \"cv\", since it uses the left-out rows.", call. = FALSE)
   }
 
   # The hints of this call are given together, before the tree is grown
@@ -277,14 +292,15 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
   if (is.numeric(folds) && length(folds) == 1 && !is.na(folds) && folds > rows) {
     folds <- rows
   }
-  selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver, ictMethod = ictMethod)
+  selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver, ictMethod = ictMethod,
+             calibrate = calibrate)
 }
 
 #' @rdname isotonicTree
 #' @importFrom stats terms
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
-                                 type = c("auto", "classification", "regression"), quantiles = NULL,
+                                 type = c("auto", "classification", "regression"), quantiles = NULL, calibrate = FALSE,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -294,7 +310,7 @@ isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxD
   }
   frame <- formulaColumns(x, data)
   isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, maxDepth = maxDepth,
-                       minImprovement = minImprovement, type = type, quantiles = quantiles,
+                       minImprovement = minImprovement, type = type, quantiles = quantiles, calibrate = calibrate,
                        prune = prune, folds = folds, se = se, solver = solver, verbose = verbose, ictMethod = ictMethod)
 }
 

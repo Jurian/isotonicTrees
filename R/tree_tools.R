@@ -190,10 +190,16 @@ print.isotonicTree <- function(x, ...) {
   cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
   relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
   if (relabelled) {
-    changed <- nodes$leaf & (if (regression) nodes$value != nodes$grownValue else nodes$label != nodes$grownLabel)
-    # A leaf of a tree for quantiles counts when one of its levels changed
+    changed <- if (!is.null(x$quantiles)) {
+      FALSE
+    } else {
+      nodes$leaf & (if (regression) nodes$value != nodes$grownValue else nodes$label != nodes$grownLabel)
+    }
+    # A leaf of a tree for quantiles counts when one of its levels changed,
+    # before any calibration
     for (column in quantileColumns(x)) {
-      changed <- changed | (nodes$leaf & nodes[[column]] != nodes[[paste0("grown_", column)]])
+      fitted <- if (is.null(nodes[[paste0("fit_", column)]])) nodes[[column]] else nodes[[paste0("fit_", column)]]
+      changed <- changed | (nodes$leaf & fitted != nodes[[paste0("grown_", column)]])
     }
     cat("Relabelled leaves:", sum(changed), "of", sum(nodes$leaf), "\n")
   }
@@ -212,13 +218,20 @@ print.isotonicTree <- function(x, ...) {
     # How often the left-out responses lay at or below the quantiles
     if (!is.null(selection$coverage)) {
       coverage <- selection$coverage
-      cat("Left-out responses at or below ", paste(quantileColumns(x), collapse = ", "), ": ",
+      calibrated <- isTRUE(selection$calibrated)
+      cat("Left-out responses at or below ", paste(quantileColumns(x), collapse = ", "),
+          if (calibrated) " before calibration", ": ",
           paste(format(round(coverage$atOrBelow, 2), nsmall = 2), collapse = ", "), "\n", sep = "")
       last <- nrow(coverage)
       if (last > 1) {
-        cat("Left-out responses from ", quantileColumns(x)[1], " to ", quantileColumns(x)[last], ": ",
+        cat("Left-out responses from ", quantileColumns(x)[1], " to ", quantileColumns(x)[last],
+            if (calibrated) " before calibration", ": ",
             format(round(coverage$atOrBelow[last] - coverage$below[1], 2), nsmall = 2), ", where the levels say ",
             format(coverage$level[last] - coverage$level[1]), "\n", sep = "")
+      }
+      if (calibrated) {
+        cat("Calibrated: ", paste(quantileColumns(x), collapse = ", "), " moved by ",
+            paste(format(signif(coverage$shift, 3)), collapse = ", "), "\n", sep = "")
       }
     }
   }

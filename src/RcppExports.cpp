@@ -49,6 +49,26 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cvLeftOutQuantiles
+Rcpp::NumericMatrix cvLeftOutQuantiles(const Rcpp::DataFrame& X, const Rcpp::NumericVector& y, const Rcpp::IntegerVector& fold, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const double at, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion);
+RcppExport SEXP _isotonicTrees_cvLeftOutQuantiles(SEXP XSEXP, SEXP ySEXP, SEXP foldSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP atSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type fold(foldSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
+    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
+    Rcpp::traits::input_parameter< const double >::type at(atSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type maxDepth(maxDepthSEXP);
+    Rcpp::traits::input_parameter< const double >::type minImprovement(minImprovementSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type quantiles(quantilesSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type criterion(criterionSEXP);
+    rcpp_result_gen = Rcpp::wrap(cvLeftOutQuantiles(X, y, fold, monotoneCols, minLeafSize, at, maxDepth, minImprovement, quantiles, criterion));
+    return rcpp_result_gen;
+END_RCPP
+}
 // sequenceTable
 Rcpp::List sequenceTable(const Rcpp::List& tree, const Rcpp::NumericVector& pruneAlpha, const Rcpp::NumericVector& stepAlpha, const Rcpp::RObject& solver, const bool direct);
 RcppExport SEXP _isotonicTrees_sequenceTable(SEXP treeSEXP, SEXP pruneAlphaSEXP, SEXP stepAlphaSEXP, SEXP solverSEXP, SEXP directSEXP) {
@@ -288,6 +308,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 7},
     {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 12},
+    {"_isotonicTrees_cvLeftOutQuantiles", (DL_FUNC) &_isotonicTrees_cvLeftOutQuantiles, 10},
     {"_isotonicTrees_sequenceTable", (DL_FUNC) &_isotonicTrees_sequenceTable, 5},
     {"_isotonicTrees_cvFoldErrors", (DL_FUNC) &_isotonicTrees_cvFoldErrors, 8},
     {"_isotonicTrees_growOnRows", (DL_FUNC) &_isotonicTrees_growOnRows, 5},

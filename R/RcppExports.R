@@ -91,6 +91,10 @@ cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, 
     .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion)
 }
 
+cvLeftOutQuantiles <- function(X, y, fold, monotoneCols, minLeafSize, at, maxDepth, minImprovement, quantiles, criterion) {
+    .Call(`_isotonicTrees_cvLeftOutQuantiles`, X, y, fold, monotoneCols, minLeafSize, at, maxDepth, minImprovement, quantiles, criterion)
+}
+
 sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
     .Call(`_isotonicTrees_sequenceTable`, tree, pruneAlpha, stepAlpha, solver, direct)
 }

@@ -11,7 +11,8 @@ selectTree(
   folds = 10,
   se = 0,
   solver = "maxflow",
-  ictMethod = c("direct", "original")
+  ictMethod = c("direct", "original"),
+  calibrate = FALSE
 )
 }
 \arguments{
@@ -35,6 +36,10 @@ exact solver, or a function as described above.}
 \code{"direct"} for a single relabelling, which is the default, or \code{"original"}
 for the algorithm as published, which is slower. Not used for a
 regression tree.}
+
+\item{calibrate}{For a tree for quantiles: whether the quantiles of the
+selected tree are moved so that they hold on the left-out rows of the
+cross-validation. See the section on calibration.}
 }
 \value{
 The selected tree after \code{\link[=ict]{ict()}}. Its element \code{control$prune} is a
@@ -51,6 +56,9 @@ tree of the other parts predicted at the selected step, and \code{atOrBelow}
 it. Quantiles that hold on new data have about the share of the level
 between the two. The share of left-out responses inside the interval of
 two levels is \code{atOrBelow} of the higher level minus \code{below} of the lower.
+With \code{calibrate = TRUE} the list holds \code{calibrated}, which is \code{TRUE}, and
+\code{coverage} has the column \code{shift}; the shares are those from before the
+shift.
 }
 \description{
 Selects the complexity of a tree by V-fold cross-validation, as Breiman et
@@ -86,6 +94,30 @@ smallest tree is selected.
 The split into parts is random, so the result depends on the state of the
 random number generator. Call \code{\link[=set.seed]{set.seed()}} first for a reproducible result.
 }
+\section{Calibration}{
+
+The quantiles of a tree describe the data that it was grown on, and new
+responses fall beyond them more often than their levels say, the more so
+the smaller the leaves. With \code{calibrate = TRUE} every level is moved by one
+number, the same for all nodes. For every row the response is compared
+with the quantile that the tree of the other parts predicted at the
+selected step, and the level is moved by the quantile of those differences
+at that level, so that the share of the level of the left-out responses
+lies at or below the moved quantile. An outer level moves outward. The
+columns \code{q10}, \code{q50}, \code{q90} and so on of the node table, and with them
+\code{value} and the predictions, then hold the moved quantiles, and the columns
+\code{fit_q10} and so on hold the quantiles from before, to which the column
+\code{loss} belongs. One number per level keeps the tree monotone. Two levels
+that would cross are set to the one closer to the main level.
+
+This follows the conformalized quantile regression of Romano, Patterson and
+Cand\enc{è}{e}s (2019), with the parts of the cross-validation in the place of a
+separate calibration set. Their guarantee needs such a set. With the parts
+the result is an approximation: the differences come from trees grown on
+a part of the data, and the selected tree is grown on all of it. The share
+holds over all rows together and not for every leaf.
+}
+
 \examples{
 # The volume of a tree increases with its girth and its height
 volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
@@ -93,6 +125,10 @@ X <- trees[c("Girth", "Height")]
 grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
 set.seed(1)
 selectTree(pruneSequence(grown), X, volume, folds = 5)
+}
+\references{
+Romano, Y., Patterson, E. and Cand\enc{è}{e}s, E. J. (2019). Conformalized quantile
+regression. \emph{Advances in Neural Information Processing Systems} 32.
 }
 \seealso{
 \code{\link[=pruneSequence]{pruneSequence()}}, \code{\link[=isotonicTree]{isotonicTree()}}
