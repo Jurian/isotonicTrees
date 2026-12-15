@@ -50,7 +50,7 @@ test_that("a tree selected by cross-validation is drawn with its pruning sequenc
   set.seed(22)
   selected <- isotonicTree(boston.X, boston.y, minLeafSize = 20)
   set.seed(22)
-  oneSE <- isotonicTree(cpus.X, cpus.y, minLeafSize = 10, se = 1)
+  oneSE <- isotonicTree(cpus.X, cpus.y, minLeafSize = 10, prune = pruneOptions(se = 1))
   drawQuietly({
     expect_identical(plot(selected, type = "pruning"), selected)
     expect_no_error(plot(oneSE, type = "pruning", main = "cpus"))
@@ -94,7 +94,7 @@ test_that("a regression tree on two numeric features is drawn as a partition", {
 
 test_that("a regression tree selected by cross-validation is drawn with its pruning sequence", {
   set.seed(72)
-  selected <- isotonicTree(plotr.X, plotr.y, minLeafSize = 10, folds = 5, se = 1)
+  selected <- isotonicTree(plotr.X, plotr.y, minLeafSize = 10, prune = pruneOptions(folds = 5, se = 1))
   drawQuietly({
     expect_identical(plot(selected, type = "pruning"), selected)
     expect_error(plot(ict(plotr.grown), type = "pruning"), "not selected by cross-validation")

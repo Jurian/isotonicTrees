@@ -52,8 +52,8 @@ for (name in names(sets)) {
       for (m in names(variants)) {
         k <- variants[[m]]
         seconds[m] <- seconds[m] + system.time({
-          set.seed(3000 + 10 * rep + v); t3 <- isotonicTree(k$X[!out, , drop = FALSE], y[!out], monotone = k$mono, minLeafSize = k$size, quantiles = three, calibrate = TRUE)
-          set.seed(3000 + 10 * rep + v); tD <- isotonicTree(k$X[!out, , drop = FALSE], y[!out], monotone = k$mono, minLeafSize = k$size, quantiles = dense, calibrate = TRUE)
+          set.seed(3000 + 10 * rep + v); t3 <- isotonicTree(k$X[!out, , drop = FALSE], y[!out], monotone = k$mono, minLeafSize = k$size, quantiles = quantileOptions(three, calibrate = TRUE))
+          set.seed(3000 + 10 * rep + v); tD <- isotonicTree(k$X[!out, , drop = FALSE], y[!out], monotone = k$mono, minLeafSize = k$size, quantiles = quantileOptions(dense, calibrate = TRUE))
         })[["elapsed"]]
         Q3[[m]][out, ] <- predict(t3, k$X[out, , drop = FALSE], type = "quantile")
         QD[[m]][out, ] <- predict(tD, k$X[out, , drop = FALSE], type = "quantile")

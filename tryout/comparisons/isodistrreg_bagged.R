@@ -33,8 +33,8 @@ for (name in names(sets)) {
     for (v in 1:10) {
       out <- part == v
       seconds["tree 7"] <- seconds["tree 7"] + system.time({
-        set.seed(3000 + 10 * rep + v); t3 <- isotonicTree(set$X[!out, , drop = FALSE], y[!out], monotone = set$monotone, minLeafSize = 7, quantiles = three, calibrate = TRUE)
-        set.seed(3000 + 10 * rep + v); tD <- isotonicTree(set$X[!out, , drop = FALSE], y[!out], monotone = set$monotone, minLeafSize = 7, quantiles = dense, calibrate = TRUE)
+        set.seed(3000 + 10 * rep + v); t3 <- isotonicTree(set$X[!out, , drop = FALSE], y[!out], monotone = set$monotone, minLeafSize = 7, quantiles = quantileOptions(three, calibrate = TRUE))
+        set.seed(3000 + 10 * rep + v); tD <- isotonicTree(set$X[!out, , drop = FALSE], y[!out], monotone = set$monotone, minLeafSize = 7, quantiles = quantileOptions(dense, calibrate = TRUE))
       })[["elapsed"]]
       Q3[["tree 7"]][out, ] <- predict(t3, set$X[out, , drop = FALSE], type = "quantile"); QD[["tree 7"]][out, ] <- predict(tD, set$X[out, , drop = FALSE], type = "quantile")
       preds <- list()

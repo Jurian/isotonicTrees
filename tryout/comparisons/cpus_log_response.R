@@ -24,7 +24,7 @@ for (size in c(7, 20)) for (criterion in c("squaredError", "pinball")) for (scal
       out <- part == v
       set.seed(3000 + 10 * rep + v)
       response <- if (scale == "log") log(y[!out]) else y[!out]
-      tree <- isotonicTree(X[!out, ], response, monotone = rep(TRUE, 6), minLeafSize = size, quantiles = levels, criterion = criterion, calibrate = TRUE)
+      tree <- isotonicTree(X[!out, ], response, monotone = rep(TRUE, 6), minLeafSize = size, quantiles = quantileOptions(levels, criterion = criterion, calibrate = TRUE))
       at <- match(predict(tree, X[out, ], type = "node"), tree$nodes$node)
       q <- as.matrix(tree$nodes[at, c("q10", "q50", "q90")])
       after[out, ] <- if (scale == "log") exp(q) else q

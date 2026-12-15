@@ -10,7 +10,7 @@
 #' This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 #' `prune = "none"`, [ict()] is applied to the grown tree itself. ICT relabels
 #' the leaves and prunes sibling leaves that end up with the same label. By
-#' default it does so with a single relabelling, and `ictMethod = "original"`
+#' default it does so with a single relabelling, and `ict = "original"`
 #' gives the algorithm as published; [ict()] describes the two. A
 #' grown tree that is already monotone is returned unchanged with
 #' `prune = "none"`, so sibling leaves with the same label can remain in it.
@@ -132,12 +132,12 @@
 #' level closest to it.
 #'
 #' The splits of such a tree are chosen on the squared error unless
-#' `criterion = "pinball"` asks for the pinball loss. The squared error finds
+#' `criterion = "pinball"` of [quantileOptions()] asks for the pinball loss. The squared error finds
 #' the features that move the mean of the response, and the quantiles usually
 #' move along. It does not see a feature that changes the spread of the
 #' response and leaves its mean alone: the leaves then mix observations with a
 #' small and a large spread, and their intervals are too wide for the first
-#' and too narrow for the second, which `calibrate` cannot repair. The pinball
+#' and too narrow for the second, which the calibration cannot repair. The pinball
 #' loss finds such a feature. In our comparisons the two criteria were close
 #' where the spread did not depend on the features, and the pinball loss did
 #' worse on one small data set. For an unordered factor its search tries the
@@ -155,15 +155,16 @@
 #' reports in `control$prune$coverage`, and in its print, how often the
 #' left-out responses lay at or below every quantile. The quantiles are
 #' therefore calibrated by default: every level is moved by what those
-#' left-out responses show. `calibrate = FALSE` keeps the quantiles of the
-#' training data, which are also in the columns `fit_q*` of a calibrated tree.
+#' left-out responses show. `calibrate = FALSE` in [quantileOptions()] keeps
+#' the quantiles of the training data, which are also in the columns `fit_q*`
+#' of a calibrated tree.
 #'
 #' A quantile carries over under an increasing transformation of the
 #' response: the quantile of `log(y)` in a leaf is the logarithm of the
 #' quantile of `y`, so the quantiles of a tree for `log(y)` become quantiles
 #' of `y` by `exp()`. The mean has no such property. The tree for `log(y)` is
 #' another tree, since the splits and the selection of the size measure the
-#' error on the transformed scale, and `calibrate` then moves every level by
+#' error on the transformed scale, and the calibration then moves every level by
 #' a factor on the scale of `y`. For a response whose spread grows with its
 #' level this gave intervals that held large and small responses more evenly
 #' on the `cpus` data of the examples, at a pinball loss on the scale of `y`
@@ -188,6 +189,9 @@
 #' hints off. A hint is a message of class `isotonicTreesHint`, so
 #' `suppressMessages(expr, classes = "isotonicTreesHint")` silences the hints
 #' of one call and lets other messages through.
+#'
+#' `options(isotonicTrees.verbose = TRUE)` prints the splits and the leaves
+#' while a tree is grown, which helps to follow what the grower does.
 #'
 #' @param x A data frame with one column per feature, or a formula as
 #'   described above. Missing values are not supported.
@@ -214,31 +218,17 @@
 #'   the mean, or one or more quantile levels, multiples of 0.01 from 0.01 to
 #'   0.99, for a tree that predicts those quantiles of the response.
 #'   `quantiles = 0.5` gives a tree of medians, which has the lowest absolute
-#'   error, and `quantiles = c(0.1, 0.5, 0.9)` adds an interval per leaf. See
-#'   the section on quantiles.
-#' @param criterion The split criterion of a regression tree. `"squaredError"`
-#'   chooses every split on the squared error around the means of the two
-#'   sides, also in a tree for quantiles. `"pinball"`, for a tree for
-#'   quantiles, chooses it on the pinball loss around their quantiles,
-#'   averaged over the levels. See the section on quantiles for when that
-#'   matters.
-#' @param calibrate With `quantiles` and `prune = "cv"`: whether the quantiles
-#'   are moved so that they hold on the left-out rows of the
-#'   cross-validation, as described for [selectTree()]. An interval between
-#'   two levels then holds about the share of new responses that the levels
-#'   say, where it holds fewer without. Not used for any other tree.
+#'   error, and `quantiles = c(0.1, 0.5, 0.9)` adds an interval per leaf.
+#'   [quantileOptions()] takes the levels together with the split criterion
+#'   and the calibration. See the section on quantiles.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
-#'   `"none"` to keep the grown tree.
-#' @param folds,se The number of parts for the cross-validation and the number
-#'   of standard errors of the selection rule, as described for
-#'   [selectTree()]. Used only with `prune = "cv"`. When the data has fewer
-#'   rows than `folds`, one part per row is used and a hint says so.
-#' @param verbose Whether the splits and leaves are printed while the tree is
-#'   grown.
-#' @param ictMethod The `method` of [ict()] for a classification tree:
-#'   `"direct"` for a single relabelling, which is the default, or `"original"`
-#'   for the algorithm as published, which is slower. Not used for a
-#'   regression tree.
+#'   `"none"` to keep the grown tree. [pruneOptions()] takes the number of
+#'   parts and the selection rule of the cross-validation as well. When the
+#'   data has fewer rows than parts, one part per row is used and a hint says
+#'   so.
+#' @param ict How the tree is made monotone: `"direct"` or `"original"` for
+#'   the `method` of [ict()], or the result of [ictOptions()], which takes the
+#'   solver of the isotonic regression as well.
 #' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
@@ -270,8 +260,7 @@
 #'   cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax")]
 #'   perf <- MASS::cpus$perf
 #'   set.seed(1)
-#'   logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9),
-#'                           calibrate = TRUE)
+#'   logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9))
 #'   plot(logTree)
 #'   machines <- c(1, 10, 100)
 #'   cbind(perf = perf[machines], round(exp(predict(logTree, cpus[machines, ], type = "quantile"))))
@@ -285,20 +274,17 @@ isotonicTree <- function(x, ...) {
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 criterion = c("squaredError", "pinball"), calibrate = TRUE,
-                                 prune = c("cv", "none"),
-                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
-                                 ictMethod = c("direct", "original"), ...) {
+                                 prune = "cv", ict = "direct", ...) {
   chkDots(...)
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
   }
   stated <- match.arg(type)
   type <- responseType(y, stated)
-  prune <- match.arg(prune)
-  ictMethod <- match.arg(ictMethod)
-  criterion <- match.arg(criterion)
-  checkSolver(solver)
+  quantiles <- asQuantileOptions(quantiles)
+  prune <- asPruneOptions(prune)
+  ict <- asIctOptions(ict)
+  levels <- quantiles$levels
   monotoneCols <- monotoneColumns(x, monotone)
   rows <- nrow(x)
   if (!is.null(quantiles)) {
@@ -306,16 +292,9 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
       stop("quantiles needs a numeric response: a classification tree already predicts the median class.",
            call. = FALSE)
     }
-    if (is.function(solver)) {
+    if (is.function(ict$solver)) {
       stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".", call. = FALSE)
     }
-  }
-  if (criterion == "pinball" && is.null(quantiles)) {
-    stop("criterion = \"pinball\" needs quantile levels in quantiles: it chooses the splits of a tree for quantiles.",
-         call. = FALSE)
-  }
-  if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
-    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
   }
 
   # The hints of this call are given together, before the tree is grown
@@ -324,25 +303,26 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
-    if (!is.null(quantiles)) extremeQuantileHint(quantiles, minLeafSize),
-    if (prune == "cv") foldsHint(rows, folds)
+    if (!is.null(quantiles)) extremeQuantileHint(levels, minLeafSize),
+    if (prune$method == "cv") foldsHint(rows, prune$folds)
   ))
 
+  # The splits and leaves are printed while growing with
+  # options(isotonicTrees.verbose = TRUE)
+  verbose <- isTRUE(getOption("isotonicTrees.verbose", FALSE))
   if (type == "regression") {
-    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion)
+    criterion <- if (is.null(quantiles)) "squaredError" else quantiles$criterion
+    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, levels, criterion)
   } else {
     grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
   }
 
   # Cross-validation needs at least two rows and at most one part per row
-  if (prune == "none" || rows < 2) {
-    return(ictWith(grown, solver, ictMethod))
+  if (prune$method == "none" || rows < 2) {
+    return(ictWith(grown, ict$solver, ict$method))
   }
-  if (is.numeric(folds) && length(folds) == 1 && !is.na(folds) && folds > rows) {
-    folds <- rows
-  }
-  selectTree(pruneSequence(grown), x, y, folds = folds, se = se, solver = solver, ictMethod = ictMethod,
-             calibrate = calibrate)
+  selectTree(pruneSequence(grown), x, y, folds = if (prune$folds > rows) rows else prune$folds, se = prune$se, solver = ict$solver,
+             ictMethod = ict$method, calibrate = !is.null(quantiles) && quantiles$calibrate)
 }
 
 #' @rdname isotonicTree
@@ -350,18 +330,14 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 criterion = c("squaredError", "pinball"), calibrate = TRUE,
-                                 prune = c("cv", "none"),
-                                 folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
-                                 ictMethod = c("direct", "original"), ...) {
+                                 prune = "cv", ict = "direct", ...) {
   chkDots(...)
   if (missing(data) || !is.data.frame(data)) {
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
   }
   frame <- formulaColumns(x, data)
   isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, maxDepth = maxDepth,
-                       minImprovement = minImprovement, type = type, quantiles = quantiles, criterion = criterion,
-                       calibrate = calibrate, prune = prune, folds = folds, se = se, solver = solver, verbose = verbose, ictMethod = ictMethod)
+                       minImprovement = minImprovement, type = type, quantiles = quantiles, prune = prune, ict = ict)
 }
 
 # The type of tree for a response. A factor gives a classification tree and a

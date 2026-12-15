@@ -17,14 +17,8 @@ isotonicTree(x, ...)
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
-  criterion = c("squaredError", "pinball"),
-  calibrate = TRUE,
-  prune = c("cv", "none"),
-  folds = 10,
-  se = 0,
-  solver = "maxflow",
-  verbose = FALSE,
-  ictMethod = c("direct", "original"),
+  prune = "cv",
+  ict = "direct",
   ...
 )
 
@@ -37,14 +31,8 @@ isotonicTree(x, ...)
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
-  criterion = c("squaredError", "pinball"),
-  calibrate = TRUE,
-  prune = c("cv", "none"),
-  folds = 10,
-  se = 0,
-  solver = "maxflow",
-  verbose = FALSE,
-  ictMethod = c("direct", "original"),
+  prune = "cv",
+  ict = "direct",
   ...
 )
 }
@@ -82,40 +70,19 @@ makes every split that lowers the impurity or squared error of its node.}
 the mean, or one or more quantile levels, multiples of 0.01 from 0.01 to
 0.99, for a tree that predicts those quantiles of the response.
 \code{quantiles = 0.5} gives a tree of medians, which has the lowest absolute
-error, and \code{quantiles = c(0.1, 0.5, 0.9)} adds an interval per leaf. See
-the section on quantiles.}
-
-\item{criterion}{The split criterion of a regression tree. \code{"squaredError"}
-chooses every split on the squared error around the means of the two
-sides, also in a tree for quantiles. \code{"pinball"}, for a tree for
-quantiles, chooses it on the pinball loss around their quantiles,
-averaged over the levels. See the section on quantiles for when that
-matters.}
-
-\item{calibrate}{With \code{quantiles} and \code{prune = "cv"}: whether the quantiles
-are moved so that they hold on the left-out rows of the
-cross-validation, as described for \code{\link[=selectTree]{selectTree()}}. An interval between
-two levels then holds about the share of new responses that the levels
-say, where it holds fewer without. Not used for any other tree.}
+error, and \code{quantiles = c(0.1, 0.5, 0.9)} adds an interval per leaf.
+\code{\link[=quantileOptions]{quantileOptions()}} takes the levels together with the split criterion
+and the calibration. See the section on quantiles.}
 
 \item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
-\code{"none"} to keep the grown tree.}
+\code{"none"} to keep the grown tree. \code{\link[=pruneOptions]{pruneOptions()}} takes the number of
+parts and the selection rule of the cross-validation as well. When the
+data has fewer rows than parts, one part per row is used and a hint says
+so.}
 
-\item{folds, se}{The number of parts for the cross-validation and the number
-of standard errors of the selection rule, as described for
-\code{\link[=selectTree]{selectTree()}}. Used only with \code{prune = "cv"}. When the data has fewer
-rows than \code{folds}, one part per row is used and a hint says so.}
-
-\item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
-exact solver, or a function as described above.}
-
-\item{verbose}{Whether the splits and leaves are printed while the tree is
-grown.}
-
-\item{ictMethod}{The \code{method} of \code{\link[=ict]{ict()}} for a classification tree:
-\code{"direct"} for a single relabelling, which is the default, or \code{"original"}
-for the algorithm as published, which is slower. Not used for a
-regression tree.}
+\item{ict}{How the tree is made monotone: \code{"direct"} or \code{"original"} for
+the \code{method} of \code{\link[=ict]{ict()}}, or the result of \code{\link[=ictOptions]{ictOptions()}}, which takes the
+solver of the isotonic regression as well.}
 
 \item{data}{A data frame that holds the columns of the formula.}
 }
@@ -136,7 +103,7 @@ by cross-validation on the errors of these monotone trees, as
 This follows section 4.4 of van de Kamp, Feelders and Barile (2009). With
 \code{prune = "none"}, \code{\link[=ict]{ict()}} is applied to the grown tree itself. ICT relabels
 the leaves and prunes sibling leaves that end up with the same label. By
-default it does so with a single relabelling, and \code{ictMethod = "original"}
+default it does so with a single relabelling, and \code{ict = "original"}
 gives the algorithm as published; \code{\link[=ict]{ict()}} describes the two. A
 grown tree that is already monotone is returned unchanged with
 \code{prune = "none"}, so sibling leaves with the same label can remain in it.
@@ -260,12 +227,12 @@ default, is the level 0.5 when it is among the levels and otherwise the
 level closest to it.
 
 The splits of such a tree are chosen on the squared error unless
-\code{criterion = "pinball"} asks for the pinball loss. The squared error finds
+\code{criterion = "pinball"} of \code{\link[=quantileOptions]{quantileOptions()}} asks for the pinball loss. The squared error finds
 the features that move the mean of the response, and the quantiles usually
 move along. It does not see a feature that changes the spread of the
 response and leaves its mean alone: the leaves then mix observations with a
 small and a large spread, and their intervals are too wide for the first
-and too narrow for the second, which \code{calibrate} cannot repair. The pinball
+and too narrow for the second, which the calibration cannot repair. The pinball
 loss finds such a feature. In our comparisons the two criteria were close
 where the spread did not depend on the features, and the pinball loss did
 worse on one small data set. For an unordered factor its search tries the
@@ -283,15 +250,16 @@ when \code{minLeafSize} allows such leaves, and after cross-validation the tree
 reports in \code{control$prune$coverage}, and in its print, how often the
 left-out responses lay at or below every quantile. The quantiles are
 therefore calibrated by default: every level is moved by what those
-left-out responses show. \code{calibrate = FALSE} keeps the quantiles of the
-training data, which are also in the columns \verb{fit_q*} of a calibrated tree.
+left-out responses show. \code{calibrate = FALSE} in \code{\link[=quantileOptions]{quantileOptions()}} keeps
+the quantiles of the training data, which are also in the columns \verb{fit_q*}
+of a calibrated tree.
 
 A quantile carries over under an increasing transformation of the
 response: the quantile of \code{log(y)} in a leaf is the logarithm of the
 quantile of \code{y}, so the quantiles of a tree for \code{log(y)} become quantiles
 of \code{y} by \code{exp()}. The mean has no such property. The tree for \code{log(y)} is
 another tree, since the splits and the selection of the size measure the
-error on the transformed scale, and \code{calibrate} then moves every level by
+error on the transformed scale, and the calibration then moves every level by
 a factor on the scale of \code{y}. For a response whose spread grows with its
 level this gave intervals that held large and small responses more evenly
 on the \code{cpus} data of the examples, at a pinball loss on the scale of \code{y}
@@ -313,6 +281,9 @@ before the tree is grown. \code{options(isotonicTrees.hints = FALSE)} switches
 hints off. A hint is a message of class \code{isotonicTreesHint}, so
 \code{suppressMessages(expr, classes = "isotonicTreesHint")} silences the hints
 of one call and lets other messages through.
+
+\code{options(isotonicTrees.verbose = TRUE)} prints the splits and the leaves
+while a tree is grown, which helps to follow what the grower does.
 }
 
 \examples{
@@ -339,8 +310,7 @@ if (requireNamespace("MASS", quietly = TRUE)) {
   cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax")]
   perf <- MASS::cpus$perf
   set.seed(1)
-  logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9),
-                          calibrate = TRUE)
+  logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9))
   plot(logTree)
   machines <- c(1, 10, 100)
   cbind(perf = perf[machines], round(exp(predict(logTree, cpus[machines, ], type = "quantile"))))

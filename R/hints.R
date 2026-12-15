@@ -97,7 +97,7 @@ foldsHint <- function(rows, folds) {
   }
   if (is.numeric(folds) && length(folds) == 1 && !is.na(folds) && folds > rows) {
     return(paste0("The data has ", rows, " rows, fewer than the ", folds, " parts of the cross-validation, so ", rows,
-                  " parts are used, one per row. Set folds to silence this hint."))
+                  " parts are used, one per row. Set folds in pruneOptions() to silence this hint."))
   }
   character(0)
 }

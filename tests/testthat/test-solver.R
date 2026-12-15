@@ -8,7 +8,7 @@ test_that("the quadratic programming solver gives the labels of the built-in sol
     expect_identical(quadratic$control$solver, "custom")
     expect_identical(exact$control$solver, "maxflow")
   }
-  expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none", solver = isotonicRegressionQP)$nodes,
+  expect_identical(isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none", ict = ictOptions(solver = isotonicRegressionQP))$nodes,
                    isotonicTree(boston.X, boston.y, minLeafSize = 20, prune = "none")$nodes)
 })
 
@@ -32,7 +32,7 @@ test_that("a solver that returns the wrong thing is refused, and an unknown name
   expect_error(relabel(paper.tree, solver = function(values, weights, pairs) rep(NA_real_, length(values))),
                "not finite")
   expect_error(relabel(paper.tree, solver = "pava"), "solver must be")
-  expect_error(isotonicTree(boston.X, boston.y, solver = 42), "solver must be")
+  expect_error(isotonicTree(boston.X, boston.y, ict = ictOptions(solver = 42)), "solver must be")
 })
 
 test_that("a solver within 1 / (4n) of the exact answer gives the exact labels", {

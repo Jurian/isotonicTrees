@@ -46,7 +46,7 @@ for (name in names(sets)) {
     viol <- lapply(methods, function(m) c(0, 0)); names(viol) <- methods
     for (v in 1:10) {
       out <- part == v
-      set.seed(3000 + 10 * rep + v); tree <- isotonicTree(X[!out, ], y[!out], minLeafSize = 7, quantiles = three, calibrate = TRUE)
+      set.seed(3000 + 10 * rep + v); tree <- isotonicTree(X[!out, ], y[!out], minLeafSize = 7, quantiles = quantileOptions(three, calibrate = TRUE))
       Q[["our tree"]][out, ] <- predict(tree, X[out, ], type = "quantile")
       for (j in 1:3) viol[["our tree"]] <- viol[["our tree"]] + violations(M, predict(tree, X, type = "quantile")[, j])
       for (m in names(settings)) {

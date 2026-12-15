@@ -36,7 +36,7 @@ test_that("isotonicTree() on a numeric response is the pipeline of its parts", {
   expect_null(unpruned$control$prune)
 
   set.seed(63)
-  selected <- isotonicTree(itr.X, itr.y, monotone = monotone, minLeafSize = 10, folds = 5, se = 1)
+  selected <- isotonicTree(itr.X, itr.y, monotone = monotone, minLeafSize = 10, prune = pruneOptions(folds = 5, se = 1))
   set.seed(63)
   expected <- selectTree(pruneSequence(grown), itr.X, itr.y, folds = 5, se = 1)
   expect_identical(selected, expected)
@@ -45,9 +45,9 @@ test_that("isotonicTree() on a numeric response is the pipeline of its parts", {
 
 test_that("the formula interface grows the same regression tree", {
   set.seed(64)
-  fromFormula <- isotonicTree(y ~ a + b + c, data = itr.data, minLeafSize = 10, folds = 5)
+  fromFormula <- isotonicTree(y ~ a + b + c, data = itr.data, minLeafSize = 10, prune = pruneOptions(folds = 5))
   set.seed(64)
-  fromFrame <- isotonicTree(itr.X[c("a", "b", "c")], itr.y, minLeafSize = 10, folds = 5)
+  fromFrame <- isotonicTree(itr.X[c("a", "b", "c")], itr.y, minLeafSize = 10, prune = pruneOptions(folds = 5))
   expect_identical(fromFormula, fromFrame)
 
   set.seed(64)
@@ -122,7 +122,7 @@ test_that("data with fewer rows than folds uses one part per row and says so", {
 
   # Enough rows or a stated number of folds that fits give no message
   set.seed(65)
-  expect_no_message(isotonicTree(X, itr.y[1:8], minLeafSize = 2, folds = 4))
+  expect_no_message(isotonicTree(X, itr.y[1:8], minLeafSize = 2, prune = pruneOptions(folds = 4)))
   expect_no_message(isotonicTree(itr.X[1:10, c("a", "b")], itr.y[1:10], minLeafSize = 2))
 
   # A single row has nothing to cross-validate
@@ -131,6 +131,6 @@ test_that("data with fewer rows than folds uses one part per row and says so", {
   expect_null(single$control$prune)
 
   # Other invalid folds are still refused
-  expect_error(isotonicTree(X, itr.y[1:8], folds = 1), "folds must be")
-  expect_error(isotonicTree(X, itr.y[1:8], folds = 2.5), "folds must be")
+  expect_error(isotonicTree(X, itr.y[1:8], prune = pruneOptions(folds = 1)), "folds must be")
+  expect_error(isotonicTree(X, itr.y[1:8], prune = pruneOptions(folds = 2.5)), "folds must be")
 })

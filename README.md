@@ -92,7 +92,7 @@ A classification tree is made monotone by the direct method by default: a
 single relabelling, in which a pruned node keeps the label that its two
 children share. The resulting tree has the lowest absolute error on the
 training data of all monotone relabellings of the tree. With
-`ictMethod = "original"` the algorithm runs as published, relabelling the leaves
+`ict = "original"` the algorithm runs as published, relabelling the leaves
 once per round, which takes about twice as long in the default
 cross-validation. The two methods give the same tree in most cases. When they
 differ, the tree of the original algorithm is smaller and its error on the training data is
