@@ -17,6 +17,7 @@ isotonicTree(x, ...)
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
+  criterion = c("squaredError", "pinball"),
   calibrate = FALSE,
   prune = c("cv", "none"),
   folds = 10,
@@ -36,6 +37,7 @@ isotonicTree(x, ...)
   minImprovement = 0,
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
+  criterion = c("squaredError", "pinball"),
   calibrate = FALSE,
   prune = c("cv", "none"),
   folds = 10,
@@ -82,6 +84,13 @@ the mean, or one or more quantile levels, multiples of 0.01 from 0.01 to
 \code{quantiles = 0.5} gives a tree of medians, which has the lowest absolute
 error, and \code{quantiles = c(0.1, 0.5, 0.9)} adds an interval per leaf. See
 the section on quantiles.}
+
+\item{criterion}{The split criterion of a regression tree. \code{"squaredError"}
+chooses every split on the squared error around the means of the two
+sides, also in a tree for quantiles. \code{"pinball"}, for a tree for
+quantiles, chooses it on the pinball loss around their quantiles,
+averaged over the levels. See the section on quantiles for when that
+matters.}
 
 \item{calibrate}{With \code{quantiles} and \code{prune = "cv"}: whether the quantiles
 are moved so that they hold on the left-out rows of the
@@ -249,6 +258,21 @@ the tree is selected on the pinball loss averaged over the levels. The
 fitted value of the tree, which the plot shows and \code{\link[=predict]{predict()}} returns by
 default, is the level 0.5 when it is among the levels and otherwise the
 level closest to it.
+
+The splits of such a tree are chosen on the squared error unless
+\code{criterion = "pinball"} asks for the pinball loss. The squared error finds
+the features that move the mean of the response, and the quantiles usually
+move along. It does not see a feature that changes the spread of the
+response and leaves its mean alone: the leaves then mix observations with a
+small and a large spread, and their intervals are too wide for the first
+and too narrow for the second, which \code{calibrate} cannot repair. The pinball
+loss finds such a feature. In our comparisons the two criteria were close
+where the spread did not depend on the features, and the pinball loss did
+worse on one small data set. Its search is slow for a response with many
+distinct values, since its time grows with the number of rows of a node
+times the number of its distinct responses, and for an unordered factor it
+tries the splits along the levels sorted by their quantile, which may miss
+the best subset.
 
 A quantile far from one half needs leaves of some size. A leaf of seven
 observations has its smallest response as the quantile at level 0.1 and its

@@ -131,6 +131,21 @@
 #' default, is the level 0.5 when it is among the levels and otherwise the
 #' level closest to it.
 #'
+#' The splits of such a tree are chosen on the squared error unless
+#' `criterion = "pinball"` asks for the pinball loss. The squared error finds
+#' the features that move the mean of the response, and the quantiles usually
+#' move along. It does not see a feature that changes the spread of the
+#' response and leaves its mean alone: the leaves then mix observations with a
+#' small and a large spread, and their intervals are too wide for the first
+#' and too narrow for the second, which `calibrate` cannot repair. The pinball
+#' loss finds such a feature. In our comparisons the two criteria were close
+#' where the spread did not depend on the features, and the pinball loss did
+#' worse on one small data set. Its search is slow for a response with many
+#' distinct values, since its time grows with the number of rows of a node
+#' times the number of its distinct responses, and for an unordered factor it
+#' tries the splits along the levels sorted by their quantile, which may miss
+#' the best subset.
+#'
 #' A quantile far from one half needs leaves of some size. A leaf of seven
 #' observations has its smallest response as the quantile at level 0.1 and its
 #' largest at level 0.9, and a new response falls below the smallest of seven
@@ -188,6 +203,12 @@
 #'   `quantiles = 0.5` gives a tree of medians, which has the lowest absolute
 #'   error, and `quantiles = c(0.1, 0.5, 0.9)` adds an interval per leaf. See
 #'   the section on quantiles.
+#' @param criterion The split criterion of a regression tree. `"squaredError"`
+#'   chooses every split on the squared error around the means of the two
+#'   sides, also in a tree for quantiles. `"pinball"`, for a tree for
+#'   quantiles, chooses it on the pinball loss around their quantiles,
+#'   averaged over the levels. See the section on quantiles for when that
+#'   matters.
 #' @param calibrate With `quantiles` and `prune = "cv"`: whether the quantiles
 #'   are moved so that they hold on the left-out rows of the
 #'   cross-validation, as described for [selectTree()]. An interval between
@@ -235,7 +256,8 @@ isotonicTree <- function(x, ...) {
 #' @rdname isotonicTree
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
-                                 type = c("auto", "classification", "regression"), quantiles = NULL, calibrate = FALSE,
+                                 type = c("auto", "classification", "regression"), quantiles = NULL,
+                                 criterion = c("squaredError", "pinball"), calibrate = FALSE,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -247,6 +269,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
   type <- responseType(y, stated)
   prune <- match.arg(prune)
   ictMethod <- match.arg(ictMethod)
+  criterion <- match.arg(criterion)
   checkSolver(solver)
   monotoneCols <- monotoneColumns(x, monotone)
   rows <- nrow(x)
@@ -258,6 +281,10 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     if (is.function(solver)) {
       stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".", call. = FALSE)
     }
+  }
+  if (criterion == "pinball" && is.null(quantiles)) {
+    stop("criterion = \"pinball\" needs quantile levels in quantiles: it chooses the splits of a tree for quantiles.",
+         call. = FALSE)
   }
   if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
     stop("calibrate must be TRUE or FALSE.", call. = FALSE)
@@ -276,11 +303,12 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
     if (!is.null(quantiles)) extremeQuantileHint(quantiles, minLeafSize),
+    if (criterion == "pinball") slowPinballHint(y),
     if (prune == "cv") foldsHint(rows, folds)
   ))
 
   if (type == "regression") {
-    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles)
+    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion)
   } else {
     grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
   }
@@ -300,7 +328,8 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
 #' @importFrom stats terms
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
-                                 type = c("auto", "classification", "regression"), quantiles = NULL, calibrate = FALSE,
+                                 type = c("auto", "classification", "regression"), quantiles = NULL,
+                                 criterion = c("squaredError", "pinball"), calibrate = FALSE,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -310,8 +339,8 @@ isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxD
   }
   frame <- formulaColumns(x, data)
   isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, maxDepth = maxDepth,
-                       minImprovement = minImprovement, type = type, quantiles = quantiles, calibrate = calibrate,
-                       prune = prune, folds = folds, se = se, solver = solver, verbose = verbose, ictMethod = ictMethod)
+                       minImprovement = minImprovement, type = type, quantiles = quantiles, criterion = criterion,
+                       calibrate = calibrate, prune = prune, folds = folds, se = se, solver = solver, verbose = verbose, ictMethod = ictMethod)
 }
 
 # The type of tree for a response. A factor gives a classification tree and a

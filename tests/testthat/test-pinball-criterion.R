@@ -123,3 +123,37 @@ test_that("a tree grown on the pinball loss differs from the tree grown on the s
   expect_error(regressionTree(data$X, data$y, c(data$monotone, FALSE), 6, criterion = "pinball"), "needs quantile levels")
   expect_error(regressionTree(data$X, data$y, c(data$monotone, FALSE), 6, quantiles = 0.5, criterion = "absolute"), "must be")
 })
+
+test_that("isotonicTree() grows on the pinball loss when asked", {
+  data <- pinballData(300, 21)
+  levels <- c(0.1, 0.5, 0.9)
+  set.seed(9)
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels, criterion = "pinball")
+  set.seed(9)
+  expect_identical(tree, selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 6, quantiles = levels, criterion = "pinball")),
+                                    data$X, data$y))
+  expect_identical(tree$control$criterion, "pinball")
+  set.seed(9)
+  byFormula <- isotonicTree(y ~ a + b + c, data = cbind(data$X, y = data$y), monotone = data$monotone, minLeafSize = 6,
+                            quantiles = levels, criterion = "pinball")
+  expect_identical(byFormula$nodes, tree$nodes)
+  set.seed(9)
+  calibrated <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels, criterion = "pinball",
+                             calibrate = TRUE)
+  expect_identical(calibrated$nodes$fit_q90, tree$nodes$q90)
+  set.seed(9)
+  squared <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels)
+  set.seed(9)
+  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels, criterion = "squaredError"),
+                   squared)
+  expect_null(squared$control$criterion)
+
+  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, criterion = "pinball"), "needs quantile levels")
+  expect_error(isotonicTree(data$X, factor(data$y > 0.5), monotone = data$monotone, criterion = "pinball"), "needs quantile levels")
+  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, criterion = "absolute"), "should be one of")
+
+  # A hint for a response with many distinct values
+  expect_length(slowPinballHint(data$y), 0)
+  expect_match(slowPinballHint(seq_len(4000) / 7), "4,000 times 4,000")
+  expect_length(slowPinballHint(rep(1:100, 400)), 0)
+})
