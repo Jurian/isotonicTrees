@@ -385,7 +385,8 @@ std::vector<std::vector<double>> ictQuantiles(
     IctState &state,
     const std::vector<std::vector<double>> &value,
     std::vector<std::vector<double>> &observations,
-    const std::vector<int> &percents) {
+    const std::vector<int> &percents,
+    const std::vector<std::vector<double>>* relabelled) {
 
   std::vector<std::vector<double>> valueOf(value);
   const size_t nLevels = percents.size();
@@ -399,6 +400,16 @@ std::vector<std::vector<double>> ictQuantiles(
       return false;
     },
     [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+      // The caller may have relabelled the leaves that the first round finds
+      if (relabelled != nullptr && state.rounds == 1) {
+        for (size_t j = 0; j < nLevels; j++) {
+          for (const int k : leafRows) {
+            valueOf[j][k] = (*relabelled)[j][k];
+          }
+        }
+        return;
+      }
+
       // The responses are lent to the solver and taken back
       std::vector<std::vector<double>> groups(leafRows.size());
       for (size_t l = 0; l < leafRows.size(); l++) {

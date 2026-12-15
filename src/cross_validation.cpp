@@ -164,7 +164,9 @@ void SequenceTree::cutBack(const double complexity) {
         std::sort(observations[k].begin(), observations[k].end());
       }
     }
-    this->quantileOf = ictQuantiles(state, this->grownQuantiles, observations, this->percents);
+    // The solver is exact, so its solution is carried from step to step
+    this->updateQuantileFit(state, later && !this->fitLeaves.empty(), observations);
+    this->quantileOf = ictQuantiles(state, this->grownQuantiles, observations, this->percents, &this->quantileFit);
     this->valueOf = this->quantileOf[mainLevel(this->percents)];
   } else if (this->regression) {
     // The built-in solver is exact, so its solution can be carried from step
@@ -236,31 +238,85 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
     if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
   }
 
+  std::vector<double> newFit = this->carryFit(
+    state, leaves, incremental, this->fit,
+    [this](const int k) { return static_cast<double>(this->mean[k]); },
+    [this](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) { return this->fitRows(rows, pairs); });
+
+  this->fit.swap(newFit);
+  this->fitLeaves.swap(leaves);
+}
+
+void SequenceTree::updateQuantileFit(const IctState &state, const bool incremental, std::vector<std::vector<double>> &observations) {
+
+  std::vector<int> leaves;
+  for (int k = 0; k < this->nNodes; k++) {
+    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
+  }
+
+  const size_t nLevels = this->percents.size();
+  if (this->quantileFit.size() != nLevels) this->quantileFit.assign(nLevels, std::vector<double>());
+
+  for (size_t j = 0; j < nLevels; j++) {
+    const int percent = this->percents[j];
+    std::vector<double> newFit = this->carryFit(
+      state, leaves, incremental, this->quantileFit[j],
+      [this, j](const int k) { return this->grownQuantiles[j][k]; },
+      [this, percent, &observations](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
+        // The responses are lent to the solver and taken back
+        std::vector<int> positionOf(this->nNodes, -1);
+        std::vector<std::vector<double>> groups(rows.size());
+        for (size_t l = 0; l < rows.size(); l++) {
+          positionOf[rows[l]] = static_cast<int>(l);
+          groups[l].swap(observations[rows[l]]);
+        }
+        std::vector<std::pair<size_t, size_t>> leafPairs;
+        leafPairs.reserve(pairs.size());
+        for (const std::pair<int, int> &pair : pairs) {
+          leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
+        }
+        const std::vector<double> solved = solveIsotonicQuantiles(groups, leafPairs, percent);
+        for (size_t l = 0; l < rows.size(); l++) {
+          groups[l].swap(observations[rows[l]]);
+        }
+        return solved;
+      });
+    this->quantileFit[j].swap(newFit);
+  }
+
+  this->fitLeaves.swap(leaves);
+}
+
+std::vector<double> SequenceTree::carryFit(
+    const IctState &state,
+    const std::vector<int> &leaves,
+    const bool incremental,
+    const std::vector<double> &earlier,
+    const std::function<double(int)> &own,
+    const std::function<std::vector<double>(const std::vector<int>&, const std::vector<std::pair<int, int>>&)> &solve) const {
+
   std::vector<double> newFit(this->nNodes, 0.0);
 
   if (!incremental) {
     bool violating = false;
     for (const std::pair<int, int> &pair : state.pairs) {
-      if (this->mean[pair.first] > this->mean[pair.second]) {
+      if (own(pair.first) > own(pair.second)) {
         violating = true;
         break;
       }
     }
 
     if (violating) {
-      const std::vector<double> solved = this->fitRows(leaves, state.pairs);
+      const std::vector<double> solved = solve(leaves, state.pairs);
       for (size_t l = 0; l < leaves.size(); l++) {
         newFit[leaves[l]] = solved[l];
       }
     } else {
       for (const int k : leaves) {
-        newFit[k] = this->mean[k];
+        newFit[k] = own(k);
       }
     }
-
-    this->fit.swap(newFit);
-    this->fitLeaves.swap(leaves);
-    return;
+    return newFit;
   }
 
   // The lowest and the highest earlier value among the leaves that were
@@ -271,14 +327,14 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
   for (const int q : this->fitLeaves) {
     const int p = this->leafOf[q];
     if (p == q) {
-      newFit[q] = this->fit[q];
+      newFit[q] = earlier[q];
     } else if (!merged[p]) {
       merged[p] = true;
-      lowest[p] = this->fit[q];
-      highest[p] = this->fit[q];
+      lowest[p] = earlier[q];
+      highest[p] = earlier[q];
     } else {
-      lowest[p] = std::min(lowest[p], this->fit[q]);
-      highest[p] = std::max(highest[p], this->fit[q]);
+      lowest[p] = std::min(lowest[p], earlier[q]);
+      highest[p] = std::max(highest[p], earlier[q]);
     }
   }
 
@@ -335,15 +391,14 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
     }
 
     for (size_t j = 0; j < joined.size(); j++) {
-      const std::vector<double> solved = this->fitRows(rows[j], pairsOf[j]);
+      const std::vector<double> solved = solve(rows[j], pairsOf[j]);
       for (size_t l = 0; l < rows[j].size(); l++) {
         newFit[rows[j][l]] = solved[l];
       }
     }
   }
 
-  this->fit.swap(newFit);
-  this->fitLeaves.swap(leaves);
+  return newFit;
 }
 
 void SequenceTree::updateReach(const IctState &state, const bool incremental) {

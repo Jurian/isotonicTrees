@@ -164,6 +164,9 @@ std::vector<double> ictValues(
  *   order. They are moved to a merged node, so the vector describes the
  *   leaves of the tree after the rounds.
  * @param percents The levels of the quantiles in hundredths.
+ * @param relabelled Optional: per level the monotone quantiles of the leaves
+ *   of the state, per row, as the first round would compute them. The first
+ *   round then takes them from here.
  * @return Per level the fitted value of the node in every row after the
  *   rounds.
  */
@@ -171,7 +174,8 @@ std::vector<std::vector<double>> ictQuantiles(
     IctState &state,
     const std::vector<std::vector<double>> &value,
     std::vector<std::vector<double>> &observations,
-    const std::vector<int> &percents);
+    const std::vector<int> &percents,
+    const std::vector<std::vector<double>>* relabelled = nullptr);
 /**
  * @brief Run the ICT algorithm on a tree.
  *

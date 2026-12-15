@@ -364,3 +364,46 @@ test_that("carrying the leaves that reach one half from step to step gives the l
     }
   }
 })
+
+# The same carrying for the monotone quantiles of a tree for quantiles, every
+# level on its own. The solver gives the same numbers either way.
+
+test_that("carrying the monotone quantiles from step to step gives the result of every step on its own", {
+  set.seed(83)
+  for (case in 1:12) {
+    n <- c(300, 600, 1200)[(case - 1) %% 3 + 1]
+    X <- data.frame(a = runif(n), b = round(runif(n), 1), c = runif(n), f = factor(sample(c("a", "b", "c"), n, replace = TRUE)))
+    y <- X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = 0.1 + c(0.2, 0.6, 1.5)[(case - 1) %/% 4 + 1] * X$a)
+    # Rounded responses give many leaves with the same quantile
+    if (case %% 2 == 0) y <- round(y, 1)
+    out <- seq_len(n) <= n %/% 5
+    monotone <- list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE))[[case %% 2 + 1]]
+    levels <- list(0.5, c(0.1, 0.5, 0.9), c(0.05, 0.3, 0.95), 0.9)[[(case - 1) %% 4 + 1]]
+    grown <- regressionTree(X[!out, ], y[!out], monotone, 4, quantiles = levels)
+    sequence <- pruneSequence(grown)
+    alpha <- sequence$steps$alpha
+    leafRow <- match(predict(grown, X[out, ], type = "node"), grown$nodes$node)
+
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, y[out], NULL, TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, y[out], NULL, TRUE)
+    expect_identical(carried, alone[, rev(seq_along(alpha)), drop = FALSE])
+
+    # Steps that are skipped merge many leaves at once
+    some <- alpha[unique(round(seq(1, length(alpha), length.out = 7)))]
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, y[out], NULL, TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, y[out], NULL, TRUE)
+    expect_identical(carried, alone[, rev(seq_along(some)), drop = FALSE])
+
+    # The table of the sequence against trees that are built one by one
+    described <- sequenceTable(grown, sequence$pruneAlpha, alpha, NULL, TRUE)
+    for (s in unique(round(seq(1, length(alpha), length.out = 6)))) {
+      made <- ict(pruneTree(sequence, alpha[s]))
+      expect_identical(described$leaves[s], sum(made$nodes$leaf))
+      q <- predict(made, X[!out, ], type = "quantile")
+      loss <- mean(vapply(seq_along(levels), function(j) {
+        sum(ifelse(y[!out] >= q[, j], levels[j] * (y[!out] - q[, j]), (1 - levels[j]) * (q[, j] - y[!out])))
+      }, numeric(1)))
+      expect_equal(described$error[s], loss / sum(!out), tolerance = 1e-10)
+    }
+  }
+})

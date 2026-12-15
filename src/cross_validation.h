@@ -16,6 +16,7 @@
 
 #include <utility>
 #include <vector>
+#include <functional>
 #include <Rcpp.h>
 #include "ict.h"
 
@@ -216,7 +217,7 @@ private:
   /**
    * @brief Of a regression tree: the isotonic regression of the leaf means of the tree that was cut back, per row.
    *
-   * Not used for a tree for a quantile.
+   * A tree for quantiles uses `quantileFit` in its place.
    *
    * The values of the leaves in `fitLeaves` after relabelling and before the
    * pruning of ICT. They are kept from one step to the next, see updateFit().
@@ -227,6 +228,15 @@ private:
    * @brief The rows of the leaves of the tree that was cut back, in increasing order.
    */
   std::vector<int> fitLeaves;
+
+  /**
+   * @brief Of a tree for quantiles: per level the monotone quantiles of the leaves of the tree that was cut back, per row.
+   *
+   * The values of the leaves in `fitLeaves` after relabelling and before the
+   * pruning of ICT. They are kept from one step to the next, see
+   * updateQuantileFit().
+   */
+  std::vector<std::vector<double>> quantileFit;
 
   /**
    * @brief Of a classification tree: per class threshold and per row, whether the adjusted share of the leaf reaches one half.
@@ -290,12 +300,56 @@ private:
    * of one step are handled together: ranges that overlap are joined, and
    * the leaves of every joined range are solved again.
    *
+   * The same holds for the monotone quantiles of a tree for quantiles, with
+   * the leaves whose value is at most a level in the place of those whose
+   * value is at least a level (isotonic_quantiles.h), so carryFit() does the
+   * work for both.
+   *
    * @param state The tree that was cut back, with the order on its leaves.
    * @param incremental Whether `fit` and `fitLeaves` hold the solution of an
    *   earlier step of the sequence, and `leafOf` the leaf of the tree that
    *   was cut back for every row.
    */
   void updateFit(const IctState &state, const bool incremental);
+
+  /**
+   * @brief Bring `quantileFit` and `fitLeaves` to the tree that was just cut back.
+   *
+   * As updateFit(), for every level of a tree for quantiles on its own.
+   *
+   * @param state The tree that was cut back, with the order on its leaves.
+   * @param incremental Whether `quantileFit` and `fitLeaves` hold the
+   *   solution of an earlier step of the sequence, and `leafOf` the leaf of
+   *   the tree that was cut back for every row.
+   * @param observations The responses of the leaf in every row of the tree
+   *   that was cut back, in increasing order. They are lent to the solver
+   *   and are unchanged afterwards.
+   */
+  void updateQuantileFit(const IctState &state, const bool incremental, std::vector<std::vector<double>> &observations);
+
+  /**
+   * @brief The monotone values of the leaves of the tree that was just cut back, from those of an earlier step where they hold.
+   *
+   * The work of updateFit(), which describes it, for any kind of value.
+   *
+   * @param state The tree that was cut back, with the order on its leaves.
+   * @param leaves The rows of its leaves, in increasing order.
+   * @param incremental Whether `earlier` holds the solution of an earlier
+   *   step for the leaves in `fitLeaves`, and `leafOf` the leaf of the tree
+   *   that was cut back for every row.
+   * @param earlier The solution of the earlier step, per row.
+   * @param own The value of a leaf by itself, by row: its mean or its quantile.
+   * @param solve Computes the monotone values of some leaves, given their
+   *   rows in increasing order and the order on them as pairs of rows.
+   * @return The monotone value of every leaf, per row.
+   */
+  std::vector<double> carryFit(
+      const IctState &state,
+      const std::vector<int> &leaves,
+      const bool incremental,
+      const std::vector<double> &earlier,
+      const std::function<double(int)> &own,
+      const std::function<std::vector<double>(const std::vector<int>&, const std::vector<std::pair<int, int>>&)> &solve) const;
 
   /**
    * @brief Compute the isotonic regression of the means of some leaves.
