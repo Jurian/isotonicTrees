@@ -322,8 +322,8 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
   if (prune$method == "none" || rows < 2) {
     return(ictWith(grown, ict$solver, ict$method))
   }
-  selectTree(pruneSequence(grown), x, y, folds = if (prune$folds > rows) rows else prune$folds, se = prune$se, solver = ict$solver,
-             ictMethod = ict$method, calibrate = !is.null(quantiles) && quantiles$calibrate)
+  if (prune$folds > rows) prune$folds <- rows
+  selectTree(pruneSequence(grown), x, y, prune = prune, ict = ict, calibrate = !is.null(quantiles) && quantiles$calibrate)
 }
 
 #' @rdname isotonicTree

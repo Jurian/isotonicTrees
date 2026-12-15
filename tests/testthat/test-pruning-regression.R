@@ -233,7 +233,7 @@ referenceRegressionCV <- function(sequence, X, y, fold) {
 
 test_that("cross-validation of a regression tree agrees with a plain loop over the folds", {
   set.seed(53)
-  selected <- selectTree(prr.sequence, prr.X, prr.y, folds = 5)
+  selected <- selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 5))
   prune <- selected$control$prune
   reference <- referenceRegressionCV(prr.sequence, prr.X, prr.y, prune$fold)
 
@@ -268,7 +268,7 @@ test_that("the one-standard-error rule never selects a larger regression tree", 
   set.seed(54)
   lowest <- selectTree(prr.sequence, prr.X, prr.y)
   set.seed(54)
-  oneSE <- selectTree(prr.sequence, prr.X, prr.y, se = 1)
+  oneSE <- selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(se = 1))
   expect_identical(lowest$control$prune$fold, oneSE$control$prune$fold)
   expect_gte(oneSE$control$prune$alpha, lowest$control$prune$alpha)
   table <- oneSE$control$prune$table
@@ -278,12 +278,12 @@ test_that("the one-standard-error rule never selects a larger regression tree", 
 
 test_that("a seed makes the selection of a regression tree reproducible, on any scale of the response", {
   set.seed(55)
-  first <- selectTree(prr.sequence, prr.X, prr.y, folds = 5)
+  first <- selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 5))
   set.seed(55)
-  expect_identical(selectTree(prr.sequence, prr.X, prr.y, folds = 5), first)
+  expect_identical(selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 5)), first)
 
   set.seed(55)
-  scaled <- selectTree(pruneSequence(regressionTree(prr.X, prr.y * 1e6, prr.monotone, 8)), prr.X, prr.y * 1e6, folds = 5)
+  scaled <- selectTree(pruneSequence(regressionTree(prr.X, prr.y * 1e6, prr.monotone, 8)), prr.X, prr.y * 1e6, prune = pruneOptions(folds = 5))
   expect_identical(scaled$nodes$node, first$nodes$node)
   expect_equal(scaled$nodes$value, first$nodes$value * 1e6)
 })
@@ -300,13 +300,13 @@ test_that("wrong input to selectTree() is refused for a regression tree", {
   expect_error(selectTree(prr.sequence, prr.X, prr.y[-1]), "one finite value per row")
   expect_error(selectTree(prr.sequence, prr.X, c(NA, prr.y[-1])), "one finite value per row")
   expect_error(selectTree(prr.sequence, prr.X, factor(round(prr.y))), "one finite value per row")
-  expect_error(selectTree(prr.sequence, prr.X, prr.y, folds = 1), "folds")
-  expect_error(selectTree(prr.sequence, prr.X, prr.y, se = -1), "se must be")
+  expect_error(selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 1)), "folds")
+  expect_error(selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(se = -1)), "se must be")
 })
 
 test_that("the selection does not depend on the unit of the response", {
   set.seed(57)
-  reference <- selectTree(prr.sequence, prr.X, prr.y, folds = 5, se = 1)
+  reference <- selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 5, se = 1))
   table <- reference$control$prune$table
   expect_gt(sum(reference$nodes$leaf), 1)
 
@@ -314,7 +314,7 @@ test_that("the selection does not depend on the unit of the response", {
     y <- prr.y * unit
     set.seed(57)
     expect_no_warning(selected <- selectTree(pruneSequence(regressionTree(prr.X, y, prr.monotone, 8)), prr.X, y,
-                                             folds = 5, se = 1))
+                                             prune = pruneOptions(folds = 5, se = 1)))
     scaled <- selected$control$prune$table
     expect_identical(selected$nodes$node, reference$nodes$node)
     expect_identical(scaled$selected, table$selected)
@@ -339,7 +339,7 @@ test_that("a constant response of very large values is handled", {
 test_that("the printed cross-validated error keeps its digits for a small response", {
   y <- prr.y * 1e-4
   set.seed(58)
-  selected <- selectTree(pruneSequence(regressionTree(prr.X, y, prr.monotone, 8)), prr.X, y, folds = 5)
+  selected <- selectTree(pruneSequence(regressionTree(prr.X, y, prr.monotone, 8)), prr.X, y, prune = pruneOptions(folds = 5))
   line <- grep("^Selected by 5-fold cross-validation", capture.output(print(selected)), value = TRUE)
   expect_length(line, 1)
   expect_false(grepl("CV error 0 ", line, fixed = TRUE))

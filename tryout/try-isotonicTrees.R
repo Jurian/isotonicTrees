@@ -97,11 +97,11 @@ pruneTree(sequence, sequence$steps$alpha[3])
 # monotoon gemaakt voordat de error wordt bepaald. se = 1 geeft de
 # one-standard-error rule.
 set.seed(2)
-selected <- selectTree(sequence, X, y, folds = 10)
+selected <- selectTree(sequence, X, y, prune = pruneOptions(folds = 10))
 selected
 plot(selected, type = "pruning")
 set.seed(2)
-selectTree(sequence, X, y, folds = 10, se = 1)
+selectTree(sequence, X, y, prune = pruneOptions(folds = 10, se = 1))
 
 
 # ---------------------------------------------------------------------------

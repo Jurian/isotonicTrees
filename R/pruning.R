@@ -154,7 +154,7 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' the error of a complexity is that of the monotone tree that ICT makes from
 #' the pruned tree.
 #'
-#' The rows of the data are split at random into `folds` parts. For each part,
+#' The rows of the data are split at random into the `folds` parts of `prune`. For each part,
 #' a tree is grown on the other parts with the settings of the sequence, its
 #' pruning sequence is computed, and for every step \eqn{k} of the full
 #' sequence it is cut back at \eqn{\sqrt{\alpha_k \alpha_{k+1}}}, the
@@ -172,7 +172,7 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' averaged over the levels.
 #'
 #' The step with the lowest cross-validated error is selected, as in the
-#' paper. With `se = 1` the one-standard-error rule of Breiman et al. applies
+#' paper. With `se = 1` in `prune` the one-standard-error rule of Breiman et al. applies
 #' instead: the smallest tree whose cross-validated error is at most the
 #' lowest error plus one standard error. When several steps qualify, the
 #' smallest tree is selected.
@@ -184,16 +184,15 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' @param X,y The data the tree of the sequence was grown on: a data frame
 #'   that holds its features, and the factor with the class labels or, for a
 #'   regression tree, the numeric response.
-#' @param folds The number of parts, at least 2 and at most the number of
-#'   rows.
-#' @param se The number of standard errors that the selected tree may lie
-#'   above the lowest cross-validated error: 0 selects the lowest error, 1
-#'   applies the one-standard-error rule.
-#' @inheritParams relabel
-#' @param ictMethod The `method` of [ict()] for a classification tree:
-#'   `"direct"` for a single relabelling, which is the default, or `"original"`
-#'   for the algorithm as published, which is slower. Not used for a
-#'   regression tree.
+#' @param prune The result of [pruneOptions()], which holds the number of
+#'   parts `folds`, at least 2 and at most the number of rows, and `se`, the
+#'   number of standard errors that the selected tree may lie above the
+#'   lowest cross-validated error: 0 selects the lowest error, 1 applies the
+#'   one-standard-error rule. Its `method` is not used, since this function
+#'   always cross-validates.
+#' @param ict How the trees are made monotone: `"direct"` or `"original"` for
+#'   the `method` of [ict()], or the result of [ictOptions()], which takes the
+#'   solver of the isotonic regression as well.
 #' @param calibrate For a tree for quantiles: whether the quantiles of the
 #'   selected tree are moved so that they hold on the left-out rows of the
 #'   cross-validation. Not used for any other tree. See the section on
@@ -246,15 +245,18 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' X <- trees[c("Girth", "Height")]
 #' grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
 #' set.seed(1)
-#' selectTree(pruneSequence(grown), X, volume, folds = 5)
+#' selectTree(pruneSequence(grown), X, volume, prune = pruneOptions(folds = 5))
 #' @export
-selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("direct", "original"),
-                       calibrate = TRUE) {
+selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", calibrate = TRUE) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }
-  checkSolver(solver)
-  ictMethod <- match.arg(ictMethod)
+  prune <- asPruneOptions(prune)
+  ict <- asIctOptions(ict)
+  folds <- prune$folds
+  se <- prune$se
+  solver <- ict$solver
+  ictMethod <- ict$method
   tree <- sequence$tree
   regression <- treeType(tree) == "regression"
   features <- names(tree$features)
@@ -270,11 +272,8 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
     stop("y must be a factor with one label per row of X and the classes of the tree as levels.", call. = FALSE)
   }
   n <- nrow(X)
-  if (!is.numeric(folds) || length(folds) != 1 || folds != round(folds) || folds < 2 || folds > n) {
+  if (folds > n) {
     stop("folds must be a whole number between 2 and the number of rows.", call. = FALSE)
-  }
-  if (!is.numeric(se) || length(se) != 1 || is.na(se) || se < 0) {
-    stop("se must be a single number of at least 0.", call. = FALSE)
   }
   if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
     stop("calibrate must be TRUE or FALSE.", call. = FALSE)

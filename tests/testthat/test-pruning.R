@@ -144,7 +144,7 @@ test_that("cross-validation agrees with a plain loop over the folds", {
     case <- benchmarks[[name]]
     sequence <- pruneSequence(case$tree)
     set.seed(17)
-    selected <- selectTree(sequence, case$X, case$y, folds = 5)
+    selected <- selectTree(sequence, case$X, case$y, prune = pruneOptions(folds = 5))
     prune <- selected$control$prune
     reference <- referenceCV(sequence, case$X, case$y, prune$fold)
 
@@ -173,7 +173,7 @@ test_that("the one-standard-error rule never selects a larger tree", {
     set.seed(18)
     lowest <- selectTree(sequence, case$X, case$y)
     set.seed(18)
-    oneSE <- selectTree(sequence, case$X, case$y, se = 1)
+    oneSE <- selectTree(sequence, case$X, case$y, prune = pruneOptions(se = 1))
     expect_identical(lowest$control$prune$fold, oneSE$control$prune$fold)
     expect_gte(oneSE$control$prune$alpha, lowest$control$prune$alpha)
     table <- oneSE$control$prune$table
@@ -198,6 +198,6 @@ test_that("wrong input to selectTree() is refused", {
   expect_error(selectTree(sequence, rooms.X["rm"], boston.y), "features of the tree")
   expect_error(selectTree(sequence, rooms.X, boston.y[-1]), "one label per row")
   expect_error(selectTree(sequence, rooms.X, factor(boston.y, levels = rev(levels(boston.y)))), "classes of the tree")
-  expect_error(selectTree(sequence, rooms.X, boston.y, folds = 1), "folds")
-  expect_error(selectTree(sequence, rooms.X, boston.y, se = -1), "se must be")
+  expect_error(selectTree(sequence, rooms.X, boston.y, prune = pruneOptions(folds = 1)), "folds")
+  expect_error(selectTree(sequence, rooms.X, boston.y, prune = pruneOptions(se = -1)), "se must be")
 })

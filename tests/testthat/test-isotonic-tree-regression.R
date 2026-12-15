@@ -38,7 +38,7 @@ test_that("isotonicTree() on a numeric response is the pipeline of its parts", {
   set.seed(63)
   selected <- isotonicTree(itr.X, itr.y, monotone = monotone, minLeafSize = 10, prune = pruneOptions(folds = 5, se = 1))
   set.seed(63)
-  expected <- selectTree(pruneSequence(grown), itr.X, itr.y, folds = 5, se = 1)
+  expected <- selectTree(pruneSequence(grown), itr.X, itr.y, prune = pruneOptions(folds = 5, se = 1))
   expect_identical(selected, expected)
   expect_identical(predict(selected, itr.X), predict(expected, itr.X))
 })

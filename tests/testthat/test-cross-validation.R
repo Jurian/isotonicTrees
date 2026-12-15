@@ -183,7 +183,7 @@ test_that("selectTree() selects the step of the loop over the folds and reports 
     sequence <- pruneSequence(case$tree)
     for (se in c(0, 1)) {
       set.seed(47)
-      selected <- selectTree(sequence, case$X, case$y, folds = 5, se = se)
+      selected <- selectTree(sequence, case$X, case$y, prune = pruneOptions(folds = 5, se = se))
       prune <- selected$control$prune
       errors <- errorsPerFold(case$X, case$y, prune$fold, unname(case$tree$monotone), case$tree$control$minLeafSize,
                               cutPoints(sequence, FALSE), "maxflow", "direct")
@@ -201,7 +201,7 @@ test_that("selectTree() selects the step of the loop over the folds and reports 
     sequence <- pruneSequence(regressionTree(X, y, c(TRUE, TRUE), 6))
     for (se in c(0, 1)) {
       set.seed(59)
-      selected <- selectTree(sequence, X, y, folds = 5, se = se)
+      selected <- selectTree(sequence, X, y, prune = pruneOptions(folds = 5, se = se))
       prune <- selected$control$prune
       # The squared errors are computed on a response of ordinary size
       errors <- errorsPerFold(X, y / unit, prune$fold, c(TRUE, TRUE), 6, cutPoints(sequence, TRUE) / unit^2,
@@ -289,7 +289,7 @@ test_that("the table of selectTree() holds the leaves and the error of every ste
   skipWithout("MASS")
   sequence <- pruneSequence(boston.tree)
   set.seed(67)
-  selected <- selectTree(sequence, boston.X, boston.y, folds = 5)
+  selected <- selectTree(sequence, boston.X, boston.y, prune = pruneOptions(folds = 5))
   prune <- selected$control$prune
   expected <- tableInR(sequence, "maxflow", "direct")
   expect_identical(prune$table$ictLeaves, expected$leaves)

@@ -8,10 +8,8 @@ selectTree(
   sequence,
   X,
   y,
-  folds = 10,
-  se = 0,
-  solver = "maxflow",
-  ictMethod = c("direct", "original"),
+  prune = pruneOptions(),
+  ict = "direct",
   calibrate = TRUE
 )
 }
@@ -22,20 +20,16 @@ selectTree(
 that holds its features, and the factor with the class labels or, for a
 regression tree, the numeric response.}
 
-\item{folds}{The number of parts, at least 2 and at most the number of
-rows.}
+\item{prune}{The result of \code{\link[=pruneOptions]{pruneOptions()}}, which holds the number of
+parts \code{folds}, at least 2 and at most the number of rows, and \code{se}, the
+number of standard errors that the selected tree may lie above the
+lowest cross-validated error: 0 selects the lowest error, 1 applies the
+one-standard-error rule. Its \code{method} is not used, since this function
+always cross-validates.}
 
-\item{se}{The number of standard errors that the selected tree may lie
-above the lowest cross-validated error: 0 selects the lowest error, 1
-applies the one-standard-error rule.}
-
-\item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
-exact solver, or a function as described above.}
-
-\item{ictMethod}{The \code{method} of \code{\link[=ict]{ict()}} for a classification tree:
-\code{"direct"} for a single relabelling, which is the default, or \code{"original"}
-for the algorithm as published, which is slower. Not used for a
-regression tree.}
+\item{ict}{How the trees are made monotone: \code{"direct"} or \code{"original"} for
+the \code{method} of \code{\link[=ict]{ict()}}, or the result of \code{\link[=ictOptions]{ictOptions()}}, which takes the
+solver of the isotonic regression as well.}
 
 \item{calibrate}{For a tree for quantiles: whether the quantiles of the
 selected tree are moved so that they hold on the left-out rows of the
@@ -69,7 +63,7 @@ the error of a complexity is that of the monotone tree that ICT makes from
 the pruned tree.
 }
 \details{
-The rows of the data are split at random into \code{folds} parts. For each part,
+The rows of the data are split at random into the \code{folds} parts of \code{prune}. For each part,
 a tree is grown on the other parts with the settings of the sequence, its
 pruning sequence is computed, and for every step \eqn{k} of the full
 sequence it is cut back at \eqn{\sqrt{\alpha_k \alpha_{k+1}}}, the
@@ -87,7 +81,7 @@ the training data. For a tree for quantiles both are the mean pinball loss,
 averaged over the levels.
 
 The step with the lowest cross-validated error is selected, as in the
-paper. With \code{se = 1} the one-standard-error rule of Breiman et al. applies
+paper. With \code{se = 1} in \code{prune} the one-standard-error rule of Breiman et al. applies
 instead: the smallest tree whose cross-validated error is at most the
 lowest error plus one standard error. When several steps qualify, the
 smallest tree is selected.
@@ -125,7 +119,7 @@ volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "lar
 X <- trees[c("Girth", "Height")]
 grown <- classificationTree(X, volume, monotoneCols = c(TRUE, TRUE), minLeafSize = 3)
 set.seed(1)
-selectTree(pruneSequence(grown), X, volume, folds = 5)
+selectTree(pruneSequence(grown), X, volume, prune = pruneOptions(folds = 5))
 }
 \references{
 Romano, Y., Patterson, E. and Cand\enc{è}{e}s, E. J. (2019). Conformalized quantile
