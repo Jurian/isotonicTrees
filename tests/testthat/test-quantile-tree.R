@@ -522,3 +522,19 @@ test_that("the plot of a tree for quantiles draws for one level, several levels 
     expect_identical(drawQuietly(plot(tree)), tree)
   }
 })
+test_that("the quantiles of a tree for the logarithm of the response are the logarithms of the quantiles", {
+  # Every combination of the two features becomes a leaf on both scales, so
+  # the two trees have the same leaves, and the noise makes ICT pool some
+  set.seed(41)
+  X <- expand.grid(a = 1:4, b = 1:3)[rep(1:12, each = 15), ]
+  y <- exp(0.1 * X$a + 0.1 * X$b + rnorm(nrow(X), sd = 0.6))
+  levels <- c(0.1, 0.5, 0.9)
+
+  plain <- isotonicTree(X, y, minLeafSize = 15, quantiles = levels, prune = "none")
+  logged <- isotonicTree(X, log(y), minLeafSize = 15, quantiles = levels, prune = "none")
+  expect_identical(sum(plain$nodes$leaf), 12L)
+  expect_identical(sum(logged$nodes$leaf), 12L)
+  expect_gt(sum(plain$nodes$leaf & plain$nodes$q50 != plain$nodes$grown_q50), 0)
+
+  expect_equal(exp(predict(logged, X, type = "quantile")), predict(plain, X, type = "quantile"))
+})

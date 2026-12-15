@@ -156,6 +156,17 @@
 #' left-out responses lay at or below every quantile. `calibrate = TRUE` moves
 #' every level by what those left-out responses show.
 #'
+#' A quantile carries over under an increasing transformation of the
+#' response: the quantile of `log(y)` in a leaf is the logarithm of the
+#' quantile of `y`, so the quantiles of a tree for `log(y)` become quantiles
+#' of `y` by `exp()`. The mean has no such property. The tree for `log(y)` is
+#' another tree, since the splits and the selection of the size measure the
+#' error on the transformed scale, and `calibrate` then moves every level by
+#' a factor on the scale of `y`. For a response whose spread grows with its
+#' level this gave intervals that held large and small responses more evenly
+#' on the `cpus` data of the examples, at a pinball loss on the scale of `y`
+#' that was no lower.
+#'
 #' Such a tree keeps the responses of the training data, since a quantile
 #' cannot be updated from sums, so the object grows with the number of rows.
 #' The quantiles are computed by the built-in solver.
@@ -248,6 +259,21 @@
 #' # A numeric response gives a regression tree
 #' set.seed(1)
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3)
+#'
+#' # Quantiles of a skewed response: the performance of a computer increases
+#' # with its memory, its cache and its channels. The tree is fitted to the
+#' # logarithm of the performance, and exp() turns its quantiles into
+#' # quantiles of the performance, with intervals that widen with the level.
+#' if (requireNamespace("MASS", quietly = TRUE)) {
+#'   cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax")]
+#'   perf <- MASS::cpus$perf
+#'   set.seed(1)
+#'   logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9),
+#'                           calibrate = TRUE)
+#'   plot(logTree)
+#'   machines <- c(1, 10, 100)
+#'   cbind(perf = perf[machines], round(exp(predict(logTree, cpus[machines, ], type = "quantile"))))
+#' }
 #' @export
 isotonicTree <- function(x, ...) {
   UseMethod("isotonicTree")
