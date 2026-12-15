@@ -44,7 +44,13 @@ frame with one row per step of the sequence: its complexity \code{alpha}, the
 number of \code{leaves} of the pruned tree and of its ICT version
 (\code{ictLeaves}), the training error of the ICT version (\code{error}), the
 cross-validated error \code{cvError}, its standard error \code{cvSE}, and whether the
-step was \code{selected}.
+step was \code{selected}. For a tree for quantiles it also holds \code{coverage}, a
+data frame with one row per \code{level}: the share of the rows whose
+response, when their part was left out, lay \code{below} the quantile that the
+tree of the other parts predicted at the selected step, and \code{atOrBelow}
+it. Quantiles that hold on new data have about the share of the level
+between the two. The share of left-out responses inside the interval of
+two levels is \code{atOrBelow} of the higher level minus \code{below} of the lower.
 }
 \description{
 Selects the complexity of a tree by V-fold cross-validation, as Breiman et
@@ -68,7 +74,8 @@ by the square root of the number of rows.
 For a regression tree the squared error takes the place of the absolute
 error: the cross-validated error of a step is the mean squared error over
 all rows, and the column \code{error} of the table is the mean squared error on
-the training data.
+the training data. For a tree for quantiles both are the mean pinball loss,
+averaged over the levels.
 
 The step with the lowest cross-validated error is selected, as in the
 paper. With \code{se = 1} the one-standard-error rule of Breiman et al. applies

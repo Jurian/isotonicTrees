@@ -168,7 +168,8 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' For a regression tree the squared error takes the place of the absolute
 #' error: the cross-validated error of a step is the mean squared error over
 #' all rows, and the column `error` of the table is the mean squared error on
-#' the training data.
+#' the training data. For a tree for quantiles both are the mean pinball loss,
+#' averaged over the levels.
 #'
 #' The step with the lowest cross-validated error is selected, as in the
 #' paper. With `se = 1` the one-standard-error rule of Breiman et al. applies
@@ -200,7 +201,13 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   number of `leaves` of the pruned tree and of its ICT version
 #'   (`ictLeaves`), the training error of the ICT version (`error`), the
 #'   cross-validated error `cvError`, its standard error `cvSE`, and whether the
-#'   step was `selected`.
+#'   step was `selected`. For a tree for quantiles it also holds `coverage`, a
+#'   data frame with one row per `level`: the share of the rows whose
+#'   response, when their part was left out, lay `below` the quantile that the
+#'   tree of the other parts predicted at the selected step, and `atOrBelow`
+#'   it. Quantiles that hold on new data have about the share of the level
+#'   between the two. The share of left-out responses inside the interval of
+#'   two levels is `atOrBelow` of the higher level minus `below` of the lower.
 #' @seealso [pruneSequence()], [isotonicTree()]
 #' @examples
 #' # The volume of a tree increases with its girth and its height
@@ -306,5 +313,13 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
       selected = seq_len(nSteps) == selected
     )
   )
+  # How the quantiles of the selected step did on the left-out rows
+  if (!is.null(tree$quantiles)) {
+    result$control$prune$coverage <- data.frame(
+      level = tree$quantiles,
+      below = cv$below[selected, ] / n,
+      atOrBelow = cv$atOrBelow[selected, ] / n
+    )
+  }
   result
 }

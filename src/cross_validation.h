@@ -355,7 +355,10 @@ private:
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a
  *   classification tree and the range of the response for a regression tree,
- *   by whose square the errors were divided.
+ *   by whose square the errors were divided. For trees for quantiles also
+ *   `below` and `atOrBelow`, matrices with a row per complexity and a column
+ *   per level: the number of left-out rows whose response lies below the
+ *   quantile of their leaf, and at or below it.
  */
 Rcpp::List cvErrors(
     const Rcpp::DataFrame &X,

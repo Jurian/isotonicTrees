@@ -340,3 +340,68 @@ test_that("pruning and cross-validation of a tree for several levels use the mea
   expect_error(predict(regressionTree(data$X, data$y, data$monotone, 5), data$X, type = "quantile"),
                "needs a tree for quantiles")
 })
+
+# --- how the quantiles do on the left-out rows ---------------------------------
+
+test_that("the selected tree reports the share of left-out responses at or below its quantiles", {
+  data <- quantileData(400, 101)
+  levels <- c(0.1, 0.5, 0.9)
+  set.seed(4)
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels)
+  prune <- tree$control$prune
+  expect_identical(names(prune$coverage), c("level", "below", "atOrBelow"))
+  expect_identical(prune$coverage$level, levels)
+
+  # The same shares from trees grown in R on the parts
+  grown <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)
+  left <- matrix(NA_real_, length(data$y), 3)
+  at <- with(prune$table, sqrt(alpha * c(alpha[-1], Inf)))[prune$table$selected]
+  if (which(prune$table$selected) == nrow(prune$table)) at <- Inf
+  for (v in seq_len(prune$folds)) {
+    out <- prune$fold == v
+    part <- pruneSequence(regressionTree(data$X[!out, ], data$y[!out], data$monotone, 5, quantiles = levels))
+    left[out, ] <- predict(ict(pruneTree(part, at)), data$X[out, ], type = "quantile")
+  }
+  expect_equal(prune$coverage$below, unname(colMeans(data$y < left)))
+  expect_equal(prune$coverage$atOrBelow, unname(colMeans(data$y <= left)))
+  expect_true(all(prune$coverage$below <= prune$coverage$atOrBelow))
+  expect_true(all(diff(prune$coverage$atOrBelow) >= 0))
+  inside <- mean(data$y >= left[, 1] & data$y <= left[, 3])
+  expect_equal(prune$coverage$atOrBelow[3] - prune$coverage$below[1], inside)
+  expect_output(print(tree), "Left-out responses at or below q10, q50, q90: ")
+  expect_output(print(tree), paste0("Left-out responses from q10 to q90: ", format(round(inside, 2), nsmall = 2), ", where the levels say 0.8"),
+                fixed = TRUE)
+
+  set.seed(4)
+  median <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = 0.5)
+  expect_identical(nrow(median$control$prune$coverage), 1L)
+  expect_output(print(median), "Left-out responses at or below q50: ")
+  expect_false(any(grepl("Left-out responses from", capture.output(print(median)))))
+  set.seed(4)
+  expect_null(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5)$control$prune$coverage)
+})
+
+test_that("a hint names the levels that a smallest leaf answers with an extreme response", {
+  expect_match(extremeQuantileHint(c(0.1, 0.5, 0.9), 7),
+               "smallest response as its quantile at level 0.1 and its largest response as its quantile at level 0.9")
+  expect_match(extremeQuantileHint(c(0.1, 0.5, 0.9), 7), "at least 20 ")
+  # Ten responses have their smallest at level 0.1 and their ninth at level 0.9
+  expect_match(extremeQuantileHint(c(0.1, 0.9), 10), "smallest response as its quantile at level 0.1\\.")
+  expect_match(extremeQuantileHint(c(0.05, 0.25), 4), "level 0.05, 0.25")
+  expect_match(extremeQuantileHint(0.99, 50), "at least 200 ")
+  expect_length(extremeQuantileHint(c(0.1, 0.9), 11), 0)
+  expect_length(extremeQuantileHint(0.5, 1), 0)
+  expect_length(extremeQuantileHint(c(0.25, 0.5, 0.75), 7), 0)
+  for (size in 1:30) for (level in c(0.05, 0.1, 0.2, 0.8, 0.9, 0.95)) {
+    y <- seq_len(size)
+    extreme <- as.numeric(quantile(y, level, type = 1)) == (if (level < 0.5) 1 else size)
+    expect_identical(length(extremeQuantileHint(level, size)) == 1, extreme)
+  }
+
+  data <- quantileData(200, 5)
+  withr::local_options(isotonicTrees.hints = TRUE)
+  expect_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7, quantiles = c(0.1, 0.9), prune = "none"),
+                 "smallest response as its quantile at level 0.1", class = "isotonicTreesHint")
+  expect_no_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 20, quantiles = c(0.1, 0.9), prune = "none"))
+  expect_no_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7, quantiles = 0.5, prune = "none"))
+})

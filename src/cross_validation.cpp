@@ -498,6 +498,11 @@ Rcpp::List cvErrors(
   std::vector<double> squares(nSteps, 0.0);
   R_xlen_t seen = 0;
 
+  // Of trees for quantiles: per step and level the number of left-out rows
+  // with a response below the quantile of their leaf, and at or below it
+  Rcpp::IntegerMatrix below(nSteps, percents.size());
+  Rcpp::IntegerMatrix atOrBelow(nSteps, percents.size());
+
   for (int v = 1; v <= nFolds; v++) {
 
     std::vector<size_t> in;
@@ -538,6 +543,11 @@ Rcpp::List cvErrors(
         if (!percents.empty()) {
           // The pinball loss, as a share of the range of the response
           error = steps.pinballOf(response[out[i]], leaf, scale);
+          for (size_t j = 0; j < percents.size(); j++) {
+            const double quantile = steps.quantileOf[j][leaf];
+            if (response[out[i]] < quantile) below(s, j)++;
+            if (response[out[i]] <= quantile) atOrBelow(s, j)++;
+          }
         } else if (regression) {
           const double difference = (steps.valueOf[leaf] - response[out[i]]) / scale;
           error = difference * difference;
@@ -565,7 +575,12 @@ Rcpp::List cvErrors(
     }
   }
 
-  return Rcpp::List::create(Rcpp::Named("total") = total, Rcpp::Named("se") = se, Rcpp::Named("scale") = scale);
+  Rcpp::List result = Rcpp::List::create(Rcpp::Named("total") = total, Rcpp::Named("se") = se, Rcpp::Named("scale") = scale);
+  if (!percents.empty()) {
+    result["below"] = below;
+    result["atOrBelow"] = atOrBelow;
+  }
+  return result;
 }
 
 // [[Rcpp::export]]

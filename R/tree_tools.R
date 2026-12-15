@@ -209,6 +209,18 @@ print.isotonicTree <- function(x, ...) {
     cat("Selected by ", selection$folds, "-fold cross-validation", if (selection$se > 0) paste0(" (", selection$se, " SE rule)"),
         ": alpha ", format(signif(selection$alpha, 3)), ", CV error ", format(signif(chosen$cvError, 3)),
         " (SE ", format(signif(chosen$cvSE, 3)), ")\n", sep = "")
+    # How often the left-out responses lay at or below the quantiles
+    if (!is.null(selection$coverage)) {
+      coverage <- selection$coverage
+      cat("Left-out responses at or below ", paste(quantileColumns(x), collapse = ", "), ": ",
+          paste(format(round(coverage$atOrBelow, 2), nsmall = 2), collapse = ", "), "\n", sep = "")
+      last <- nrow(coverage)
+      if (last > 1) {
+        cat("Left-out responses from ", quantileColumns(x)[1], " to ", quantileColumns(x)[last], ": ",
+            format(round(coverage$atOrBelow[last] - coverage$below[1], 2), nsmall = 2), ", where the levels say ",
+            format(coverage$level[last] - coverage$level[1]), "\n", sep = "")
+      }
+    }
   }
   cat("\n")
 

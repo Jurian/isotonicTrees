@@ -242,6 +242,15 @@ fitted value of the tree, which the plot shows and \code{\link[=predict]{predict
 default, is the level 0.5 when it is among the levels and otherwise the
 level closest to it.
 
+A quantile far from one half needs leaves of some size. A leaf of seven
+observations has its smallest response as the quantile at level 0.1 and its
+largest at level 0.9, and a new response falls below the smallest of seven
+with a chance of one in eight. Small leaves therefore give intervals that
+hold fewer new responses than the levels say. \code{isotonicTree()} gives a hint
+when \code{minLeafSize} allows such leaves, and after cross-validation the tree
+reports in \code{control$prune$coverage}, and in its print, how often the
+left-out responses lay at or below every quantile.
+
 Such a tree keeps the responses of the training data, since a quantile
 cannot be updated from sums, so the object grows with the number of rows.
 The quantiles are computed by the built-in solver.

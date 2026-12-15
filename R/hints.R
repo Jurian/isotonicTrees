@@ -125,3 +125,37 @@ largeTreeHint <- function(rows, minLeafSize, maxDepth, minImprovement) {
          "increase with the square of the number of leaves. A larger minLeafSize, or a limit with maxDepth or ",
          "minImprovement, keeps the grown tree small.")
 }
+
+# The hint, given before growing, for quantile levels that a smallest leaf
+# answers with its smallest or its largest response. The quantile of n
+# responses at a level is the response with at least that share of them at or
+# below it, so it is the smallest when the level times n is at most 1, and the
+# largest when one minus the level times n is below 1. A new response lies
+# beyond the extreme of n responses with a chance of 1 in n + 1, which is more
+# than the level allows.
+extremeQuantileHint <- function(quantiles, minLeafSize) {
+  valid <- is.numeric(quantiles) && length(quantiles) >= 1 && !anyNA(quantiles) &&
+    is.numeric(minLeafSize) && length(minLeafSize) == 1 && !is.na(minLeafSize) && minLeafSize >= 1
+  if (!valid) {
+    return(character(0))
+  }
+  percent <- sort(unique(round(quantiles * 100)))
+  percent <- percent[percent >= 1 & percent <= 99]
+  size <- floor(minLeafSize)
+  # The number of responses at or below the quantile, as the grower counts it
+  rank <- (percent * size + 99) %/% 100
+  smallest <- percent[percent < 50 & rank == 1]
+  largest <- percent[percent > 50 & rank == size]
+  if (length(smallest) + length(largest) == 0) {
+    return(character(0))
+  }
+  outermost <- min(c(smallest, 100 - largest)) / 100
+  parts <- c(
+    if (length(smallest) > 0) paste0("smallest response as its quantile at level ", paste(smallest / 100, collapse = ", ")),
+    if (length(largest) > 0) paste0("largest response as its quantile at level ", paste(largest / 100, collapse = ", "))
+  )
+  paste0("With minLeafSize = ", minLeafSize, " a leaf of that size has its ", paste(parts, collapse = " and its "),
+         ". New responses then fall beyond these quantiles more often than the levels say. A minLeafSize of at least ",
+         ceiling(2 / outermost), " keeps the quantiles away from the extremes of a leaf. After cross-validation, ",
+         "print() shows how often the left-out responses lay at or below every quantile.")
+}

@@ -131,6 +131,15 @@
 #' default, is the level 0.5 when it is among the levels and otherwise the
 #' level closest to it.
 #'
+#' A quantile far from one half needs leaves of some size. A leaf of seven
+#' observations has its smallest response as the quantile at level 0.1 and its
+#' largest at level 0.9, and a new response falls below the smallest of seven
+#' with a chance of one in eight. Small leaves therefore give intervals that
+#' hold fewer new responses than the levels say. `isotonicTree()` gives a hint
+#' when `minLeafSize` allows such leaves, and after cross-validation the tree
+#' reports in `control$prune$coverage`, and in its print, how often the
+#' left-out responses lay at or below every quantile.
+#'
 #' Such a tree keeps the responses of the training data, since a quantile
 #' cannot be updated from sums, so the object grows with the number of rows.
 #' The quantiles are computed by the built-in solver.
@@ -251,6 +260,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
+    if (!is.null(quantiles)) extremeQuantileHint(quantiles, minLeafSize),
     if (prune == "cv") foldsHint(rows, folds)
   ))
 
