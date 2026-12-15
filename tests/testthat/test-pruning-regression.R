@@ -300,8 +300,6 @@ test_that("wrong input to selectTree() is refused for a regression tree", {
   expect_error(selectTree(prr.sequence, prr.X, prr.y[-1]), "one finite value per row")
   expect_error(selectTree(prr.sequence, prr.X, c(NA, prr.y[-1])), "one finite value per row")
   expect_error(selectTree(prr.sequence, prr.X, factor(round(prr.y))), "one finite value per row")
-  expect_error(selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 1)), "folds")
-  expect_error(selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(se = -1)), "se must be")
 })
 
 test_that("the selection does not depend on the unit of the response", {

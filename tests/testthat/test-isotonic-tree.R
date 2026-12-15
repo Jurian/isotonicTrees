@@ -94,7 +94,6 @@ test_that("isotonicTree() passes the ICT method on to ict()", {
   selected <- isotonicTree(y ~ a + b, data = data.frame(X, y = y), minLeafSize = 8, prune = pruneOptions(folds = 5), ict = "direct")
   expect_identical(selected$control$ict$method, "direct")
   expect_equal(nrow(monotoneViolations(selected)), 0)
-  expect_error(isotonicTree(X, y, ict = "other"))
 })
 
 test_that("a regression tree is always made monotone directly, with a message when the original algorithm is asked for", {

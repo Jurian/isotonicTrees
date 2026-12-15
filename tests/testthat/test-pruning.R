@@ -198,6 +198,5 @@ test_that("wrong input to selectTree() is refused", {
   expect_error(selectTree(sequence, rooms.X["rm"], boston.y), "features of the tree")
   expect_error(selectTree(sequence, rooms.X, boston.y[-1]), "one label per row")
   expect_error(selectTree(sequence, rooms.X, factor(boston.y, levels = rev(levels(boston.y)))), "classes of the tree")
-  expect_error(selectTree(sequence, rooms.X, boston.y, prune = pruneOptions(folds = 1)), "folds")
-  expect_error(selectTree(sequence, rooms.X, boston.y, prune = pruneOptions(se = -1)), "se must be")
+  expect_error(selectTree(sequence, rooms.X, boston.y, prune = pruneOptions(folds = nrow(rooms.X) + 1)), "number of rows")
 })

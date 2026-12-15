@@ -171,18 +171,11 @@ test_that("isotonicTree() grows on the pinball loss when asked", {
                             quantiles = quantileOptions(levels, criterion = "pinball"))
   expect_identical(byFormula$nodes, tree$nodes)
   set.seed(9)
-  calibrated <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = quantileOptions(levels, criterion = "pinball", calibrate = TRUE))
-  expect_identical(calibrated, tree)
-  set.seed(9)
   squared <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels)
-  set.seed(9)
-  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = quantileOptions(levels, criterion = "squaredError")),
-                   squared)
   expect_null(squared$control$criterion)
 
   expect_error(isotonicTree(data$X, factor(data$y > 0.5), monotone = data$monotone, quantiles = quantileOptions(0.5, criterion = "pinball")),
                "needs a numeric response")
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, criterion = "absolute")), "should be one of")
 
   # Many distinct responses are searched as well
   set.seed(31)

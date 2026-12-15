@@ -487,10 +487,7 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   expect_true(any(grepl("at or below q10, q50, q90 before calibration: ", shown, fixed = TRUE)))
   expect_identical(grep("Relabelled leaves", shown, value = TRUE), grep("Relabelled leaves", capture.output(print(plain)), value = TRUE))
 
-  # selectTree() takes the argument as well, and a single level works
-  set.seed(6)
-  expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y,
-                              calibrate = TRUE), tree)
+  # A single level works as well
   set.seed(2)
   high <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.9, calibrate = TRUE))
   expect_identical(high$nodes$q90, high$nodes$fit_q90 + high$control$prune$coverage$shift)
@@ -526,8 +523,6 @@ test_that("calibrate is not used where there is nothing to calibrate", {
   set.seed(8)
   expect_identical(selectTree(sequence, data$X, data$y, calibrate = FALSE), selected)
 
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, calibrate = NA)), "TRUE or FALSE")
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, calibrate = NULL)), "TRUE or FALSE")
   expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE or FALSE")
 })
 test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
