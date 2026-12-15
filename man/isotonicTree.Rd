@@ -251,7 +251,7 @@ calibrated, and after cross-validation the tree
 reports in \code{control$prune$coverage}, and in its print, how often the
 left-out responses lay at or below every quantile. The quantiles are
 therefore calibrated by default: every level is moved by what those
-left-out responses show. \code{calibrate = FALSE} in \code{\link[=quantileOptions]{quantileOptions()}} keeps
+left-out responses show. \code{calibrate = "none"} in \code{\link[=quantileOptions]{quantileOptions()}} keeps
 the quantiles of the training data, which are also in the columns \verb{fit_q*}
 of a calibrated tree.
 
@@ -260,10 +260,14 @@ of a calibrated tree, and \code{control$prune$coverageByThird}, show how the
 left-out responses lay for the third of the rows with the low, the middle
 and the high predictions. An interval that holds clearly more of the
 responses in one third than in another points to a spread of the response
-that changes over the data. Two things can help then. The pinball criterion
-of \code{\link[=quantileOptions]{quantileOptions()}} lets the splits separate observations with a small
-spread from those with a large one. A tree for a transformed response such
-as \code{log(y)}, described below, suits a spread that grows with the level.
+that changes over the data. Three things can help then.
+\code{calibrate = "spread"} in \code{\link[=quantileOptions]{quantileOptions()}} moves every level by a
+number times the standard deviation of the responses in the leaf, so that
+a leaf with a wide spread moves further than one with a narrow spread. The
+pinball criterion of \code{\link[=quantileOptions]{quantileOptions()}} lets the splits separate
+observations with a small spread from those with a large one. A tree for a
+transformed response such as \code{log(y)}, described below, suits a spread
+that grows with the level.
 
 A quantile carries over under an increasing transformation of the
 response: the quantile of \code{log(y)} in a leaf is the logarithm of the

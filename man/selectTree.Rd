@@ -10,7 +10,7 @@ selectTree(
   y,
   prune = pruneOptions(),
   ict = "direct",
-  calibrate = TRUE
+  calibrate = c("shift", "spread", "none")
 )
 }
 \arguments{
@@ -31,10 +31,10 @@ always cross-validates.}
 the \code{method} of \code{\link[=ict]{ict()}}, or the result of \code{\link[=ictOptions]{ictOptions()}}, which takes the
 solver of the isotonic regression as well.}
 
-\item{calibrate}{For a tree for quantiles: whether the quantiles of the
+\item{calibrate}{For a tree for quantiles: how the quantiles of the
 selected tree are moved so that they hold on the left-out rows of the
-cross-validation. Not used for any other tree. See the section on
-calibration.}
+cross-validation, \code{"shift"}, \code{"spread"} or \code{"none"}. Not used for any
+other tree. See the section on calibration.}
 }
 \value{
 The selected tree after \code{\link[=ict]{ict()}}. Its element \code{control$prune} is a
@@ -51,9 +51,11 @@ tree of the other parts predicted at the selected step, and \code{atOrBelow}
 it. Quantiles that hold on new data have about the share of the level
 between the two. The share of left-out responses inside the interval of
 two levels is \code{atOrBelow} of the higher level minus \code{below} of the lower.
-With \code{calibrate = TRUE} the list holds \code{calibrated}, which is \code{TRUE}, and
-\code{coverage} has the column \code{shift}; the shares are those from before the
-shift. A calibrated tree also holds \code{coverageByThird}, which shows how
+A calibrated tree holds \code{calibrated}, which is \code{TRUE}, and \code{calibration},
+the way of calibrating. Its \code{coverage} has the column \code{shift} with the
+move of every level, or the column \code{factor} with the number that the
+standard deviation of a node is multiplied by; the shares are those from
+before the move. A calibrated tree also holds \code{coverageByThird}, which shows how
 evenly the moved quantiles hold over the data. Its three rows are the
 thirds of the rows with the \code{low}, \code{middle} and \code{high} predictions, formed
 from whole leaves in the order of their main quantile. Per third it gives
@@ -113,6 +115,20 @@ columns \code{q10}, \code{q50}, \code{q90} and so on of the node table, and with
 \code{fit_q10} and so on hold the quantiles from before, to which the column
 \code{loss} belongs. One number per level keeps the tree monotone. Two levels
 that would cross are set to the one closer to the main level.
+
+The quantiles of a small leaf lie too close together by a share of the
+spread of its responses, so a leaf with a wide spread needs a larger move
+than one with a narrow spread. \code{calibrate = "spread"} allows for that.
+Every level is moved by one number times the standard deviation of the
+responses in the node. The number is the quantile, at the level, of the
+left-out differences divided by the standard deviation in the leaf of the
+tree that predicted them. A standard deviation of zero is set to the
+smallest one above zero among the leaves. Leaves that move by different
+amounts can end up against the order between them, so every level is made
+monotone again by an isotonic regression of the moved quantiles of the
+leaves, weighted by their numbers of rows. \code{control$prune$coverageByThird}
+and the print of the tree show how evenly the quantiles hold after either
+way of calibrating.
 
 This follows the conformalized quantile regression of Romano, Patterson and
 Cand\enc{è}{e}s (2019), with the parts of the cross-validation in the place of a

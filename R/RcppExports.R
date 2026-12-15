@@ -95,6 +95,10 @@ cvLeftOutQuantiles <- function(X, fold, at, trees) {
     .Call(`_isotonicTrees_cvLeftOutQuantiles`, X, fold, at, trees)
 }
 
+cvLeftOutSpread <- function(X, fold, at, trees) {
+    .Call(`_isotonicTrees_cvLeftOutSpread`, X, fold, at, trees)
+}
+
 sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
     .Call(`_isotonicTrees_sequenceTable`, tree, pruneAlpha, stepAlpha, solver, direct)
 }

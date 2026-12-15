@@ -229,7 +229,10 @@ print.isotonicTree <- function(x, ...) {
             format(round(coverage$atOrBelow[last] - coverage$below[1], 2), nsmall = 2), ", where the levels say ",
             format(coverage$level[last] - coverage$level[1]), "\n", sep = "")
       }
-      if (calibrated) {
+      if (calibrated && identical(selection$calibration, "spread")) {
+        cat("Calibrated: ", paste(quantileColumns(x), collapse = ", "), " moved by ",
+            paste(format(signif(coverage$factor, 3)), collapse = ", "), " times the standard deviation of the leaf\n", sep = "")
+      } else if (calibrated) {
         cat("Calibrated: ", paste(quantileColumns(x), collapse = ", "), " moved by ",
             paste(format(signif(coverage$shift, 3)), collapse = ", "), "\n", sep = "")
       }

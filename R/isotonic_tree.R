@@ -156,7 +156,7 @@
 #' reports in `control$prune$coverage`, and in its print, how often the
 #' left-out responses lay at or below every quantile. The quantiles are
 #' therefore calibrated by default: every level is moved by what those
-#' left-out responses show. `calibrate = FALSE` in [quantileOptions()] keeps
+#' left-out responses show. `calibrate = "none"` in [quantileOptions()] keeps
 #' the quantiles of the training data, which are also in the columns `fit_q*`
 #' of a calibrated tree.
 #'
@@ -165,10 +165,14 @@
 #' left-out responses lay for the third of the rows with the low, the middle
 #' and the high predictions. An interval that holds clearly more of the
 #' responses in one third than in another points to a spread of the response
-#' that changes over the data. Two things can help then. The pinball criterion
-#' of [quantileOptions()] lets the splits separate observations with a small
-#' spread from those with a large one. A tree for a transformed response such
-#' as `log(y)`, described below, suits a spread that grows with the level.
+#' that changes over the data. Three things can help then.
+#' `calibrate = "spread"` in [quantileOptions()] moves every level by a
+#' number times the standard deviation of the responses in the leaf, so that
+#' a leaf with a wide spread moves further than one with a narrow spread. The
+#' pinball criterion of [quantileOptions()] lets the splits separate
+#' observations with a small spread from those with a large one. A tree for a
+#' transformed response such as `log(y)`, described below, suits a spread
+#' that grows with the level.
 #'
 #' A quantile carries over under an increasing transformation of the
 #' response: the quantile of `log(y)` in a leaf is the logarithm of the
@@ -314,7 +318,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
-    if (!is.null(quantiles) && !(quantiles$calibrate && prune$method == "cv" && rows >= 2)) extremeQuantileHint(levels, minLeafSize),
+    if (!is.null(quantiles) && !(quantiles$calibrate != "none" && prune$method == "cv" && rows >= 2)) extremeQuantileHint(levels, minLeafSize),
     if (prune$method == "cv") foldsHint(rows, prune$folds)
   ))
 
@@ -333,7 +337,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     return(ictWith(grown, ict$solver, ict$method))
   }
   if (prune$folds > rows) prune$folds <- rows
-  selectTree(pruneSequence(grown), x, y, prune = prune, ict = ict, calibrate = !is.null(quantiles) && quantiles$calibrate)
+  selectTree(pruneSequence(grown), x, y, prune = prune, ict = ict, calibrate = if (is.null(quantiles)) "none" else quantiles$calibrate)
 }
 
 #' @rdname isotonicTree

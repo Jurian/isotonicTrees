@@ -694,12 +694,12 @@ Rcpp::List cvErrors(
   return result;
 }
 
-// [[Rcpp::export]]
-Rcpp::NumericMatrix cvLeftOutQuantiles(
+Rcpp::NumericMatrix leftOutValues(
     const Rcpp::DataFrame &X,
     const Rcpp::IntegerVector &fold,
     const double at,
-    const Rcpp::List &trees) {
+    const Rcpp::List &trees,
+    const bool spread) {
 
   const R_xlen_t nRows = X.nrow();
   if (fold.length() != nRows) {
@@ -713,6 +713,7 @@ Rcpp::NumericMatrix cvLeftOutQuantiles(
 
   const Rcpp::RObject solver = R_NilValue;
   Rcpp::NumericMatrix result;
+  R_xlen_t nLevels = 0;
   bool sized = false;
 
   for (int v = 1; v <= trees.length(); v++) {
@@ -733,15 +734,43 @@ Rcpp::NumericMatrix cvLeftOutQuantiles(
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
     SequenceTree steps(tree, part["pruneAlpha"], part["alpha"], solver, true);
     if (steps.percents.empty()) Rcpp::stop("The trees of the parts must be trees for quantiles.");
+    const R_xlen_t levels = steps.percents.size();
     if (!sized) {
-      result = Rcpp::NumericMatrix(nRows, steps.percents.size());
+      result = Rcpp::NumericMatrix(nRows, spread ? 1 : levels);
       std::fill(result.begin(), result.end(), NA_REAL);
+      nLevels = levels;
       sized = true;
     }
-    if (static_cast<size_t>(result.ncol()) != steps.percents.size()) {
+    if (nLevels != levels) {
       Rcpp::stop("The trees of the parts must have the same quantile levels.");
     }
     steps.cutBack(at);
+
+    if (spread) {
+      // The standard deviation of the responses of every leaf, from the
+      // leaves of the grown tree that it holds (Welford, 1962)
+      std::vector<double> count(steps.nNodes, 0.0);
+      std::vector<double> mean(steps.nNodes, 0.0);
+      std::vector<double> squares(steps.nNodes, 0.0);
+      for (int k = 0; k < steps.nNodes; k++) {
+        const std::vector<double> &observations = steps.grownObservations[k];
+        if (observations.empty()) continue;
+        const int leaf = steps.leafOf[k];
+        for (const double response : observations) {
+          count[leaf] += 1.0;
+          const double before = response - mean[leaf];
+          mean[leaf] += before / count[leaf];
+          squares[leaf] += before * (response - mean[leaf]);
+        }
+      }
+      for (size_t i = 0; i < out.size(); i++) {
+        const int leaf = steps.leafOf[leafRow[i]];
+        if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
+        const double variance = count[leaf] > 1.0 ? squares[leaf] / (count[leaf] - 1.0) : 0.0;
+        result(out[i], 0) = std::sqrt(variance > 0.0 ? variance : 0.0);
+      }
+      continue;
+    }
 
     for (size_t i = 0; i < out.size(); i++) {
       const int leaf = steps.leafOf[leafRow[i]];
@@ -754,6 +783,28 @@ Rcpp::NumericMatrix cvLeftOutQuantiles(
 
   return result;
 }
+
+// [[Rcpp::export]]
+Rcpp::NumericMatrix cvLeftOutQuantiles(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &fold,
+    const double at,
+    const Rcpp::List &trees) {
+
+  return leftOutValues(X, fold, at, trees, false);
+}
+
+// [[Rcpp::export]]
+Rcpp::NumericVector cvLeftOutSpread(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &fold,
+    const double at,
+    const Rcpp::List &trees) {
+
+  const Rcpp::NumericMatrix spread = leftOutValues(X, fold, at, trees, true);
+  return Rcpp::NumericVector(spread.begin(), spread.end());
+}
+
 // [[Rcpp::export]]
 Rcpp::List sequenceTable(
     const Rcpp::List &tree,

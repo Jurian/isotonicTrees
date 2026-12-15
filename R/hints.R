@@ -158,5 +158,5 @@ extremeQuantileHint <- function(quantiles, minLeafSize) {
   paste0("With minLeafSize = ", minLeafSize, " a leaf of that size has its ", paste(parts, collapse = " and its "),
          ". New responses then fall beyond these quantiles more often than the levels say. A minLeafSize of at least ",
          ceiling(2 / outermost), " keeps the quantiles away from the extremes of a leaf. With prune = \"cv\" the ",
-         "quantiles are calibrated on the left-out rows, unless calibrate = FALSE is stated in quantileOptions().")
+         "quantiles are calibrated on the left-out rows, unless calibrate = \"none\" is stated in quantileOptions().")
 }

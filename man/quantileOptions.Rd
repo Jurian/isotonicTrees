@@ -7,7 +7,7 @@
 quantileOptions(
   levels,
   criterion = c("squaredError", "pinball"),
-  calibrate = TRUE
+  calibrate = c("shift", "spread", "none")
 )
 }
 \arguments{
@@ -20,11 +20,14 @@ chooses it on the pinball loss around their quantiles, averaged over the
 levels. The section on quantiles of \code{\link[=isotonicTree]{isotonicTree()}} says when that
 matters.}
 
-\item{calibrate}{Whether the quantiles of a tree whose size is selected by
+\item{calibrate}{How the quantiles of a tree whose size is selected by
 cross-validation are moved so that they hold on the left-out rows, as
 described for \code{\link[=selectTree]{selectTree()}}. An interval between two levels then holds
 about the share of new responses that the levels say, where it holds
-fewer without.}
+fewer without. \code{"shift"} moves every level by one number for all leaves.
+\code{"spread"} moves it by one number times the standard deviation of the
+responses in the leaf, which suits data whose spread differs between the
+leaves. \code{"none"} keeps the quantiles of the training data.}
 }
 \value{
 An object of class \code{quantileOptions}.

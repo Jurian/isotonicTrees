@@ -64,6 +64,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cvLeftOutSpread
+Rcpp::NumericVector cvLeftOutSpread(const Rcpp::DataFrame& X, const Rcpp::IntegerVector& fold, const double at, const Rcpp::List& trees);
+RcppExport SEXP _isotonicTrees_cvLeftOutSpread(SEXP XSEXP, SEXP foldSEXP, SEXP atSEXP, SEXP treesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type fold(foldSEXP);
+    Rcpp::traits::input_parameter< const double >::type at(atSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type trees(treesSEXP);
+    rcpp_result_gen = Rcpp::wrap(cvLeftOutSpread(X, fold, at, trees));
+    return rcpp_result_gen;
+END_RCPP
+}
 // sequenceTable
 Rcpp::List sequenceTable(const Rcpp::List& tree, const Rcpp::NumericVector& pruneAlpha, const Rcpp::NumericVector& stepAlpha, const Rcpp::RObject& solver, const bool direct);
 RcppExport SEXP _isotonicTrees_sequenceTable(SEXP treeSEXP, SEXP pruneAlphaSEXP, SEXP stepAlphaSEXP, SEXP solverSEXP, SEXP directSEXP) {
@@ -304,6 +318,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 7},
     {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 13},
     {"_isotonicTrees_cvLeftOutQuantiles", (DL_FUNC) &_isotonicTrees_cvLeftOutQuantiles, 4},
+    {"_isotonicTrees_cvLeftOutSpread", (DL_FUNC) &_isotonicTrees_cvLeftOutSpread, 4},
     {"_isotonicTrees_sequenceTable", (DL_FUNC) &_isotonicTrees_sequenceTable, 5},
     {"_isotonicTrees_cvFoldErrors", (DL_FUNC) &_isotonicTrees_cvFoldErrors, 8},
     {"_isotonicTrees_growOnRows", (DL_FUNC) &_isotonicTrees_growOnRows, 5},

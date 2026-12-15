@@ -71,7 +71,7 @@ for (name in names(sets)) for (size in sets[[name]]$sizes) {
       for (v in 1:10) {
         out <- part == v
         set.seed(3000 + 10 * rep + v)
-        tree <- isotonicTree(X[!out, , drop = FALSE], y[!out], monotone = set$monotone, minLeafSize = size, quantiles = quantileOptions(levels, criterion = criterion, calibrate = TRUE))
+        tree <- isotonicTree(X[!out, , drop = FALSE], y[!out], monotone = set$monotone, minLeafSize = size, quantiles = quantileOptions(levels, criterion = criterion, calibrate = "shift"))
         at <- match(predict(tree, X[out, , drop = FALSE], type = "node"), tree$nodes$node)
         before[out, ] <- as.matrix(tree$nodes[at, c("fit_q10", "fit_q50", "fit_q90")])
         after[out, ] <- as.matrix(tree$nodes[at, c("q10", "q50", "q90")])

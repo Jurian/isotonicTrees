@@ -347,7 +347,7 @@ test_that("the selected tree reports the share of left-out responses at or below
   data <- quantileData(400, 101)
   levels <- c(0.1, 0.5, 0.9)
   set.seed(4)
-  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = FALSE))
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "none"))
   prune <- tree$control$prune
   expect_identical(names(prune$coverage), c("level", "below", "atOrBelow"))
   expect_identical(prune$coverage$level, levels)
@@ -373,7 +373,7 @@ test_that("the selected tree reports the share of left-out responses at or below
                 fixed = TRUE)
 
   set.seed(4)
-  median <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.5, calibrate = FALSE))
+  median <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.5, calibrate = "none"))
   expect_identical(nrow(median$control$prune$coverage), 1L)
   expect_output(print(median), "Left-out responses at or below q50: ")
   expect_false(any(grepl("Left-out responses from", capture.output(print(median)))))
@@ -408,7 +408,7 @@ test_that("a hint names the levels that a smallest leaf answers with an extreme 
   # A tree whose quantiles are calibrated needs no hint
   expect_no_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7, quantiles = c(0.1, 0.9)))
   expect_message(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 7,
-                              quantiles = quantileOptions(c(0.1, 0.9), calibrate = FALSE)),
+                              quantiles = quantileOptions(c(0.1, 0.9), calibrate = "none")),
                  "largest response as its quantile at level 0.9", class = "isotonicTreesHint")
 })
 
@@ -419,9 +419,9 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   levels <- c(0.1, 0.5, 0.9)
   columns <- c("q10", "q50", "q90")
   set.seed(6)
-  plain <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = FALSE))
+  plain <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "none"))
   set.seed(6)
-  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = TRUE))
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "shift"))
 
   # A tree for quantiles that is selected by cross-validation is calibrated
   # without a statement, and other trees are left as they are
@@ -431,7 +431,7 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y), tree)
   set.seed(6)
   expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y,
-                              calibrate = FALSE), plain)
+                              calibrate = "none"), plain)
   expect_null(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels, prune = "none")$nodes$fit_q10)
   set.seed(6)
   expect_null(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5)$control$prune$calibrated)
@@ -506,13 +506,98 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
 
   # A single level works as well
   set.seed(2)
-  high <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.9, calibrate = TRUE))
+  high <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.9, calibrate = "shift"))
   expect_identical(high$nodes$q90, high$nodes$fit_q90 + high$control$prune$coverage$shift)
   expect_identical(high$nodes$value, high$nodes$q90)
   expect_identical(names(high$control$prune$coverageByThird), c("third", "rows", "q90"))
   expect_true(any(grepl("After calibration at or below q90, low to high third of the predictions: ", capture.output(print(high)), fixed = TRUE)))
 })
 
+test_that("calibrate = \"spread\" moves every level by a factor of the standard deviation of the leaf", {
+  data <- quantileData(400, 141)
+  levels <- c(0.1, 0.5, 0.9)
+  columns <- c("q10", "q50", "q90")
+  n <- length(data$y)
+  set.seed(6)
+  plain <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "none"))
+  set.seed(6)
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "spread"))
+  prune <- tree$control$prune
+  expect_true(prune$calibrated)
+  expect_identical(prune$calibration, "spread")
+  expect_identical(names(prune$coverage), c("level", "below", "atOrBelow", "factor"))
+  expect_identical(unname(as.list(tree$nodes[paste0("fit_", columns)])), unname(as.list(plain$nodes[columns])))
+  expect_identical(predict(tree, data$X, type = "node"), predict(plain, data$X, type = "node"))
+  set.seed(6)
+  shifted <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels)
+  expect_identical(shifted$control$prune$calibration, "shift")
+
+  # The left-out quantiles and standard deviations from trees grown in R on the parts
+  s <- which(prune$table$selected)
+  at <- if (s == nrow(prune$table)) Inf else sqrt(prune$table$alpha[s] * prune$table$alpha[s + 1])
+  left <- matrix(NA_real_, n, 3)
+  leftSpread <- numeric(n)
+  for (v in seq_len(prune$folds)) {
+    out <- prune$fold == v
+    part <- ict(pruneTree(pruneSequence(regressionTree(data$X[!out, ], data$y[!out], data$monotone, 5, quantiles = levels)), at))
+    left[out, ] <- predict(part, data$X[out, ], type = "quantile")
+    spreads <- tapply(data$y[!out], predict(part, data$X[!out, ], type = "node"), stats::sd)
+    leftSpread[out] <- spreads[as.character(predict(part, data$X[out, ], type = "node"))]
+  }
+  kept <- cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels, "squaredError", TRUE)
+  expect_equal(cvLeftOutSpread(data$X, prune$fold, at, kept$trees), leftSpread)
+
+  # One factor per level, from the left-out differences in units of the spread
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  spread <- unname(tapply(data$y, predict(tree, data$X, type = "node"), stats::sd)[as.character(leaves$node)])
+  expect_true(all(spread > 0))
+  scaled <- (data$y - left) / leftSpread
+  factor <- c(sort(scaled[, 1])[floor(0.1 * (n + 1))], sort(scaled[, 2])[ceiling(0.5 * n)], sort(scaled[, 3])[ceiling(0.9 * (n + 1))])
+  expect_equal(prune$coverage$factor, factor)
+  expect_lt(factor[1], 0)
+  expect_gt(factor[3], 0)
+
+  # The leaves are moved, kept from crossing and made monotone again
+  moved <- as.matrix(plain$nodes[plain$nodes$leaf, columns]) + outer(spread, factor)
+  moved[, 1] <- pmin(moved[, 1], moved[, 2])
+  moved[, 3] <- pmax(moved[, 3], moved[, 2])
+  pairs <- leafOrder(tree)
+  pairs <- cbind(match(pairs$lower, leaves$node), match(pairs$upper, leaves$node))
+  for (j in 1:3) {
+    moved[, j] <- isotonicRegression(moved[, j], as.numeric(leaves$n), pairs)
+  }
+  expect_equal(unname(as.matrix(leaves[columns])), unname(moved))
+  expect_true(isMonotone(tree))
+  expect_true(all(leaves$q10 <= leaves$q50 & leaves$q50 <= leaves$q90))
+  expect_identical(tree$nodes$value, tree$nodes$q50)
+  expect_identical(predict(tree, data$X), predict(tree, data$X, type = "quantile")[, "q50"])
+
+  # The moved quantiles hold on the left-out rows, also per third
+  expect_gte(mean(data$y <= left[, 3] + factor[3] * leftSpread), 0.9)
+  expect_lte(mean(data$y < left[, 1] + factor[1] * leftSpread), 0.1)
+  expect_identical(names(prune$coverageByThird), c("third", "rows", columns, "inside"))
+  expect_identical(sum(prune$coverageByThird$rows), n)
+  shown <- capture.output(print(tree))
+  expect_true(any(grepl("times the standard deviation of the leaf", shown, fixed = TRUE)))
+  expect_true(any(grepl("After calibration from q10 to q90, low to high third of the predictions: ", shown, fixed = TRUE)))
+
+  # A single level and levels without the median work as well
+  set.seed(2)
+  high <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.9, calibrate = "spread"))
+  expect_true(isMonotone(high))
+  expect_gt(high$control$prune$coverage$factor, 0)
+  set.seed(2)
+  outer <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(c(0.1, 0.9), calibrate = "spread"))
+  expect_true(isMonotone(outer))
+  expect_true(all(outer$nodes$q10 <= outer$nodes$q90))
+})
+
+test_that("a spread of zero is set to the smallest one above zero, and to one when there is none", {
+  nodes <- data.frame(node = 1:3, parent = c(NA, 1, 1), leaf = c(FALSE, TRUE, TRUE), n = c(6, 3, 3))
+  y <- c(1, 1, 1, 2, 4, 6)
+  expect_equal(nodeSpread(nodes, y, rep(2:3, each = 3)), c(stats::sd(y), 0, 2))
+  expect_equal(nodeSpread(nodes, rep(5, 6), rep(2:3, each = 3)), c(0, 0, 0))
+})
 test_that("levels that cross after calibration are set to the one closer to the main level", {
   data <- quantileData(300, 121)
   grown <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = c(0.4, 0.5, 0.6))
@@ -533,16 +618,16 @@ test_that("calibrate is not used where there is nothing to calibrate", {
   data <- quantileData(200, 131)
   set.seed(8)
   expect_null(isotonicTree(data$X, data$y, monotone = data$monotone)$control$prune$calibrated)
-  grown <- isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, calibrate = TRUE), prune = "none")
-  expect_identical(grown, isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, calibrate = FALSE), prune = "none"))
+  grown <- isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, calibrate = "shift"), prune = "none")
+  expect_identical(grown, isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = quantileOptions(0.5, calibrate = "none"), prune = "none"))
   expect_null(grown$nodes$fit_q50)
   sequence <- pruneSequence(regressionTree(data$X, data$y, data$monotone, 5))
   set.seed(8)
-  selected <- selectTree(sequence, data$X, data$y, calibrate = TRUE)
+  selected <- selectTree(sequence, data$X, data$y, calibrate = "shift")
   set.seed(8)
-  expect_identical(selectTree(sequence, data$X, data$y, calibrate = FALSE), selected)
+  expect_identical(selectTree(sequence, data$X, data$y, calibrate = "none"), selected)
 
-  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE or FALSE")
+  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "\"shift\", \"spread\" or \"none\"")
 })
 test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
   set.seed(31)
@@ -553,7 +638,7 @@ test_that("the plot of a tree for quantiles draws for one level, several levels 
   one <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = 0.5)
   several <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = c(0.1, 0.5, 0.9))
   outer <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = c(0.1, 0.9))
-  calibrated <- isotonicTree(X, y, minLeafSize = 20, quantiles = quantileOptions(c(0.1, 0.5, 0.9), calibrate = TRUE))
+  calibrated <- isotonicTree(X, y, minLeafSize = 20, quantiles = quantileOptions(c(0.1, 0.5, 0.9), calibrate = "shift"))
   stump <- regressionTree(X, y, c(TRUE, TRUE), 20, maxDepth = 0, quantiles = c(0.1, 0.5, 0.9))
 
   for (tree in list(one, several, outer, calibrated, stump, ict(several))) {

@@ -12,11 +12,14 @@
 #'   chooses it on the pinball loss around their quantiles, averaged over the
 #'   levels. The section on quantiles of [isotonicTree()] says when that
 #'   matters.
-#' @param calibrate Whether the quantiles of a tree whose size is selected by
+#' @param calibrate How the quantiles of a tree whose size is selected by
 #'   cross-validation are moved so that they hold on the left-out rows, as
 #'   described for [selectTree()]. An interval between two levels then holds
 #'   about the share of new responses that the levels say, where it holds
-#'   fewer without.
+#'   fewer without. `"shift"` moves every level by one number for all leaves.
+#'   `"spread"` moves it by one number times the standard deviation of the
+#'   responses in the leaf, which suits data whose spread differs between the
+#'   leaves. `"none"` keeps the quantiles of the training data.
 #' @return An object of class `quantileOptions`.
 #' @seealso [pruneOptions()], [ictOptions()]
 #' @examples
@@ -24,15 +27,25 @@
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
 #'              quantiles = quantileOptions(c(0.1, 0.5, 0.9), criterion = "pinball"))
 #' @export
-quantileOptions <- function(levels, criterion = c("squaredError", "pinball"), calibrate = TRUE) {
+quantileOptions <- function(levels, criterion = c("squaredError", "pinball"), calibrate = c("shift", "spread", "none")) {
   if (missing(levels) || !is.numeric(levels) || length(levels) == 0 || anyNA(levels)) {
     stop("levels must hold one or more quantile levels, such as c(0.1, 0.5, 0.9).", call. = FALSE)
   }
   criterion <- match.arg(criterion)
-  if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
-    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
+  structure(list(levels = levels, criterion = criterion, calibrate = asCalibrate(calibrate)), class = "quantileOptions")
+}
+
+# The way of calibrating that an argument calibrate names, where the vector of
+# all three ways, the default of the argument, stands for the first.
+asCalibrate <- function(calibrate) {
+  ways <- c("shift", "spread", "none")
+  if (identical(calibrate, ways)) {
+    return("shift")
   }
-  structure(list(levels = levels, criterion = criterion, calibrate = calibrate), class = "quantileOptions")
+  if (!is.character(calibrate) || length(calibrate) != 1 || !calibrate %in% ways) {
+    stop("calibrate must be \"shift\", \"spread\" or \"none\".", call. = FALSE)
+  }
+  calibrate
 }
 
 #' Options for selecting the size of a tree

@@ -480,6 +480,53 @@ Rcpp::NumericMatrix cvLeftOutQuantiles(
     const Rcpp::IntegerVector &fold,
     const double at,
     const Rcpp::List &trees);
+
+/**
+ * @brief Compute the spread of the leaf that the tree of a cross-validation has for every left-out row.
+ *
+ * As cvLeftOutQuantiles(), with the standard deviation of the responses in
+ * the leaf in the place of its quantiles. The responses are those of the
+ * rows that the tree of the part was grown on. selectTree() in R calibrates
+ * the quantiles of the selected tree by a factor of the spread with them.
+ *
+ * @param X The data frame with the features that was given to cvErrors().
+ * @param fold The part of every row, as it was given to cvErrors().
+ * @param at The complexity at which the tree of every part is cut back.
+ *   Infinity selects the last step.
+ * @param trees The element `trees` of the result of cvErrors() with
+ *   `keepTrees`.
+ * @return Per row of `X` the standard deviation of the responses in its
+ *   leaf, with the number of responses minus one as the divisor, and 0 for a
+ *   leaf with a single response.
+ */
+Rcpp::NumericVector cvLeftOutSpread(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &fold,
+    const double at,
+    const Rcpp::List &trees);
+
+/**
+ * @brief The work of cvLeftOutQuantiles() and cvLeftOutSpread().
+ *
+ * The tree of every part is cut back at the complexity and made monotone by
+ * ICT, and every row of the part receives what its leaf holds.
+ *
+ * @param X The data frame with the features that was given to cvErrors().
+ * @param fold The part of every row, as it was given to cvErrors().
+ * @param at The complexity at which the tree of every part is cut back.
+ * @param trees The element `trees` of the result of cvErrors() with
+ *   `keepTrees`.
+ * @param spread Whether the rows receive the standard deviation of the
+ *   responses of their leaf, in a single column, or its quantiles, in a
+ *   column per level.
+ * @return A matrix with a row per row of `X`.
+ */
+Rcpp::NumericMatrix leftOutValues(
+    const Rcpp::DataFrame &X,
+    const Rcpp::IntegerVector &fold,
+    const double at,
+    const Rcpp::List &trees,
+    const bool spread);
 /**
  * @brief Describe the monotone tree of every step of a pruning sequence.
  *

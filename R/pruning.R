@@ -193,10 +193,10 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' @param ict How the trees are made monotone: `"direct"` or `"original"` for
 #'   the `method` of [ict()], or the result of [ictOptions()], which takes the
 #'   solver of the isotonic regression as well.
-#' @param calibrate For a tree for quantiles: whether the quantiles of the
+#' @param calibrate For a tree for quantiles: how the quantiles of the
 #'   selected tree are moved so that they hold on the left-out rows of the
-#'   cross-validation. Not used for any other tree. See the section on
-#'   calibration.
+#'   cross-validation, `"shift"`, `"spread"` or `"none"`. Not used for any
+#'   other tree. See the section on calibration.
 #' @section Calibration:
 #' The quantiles of a tree describe the data that it was grown on, and new
 #' responses fall beyond them more often than their levels say, the more so
@@ -211,6 +211,20 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' `fit_q10` and so on hold the quantiles from before, to which the column
 #' `loss` belongs. One number per level keeps the tree monotone. Two levels
 #' that would cross are set to the one closer to the main level.
+#'
+#' The quantiles of a small leaf lie too close together by a share of the
+#' spread of its responses, so a leaf with a wide spread needs a larger move
+#' than one with a narrow spread. `calibrate = "spread"` allows for that.
+#' Every level is moved by one number times the standard deviation of the
+#' responses in the node. The number is the quantile, at the level, of the
+#' left-out differences divided by the standard deviation in the leaf of the
+#' tree that predicted them. A standard deviation of zero is set to the
+#' smallest one above zero among the leaves. Leaves that move by different
+#' amounts can end up against the order between them, so every level is made
+#' monotone again by an isotonic regression of the moved quantiles of the
+#' leaves, weighted by their numbers of rows. `control$prune$coverageByThird`
+#' and the print of the tree show how evenly the quantiles hold after either
+#' way of calibrating.
 #'
 #' This follows the conformalized quantile regression of Romano, Patterson and
 #' Cand\enc{è}{e}s (2019), with the parts of the cross-validation in the place of a
@@ -235,9 +249,11 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   it. Quantiles that hold on new data have about the share of the level
 #'   between the two. The share of left-out responses inside the interval of
 #'   two levels is `atOrBelow` of the higher level minus `below` of the lower.
-#'   With `calibrate = TRUE` the list holds `calibrated`, which is `TRUE`, and
-#'   `coverage` has the column `shift`; the shares are those from before the
-#'   shift. A calibrated tree also holds `coverageByThird`, which shows how
+#'   A calibrated tree holds `calibrated`, which is `TRUE`, and `calibration`,
+#'   the way of calibrating. Its `coverage` has the column `shift` with the
+#'   move of every level, or the column `factor` with the number that the
+#'   standard deviation of a node is multiplied by; the shares are those from
+#'   before the move. A calibrated tree also holds `coverageByThird`, which shows how
 #'   evenly the moved quantiles hold over the data. Its three rows are the
 #'   thirds of the rows with the `low`, `middle` and `high` predictions, formed
 #'   from whole leaves in the order of their main quantile. Per third it gives
@@ -256,7 +272,7 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' set.seed(1)
 #' selectTree(pruneSequence(grown), X, volume, prune = pruneOptions(folds = 5))
 #' @export
-selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", calibrate = TRUE) {
+selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", calibrate = c("shift", "spread", "none")) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }
@@ -284,11 +300,9 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   if (folds > n) {
     stop("folds must be a whole number between 2 and the number of rows.", call. = FALSE)
   }
-  if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
-    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
-  }
+  calibrate <- asCalibrate(calibrate)
   # Only a tree for quantiles has quantiles to calibrate
-  calibrate <- calibrate && !is.null(tree$quantiles)
+  if (is.null(tree$quantiles)) calibrate <- "none"
 
   steps <- sequence$steps
   nSteps <- nrow(steps)
@@ -312,7 +326,7 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   criterion <- if (is.null(tree$control$criterion)) "squaredError" else tree$control$criterion
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
                  if (is.function(solver)) solver else NULL, ictMethod == "direct",
-                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate)
+                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate != "none")
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of
@@ -368,11 +382,16 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   }
   # The quantiles are moved by what the left-out rows of the selected step
   # show, for which the cross-validation kept the trees of the parts
-  if (calibrate) {
+  if (calibrate != "none") {
     left <- cvLeftOutQuantiles(X, fold, at[selected], cv$trees)
-    result <- calibrateQuantiles(result, y - left)
-    moved <- left + rep(result$control$prune$coverage$shift, each = n)
-    result$control$prune$coverageByThird <- coverageByThird(result, y, moved, stats::predict(result, X, type = "node"))
+    node <- stats::predict(result, X, type = "node")
+    if (calibrate == "shift") {
+      result <- calibrateQuantiles(result, y - left)
+      moved <- left + rep(result$control$prune$coverage$shift, each = n)
+      result$control$prune$coverageByThird <- coverageByThird(result, y, moved, node)
+    } else {
+      result <- calibrateBySpread(result, y, left, cvLeftOutSpread(X, fold, at[selected], cv$trees), node)
+    }
   }
   result
 }
@@ -419,23 +438,37 @@ calibrateQuantiles <- function(tree, residuals) {
   columns <- quantileColumns(tree)
   percent <- round(tree$quantiles * 100)
   n <- nrow(residuals)
-  shift <- vapply(seq_along(columns), function(j) {
-    rank <- if (percent[j] < 50) {
-      max(1, (percent[j] * (n + 1)) %/% 100)
-    } else if (percent[j] > 50) {
-      min(n, (percent[j] * (n + 1) + 99) %/% 100)
-    } else {
-      (50 * n + 99) %/% 100
-    }
-    sort(residuals[, j])[rank]
-  }, numeric(1))
+  shift <- vapply(seq_along(columns), function(j) sort(residuals[, j])[calibrationRank(percent[j], n)], numeric(1))
 
   nodes <- tree$nodes
   for (j in seq_along(columns)) {
     nodes <- withGrownLabel(nodes, columns[j], paste0("fit_", columns[j]))
     nodes[[columns[j]]] <- nodes[[columns[j]]] + shift[j]
   }
-  main <- match(mainQuantileColumn(tree), columns)
+  tree$nodes <- withoutCrossing(nodes, columns, match(mainQuantileColumn(tree), columns))
+  tree$control$prune$calibrated <- TRUE
+  tree$control$prune$calibration <- "shift"
+  tree$control$prune$coverage$shift <- shift
+  tree
+}
+
+# The rank, among n left-out differences in increasing order, of the one that
+# a level in hundredths is moved by. The rank is counted among n + 1, since a
+# new response is one more, and rounded away from the middle.
+calibrationRank <- function(percent, n) {
+  if (percent < 50) {
+    max(1, (percent * (n + 1)) %/% 100)
+  } else if (percent > 50) {
+    min(n, (percent * (n + 1) + 99) %/% 100)
+  } else {
+    (50 * n + 99) %/% 100
+  }
+}
+
+# Sets levels of a node table that cross to the one that lies closer to the
+# main level, whose position among the columns is main, and gives the column
+# value the main level.
+withoutCrossing <- function(nodes, columns, main) {
   for (j in seq_len(length(columns) - main) + main) {
     nodes[[columns[j]]] <- pmax(nodes[[columns[j]]], nodes[[columns[j - 1]]])
   }
@@ -443,9 +476,87 @@ calibrateQuantiles <- function(tree, residuals) {
     nodes[[columns[j]]] <- pmin(nodes[[columns[j]]], nodes[[columns[j + 1]]])
   }
   nodes$value <- nodes[[columns[main]]]
+  nodes
+}
+
+# Calibrates the quantiles of a selected tree by the spread of its nodes.
+# left holds per row and per level the quantile that the tree of the other
+# parts of the cross-validation predicted for the row, leftSpread the standard
+# deviation of the responses in the leaf of that tree, and node the leaf of
+# every row in the selected tree. Every level is moved by one factor times the
+# standard deviation of the responses of the node: the quantile, at the rank
+# of calibrationRank(), of the left-out differences divided by leftSpread. A
+# spread of zero is set to the smallest positive one of the leaves, and to 1
+# when no leaf has one, which gives the move of calibrateQuantiles(). Levels
+# that cross are handled as there. Leaves that move by different amounts can
+# break the order between them, so every level is then made monotone by the
+# isotonic regression of the leaves on their order, weighted by their rows.
+# That keeps the levels from crossing, since it keeps the order of two sets
+# of values. The tree also receives coverageByThird.
+calibrateBySpread <- function(tree, y, left, leftSpread, node) {
+  columns <- quantileColumns(tree)
+  percent <- round(tree$quantiles * 100)
+  n <- length(y)
+  nodes <- tree$nodes
+
+  spread <- nodeSpread(nodes, y, node)
+  positive <- spread[nodes$leaf & spread > 0]
+  if (length(positive) > 0) {
+    spread <- pmax(spread, min(positive))
+    leftSpread <- pmax(leftSpread, min(positive))
+  } else {
+    spread[] <- 1
+    leftSpread[] <- 1
+  }
+  factor <- vapply(seq_along(columns), function(j) {
+    sort((y - left[, j]) / leftSpread)[calibrationRank(percent[j], n)]
+  }, numeric(1))
+
+  for (j in seq_along(columns)) {
+    nodes <- withGrownLabel(nodes, columns[j], paste0("fit_", columns[j]))
+    nodes[[columns[j]]] <- nodes[[columns[j]]] + factor[j] * spread
+  }
+  main <- match(mainQuantileColumn(tree), columns)
+  nodes <- withoutCrossing(nodes, columns, main)
+
+  pairs <- leafOrder(tree)
+  if (nrow(pairs) > 0) {
+    leaves <- which(nodes$leaf)
+    pairs <- cbind(match(pairs$lower, nodes$node[leaves]), match(pairs$upper, nodes$node[leaves]))
+    for (column in columns) {
+      nodes[[column]][leaves] <- isotonicRegression(nodes[[column]][leaves], as.numeric(nodes$n[leaves]), pairs)
+    }
+    nodes$value <- nodes[[columns[main]]]
+  }
 
   tree$nodes <- nodes
   tree$control$prune$calibrated <- TRUE
-  tree$control$prune$coverage$shift <- shift
+  tree$control$prune$calibration <- "spread"
+  tree$control$prune$coverage$factor <- factor
+  tree$control$prune$coverageByThird <- coverageByThird(tree, y, left + outer(leftSpread, factor), node)
   tree
+}
+
+# The standard deviation of the responses of the rows in every node of a node
+# table, where node holds the leaf of every row. The divisor is the number of
+# rows minus one, and a node with a single row has 0.
+nodeSpread <- function(nodes, y, node) {
+  centred <- y - mean(y)
+  at <- match(node, nodes$node)
+  rows <- tabulate(at, nrow(nodes))
+  sums <- squares <- numeric(nrow(nodes))
+  sums[sort(unique(at))] <- tapply(centred, at, sum)
+  squares[sort(unique(at))] <- tapply(centred^2, at, sum)
+  # The rows of a leaf are also those of every node above it
+  for (k in which(nodes$leaf)) {
+    above <- match(nodes$parent[k], nodes$node)
+    while (!is.na(above)) {
+      rows[above] <- rows[above] + rows[k]
+      sums[above] <- sums[above] + sums[k]
+      squares[above] <- squares[above] + squares[k]
+      above <- match(nodes$parent[above], nodes$node)
+    }
+  }
+  variance <- ifelse(rows > 1, (squares - sums^2 / pmax(rows, 1)) / pmax(rows - 1, 1), 0)
+  sqrt(pmax(variance, 0))
 }
