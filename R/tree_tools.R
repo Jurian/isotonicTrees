@@ -233,6 +233,14 @@ print.isotonicTree <- function(x, ...) {
         cat("Calibrated: ", paste(quantileColumns(x), collapse = ", "), " moved by ",
             paste(format(signif(coverage$shift, 3)), collapse = ", "), "\n", sep = "")
       }
+      # How evenly the moved quantiles hold over the data
+      if (!is.null(selection$coverageByThird)) {
+        thirds <- selection$coverageByThird
+        shares <- if (last > 1) thirds$inside else thirds[[quantileColumns(x)]]
+        cat("After calibration ",
+            if (last > 1) paste0("from ", quantileColumns(x)[1], " to ", quantileColumns(x)[last]) else paste0("at or below ", quantileColumns(x)),
+            ", low to high third of the predictions: ", paste(format(round(shares, 2), nsmall = 2), collapse = ", "), "\n", sep = "")
+      }
     }
   }
   cat("\n")

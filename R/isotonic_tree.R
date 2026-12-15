@@ -160,6 +160,16 @@
 #' the quantiles of the training data, which are also in the columns `fit_q*`
 #' of a calibrated tree.
 #'
+#' The calibration makes the quantiles hold over all rows together. The print
+#' of a calibrated tree, and `control$prune$coverageByThird`, show how the
+#' left-out responses lay for the third of the rows with the low, the middle
+#' and the high predictions. An interval that holds clearly more of the
+#' responses in one third than in another points to a spread of the response
+#' that changes over the data. Two things can help then. The pinball criterion
+#' of [quantileOptions()] lets the splits separate observations with a small
+#' spread from those with a large one. A tree for a transformed response such
+#' as `log(y)`, described below, suits a spread that grows with the level.
+#'
 #' A quantile carries over under an increasing transformation of the
 #' response: the quantile of `log(y)` in a leaf is the logarithm of the
 #' quantile of `y`, so the quantiles of a tree for `log(y)` become quantiles

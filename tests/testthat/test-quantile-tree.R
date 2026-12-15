@@ -482,7 +482,24 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   expect_identical(predict(tree, data$X), q[, "q50"])
   expect_identical(predict(tree, data$X, type = "node"), predict(plain, data$X, type = "node"))
 
+  # How the moved quantiles hold per third of the rows, from low to high predictions
+  thirds <- prune$coverageByThird
+  expect_identical(names(thirds), c("third", "rows", columns, "inside"))
+  expect_identical(thirds$third, c("low", "middle", "high"))
+  expect_identical(sum(thirds$rows), n)
+  expect_null(plain$control$prune$coverageByThird)
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  leaves <- leaves[order(leaves$value), ]
+  third <- (pmin(floor((cumsum(leaves$n) - leaves$n / 2) / n * 3), 2) + 1)[match(predict(tree, data$X, type = "node"), leaves$node)]
+  moved <- left + rep(shift, each = n)
+  for (g in 1:3) {
+    expect_identical(thirds$rows[g], sum(third == g))
+    expect_equal(thirds$q90[g], mean(data$y[third == g] <= moved[third == g, 3]))
+    expect_equal(thirds$inside[g], mean(data$y[third == g] >= moved[third == g, 1] & data$y[third == g] <= moved[third == g, 3]))
+  }
+
   shown <- capture.output(print(tree))
+  expect_true(any(grepl("After calibration from q10 to q90, low to high third of the predictions: ", shown, fixed = TRUE)))
   expect_true(any(grepl("Calibrated: q10, q50, q90 moved by ", shown, fixed = TRUE)))
   expect_true(any(grepl("at or below q10, q50, q90 before calibration: ", shown, fixed = TRUE)))
   expect_identical(grep("Relabelled leaves", shown, value = TRUE), grep("Relabelled leaves", capture.output(print(plain)), value = TRUE))
@@ -492,6 +509,8 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   high <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(0.9, calibrate = TRUE))
   expect_identical(high$nodes$q90, high$nodes$fit_q90 + high$control$prune$coverage$shift)
   expect_identical(high$nodes$value, high$nodes$q90)
+  expect_identical(names(high$control$prune$coverageByThird), c("third", "rows", "q90"))
+  expect_true(any(grepl("After calibration at or below q90, low to high third of the predictions: ", capture.output(print(high)), fixed = TRUE)))
 })
 
 test_that("levels that cross after calibration are set to the one closer to the main level", {

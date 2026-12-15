@@ -237,7 +237,16 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   two levels is `atOrBelow` of the higher level minus `below` of the lower.
 #'   With `calibrate = TRUE` the list holds `calibrated`, which is `TRUE`, and
 #'   `coverage` has the column `shift`; the shares are those from before the
-#'   shift.
+#'   shift. A calibrated tree also holds `coverageByThird`, which shows how
+#'   evenly the moved quantiles hold over the data. Its three rows are the
+#'   thirds of the rows with the `low`, `middle` and `high` predictions, formed
+#'   from whole leaves in the order of their main quantile. Per third it gives
+#'   the number of `rows`, per level the share of the left-out responses at or
+#'   below the moved quantile, and for several levels the share `inside` the
+#'   interval from the lowest to the highest level. The move makes these shares
+#'   right over all rows together. Thirds that differ much show a spread of the
+#'   response that changes over the data in a way that one move per level
+#'   cannot follow; see the section on quantiles of [isotonicTree()].
 #' @seealso [pruneSequence()], [isotonicTree()]
 #' @examples
 #' # The volume of a tree increases with its girth and its height
@@ -362,6 +371,36 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   if (calibrate) {
     left <- cvLeftOutQuantiles(X, fold, at[selected], cv$trees)
     result <- calibrateQuantiles(result, y - left)
+    moved <- left + rep(result$control$prune$coverage$shift, each = n)
+    result$control$prune$coverageByThird <- coverageByThird(result, y, moved, stats::predict(result, X, type = "node"))
+  }
+  result
+}
+
+# How the calibrated quantiles did on the left-out rows in three parts of the
+# data. The leaves are put in the order of their main quantile and cut into
+# thirds of the rows, where a leaf goes to the third that holds the middle of
+# its rows. quantiles holds per row and per level the calibrated quantile that
+# the tree of the other parts predicted, node the leaf of every row. Returned
+# per third: its number of rows, per level the share of its responses at or
+# below the quantile and, for several levels, the share inside the interval
+# from the lowest to the highest level. A third without rows has NA.
+coverageByThird <- function(tree, y, quantiles, node) {
+  columns <- quantileColumns(tree)
+  leaves <- tree$nodes[tree$nodes$leaf, ]
+  leaves <- leaves[order(leaves$value), ]
+  middle <- (cumsum(leaves$n) - leaves$n / 2) / sum(leaves$n)
+  third <- factor((pmin(floor(middle * 3), 2) + 1)[match(node, leaves$node)], levels = 1:3)
+  share <- function(holds) {
+    unname(vapply(split(holds, third), function(part) if (length(part) == 0) NA_real_ else mean(part), numeric(1)))
+  }
+  result <- data.frame(third = c("low", "middle", "high"), rows = as.integer(table(third)))
+  for (j in seq_along(columns)) {
+    result[[columns[j]]] <- share(y <= quantiles[, j])
+  }
+  last <- length(columns)
+  if (last > 1) {
+    result$inside <- share(y >= quantiles[, 1] & y <= quantiles[, last])
   }
   result
 }
