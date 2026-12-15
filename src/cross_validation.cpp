@@ -540,7 +540,8 @@ Rcpp::List cvErrors(
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0,
     const Rcpp::RObject &quantiles = R_NilValue,
-    const std::string &criterion = "squaredError") {
+    const std::string &criterion = "squaredError",
+    const bool keepTrees = false) {
 
   const bool regression = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
   if (!Rf_isFactor(y) && !regression) {
@@ -605,6 +606,9 @@ Rcpp::List cvErrors(
   Rcpp::IntegerMatrix below(nSteps, percents.size());
   Rcpp::IntegerMatrix atOrBelow(nSteps, percents.size());
 
+  // The tree and the pruning sequence of every part, when they are kept
+  Rcpp::List trees(keepTrees ? nFolds : 0);
+
   for (int v = 1; v <= nFolds; v++) {
 
     std::vector<size_t> in;
@@ -630,6 +634,10 @@ Rcpp::List cvErrors(
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 
     SequenceTree steps(tree, sequence["pruneAlpha"], sequence["alpha"], solver, direct);
+    if (keepTrees) {
+      trees[v - 1] = Rcpp::List::create(Rcpp::Named("tree") = tree, Rcpp::Named("pruneAlpha") = sequence["pruneAlpha"],
+                                        Rcpp::Named("alpha") = sequence["alpha"]);
+    }
 
     for (R_xlen_t s = 0; s < nSteps; s++) {
       Rcpp::checkUserInterrupt();
@@ -682,79 +690,63 @@ Rcpp::List cvErrors(
     result["below"] = below;
     result["atOrBelow"] = atOrBelow;
   }
+  if (keepTrees) result["trees"] = trees;
   return result;
 }
 
 // [[Rcpp::export]]
 Rcpp::NumericMatrix cvLeftOutQuantiles(
     const Rcpp::DataFrame &X,
-    const Rcpp::NumericVector &y,
     const Rcpp::IntegerVector &fold,
-    const Rcpp::LogicalVector &monotoneCols,
-    const double minLeafSize,
     const double at,
-    const Rcpp::RObject &maxDepth,
-    const double minImprovement,
-    const Rcpp::RObject &quantiles,
-    const std::string &criterion) {
+    const Rcpp::List &trees) {
 
-  const size_t leafSize = checkGrowArguments(X, y.length(), monotoneCols, minLeafSize);
-  const double depth = checkStoppingRules(maxDepth, minImprovement);
-  const std::vector<int> percents = quantilesPercents(quantiles);
-  if (percents.empty()) {
-    Rcpp::stop("The left-out quantiles need quantile levels in quantiles.");
-  }
-  const bool pinballSplits = pinballCriterion(criterion, percents);
   const R_xlen_t nRows = X.nrow();
-
   if (fold.length() != nRows) {
     Rcpp::stop("fold must have one element per row of X.");
   }
-  int nFolds = 0;
   for (const int part : fold) {
-    if (part == NA_INTEGER || part < 1) Rcpp::stop("fold must hold whole numbers of at least 1.");
-    nFolds = std::max(nFolds, part);
-  }
-  for (const double value : y) {
-    if (!R_FINITE(value)) Rcpp::stop("y must not contain missing or infinite values.");
+    if (part == NA_INTEGER || part < 1 || part > trees.length()) {
+      Rcpp::stop("fold must name the parts that the trees were kept for.");
+    }
   }
 
-  const SortedColumns sortedColumns(X, monotoneCols);
   const Rcpp::RObject solver = R_NilValue;
+  Rcpp::NumericMatrix result;
+  bool sized = false;
 
-  Rcpp::NumericMatrix result(nRows, percents.size());
-  std::fill(result.begin(), result.end(), NA_REAL);
-
-  for (int v = 1; v <= nFolds; v++) {
+  for (int v = 1; v <= trees.length(); v++) {
     Rcpp::checkUserInterrupt();
 
-    std::vector<size_t> in;
     std::vector<size_t> out;
     for (R_xlen_t row = 0; row < nRows; row++) {
-      if (fold[row] == v) {
-        out.push_back(row);
-      } else {
-        in.push_back(row);
-      }
+      if (fold[row] == v) out.push_back(row);
     }
     if (out.empty()) continue;
-    if (in.empty()) {
-      Rcpp::stop("Every part of the cross-validation must leave rows to grow a tree on.");
-    }
+
+    const Rcpp::RObject kept = trees[v - 1];
+    if (kept.isNULL()) Rcpp::stop("The tree of a part with rows was not kept.");
+    const Rcpp::List part(kept);
+    const Rcpp::List tree = part["tree"];
 
     // As in cvErrors(), for a single complexity
-    const Rcpp::List tree =
-      growRegressionTree(X, y, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents, pinballSplits);
-    const Rcpp::List sequence = pruningSequenceRegression(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
-
-    SequenceTree steps(tree, sequence["pruneAlpha"], sequence["alpha"], solver, true);
+    SequenceTree steps(tree, part["pruneAlpha"], part["alpha"], solver, true);
+    if (steps.percents.empty()) Rcpp::stop("The trees of the parts must be trees for quantiles.");
+    if (!sized) {
+      result = Rcpp::NumericMatrix(nRows, steps.percents.size());
+      std::fill(result.begin(), result.end(), NA_REAL);
+      sized = true;
+    }
+    if (static_cast<size_t>(result.ncol()) != steps.percents.size()) {
+      Rcpp::stop("The trees of the parts must have the same quantile levels.");
+    }
     steps.cutBack(at);
 
     for (size_t i = 0; i < out.size(); i++) {
       const int leaf = steps.leafOf[leafRow[i]];
       if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
-      for (size_t j = 0; j < percents.size(); j++) {
+      for (R_xlen_t j = 0; j < result.ncol(); j++) {
         result(out[i], j) = steps.quantileOf[j][leaf];
       }
     }
@@ -762,7 +754,6 @@ Rcpp::NumericMatrix cvLeftOutQuantiles(
 
   return result;
 }
-
 // [[Rcpp::export]]
 Rcpp::List sequenceTable(
     const Rcpp::List &tree,

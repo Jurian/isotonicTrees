@@ -436,7 +436,12 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
     part <- pruneSequence(regressionTree(data$X[!out, ], data$y[!out], data$monotone, 5, quantiles = levels))
     left[out, ] <- predict(ict(pruneTree(part, at)), data$X[out, ], type = "quantile")
   }
-  expect_identical(cvLeftOutQuantiles(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, 0, levels, "squaredError"), left)
+  kept <- cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels, "squaredError", TRUE)
+  expect_length(kept$trees, prune$folds)
+  expect_identical(cvLeftOutQuantiles(data$X, prune$fold, at, kept$trees), left)
+  expect_null(cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels)$trees)
+  expect_error(cvLeftOutQuantiles(data$X, prune$fold, at, kept$trees[1:3]), "parts that the trees were kept for")
+  expect_error(cvLeftOutQuantiles(data$X, prune$fold[-1], at, kept$trees), "one element per row")
   n <- length(data$y)
   residuals <- data$y - left
   shift <- c(sort(residuals[, 1])[floor(0.1 * (n + 1))], sort(residuals[, 2])[ceiling(0.5 * n)], sort(residuals[, 3])[ceiling(0.9 * (n + 1))])

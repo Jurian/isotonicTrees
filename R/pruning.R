@@ -304,7 +304,7 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   criterion <- if (is.null(tree$control$criterion)) "squaredError" else tree$control$criterion
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
                  if (is.function(solver)) solver else NULL, ictMethod == "direct",
-                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion)
+                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of
@@ -359,10 +359,9 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
     )
   }
   # The quantiles are moved by what the left-out rows of the selected step
-  # show, which takes the trees of the parts once more for that step
+  # show, for which the cross-validation kept the trees of the parts
   if (calibrate) {
-    left <- cvLeftOutQuantiles(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at[selected],
-                               tree$control$maxDepth, minImprovement, tree$quantiles, criterion)
+    left <- cvLeftOutQuantiles(X, fold, at[selected], cv$trees)
     result <- calibrateQuantiles(result, y - left)
   }
   result

@@ -427,6 +427,8 @@ private:
  *   loss as a share of the range of the response, averaged over the levels,
  *   and `scale` is to be applied once.
  * @param criterion The split criterion of the trees, as for regressionTree().
+ * @param keepTrees Whether the result holds the tree of every part, for
+ *   cvLeftOutQuantiles().
  * @return A list with, per complexity in `at`, `total`, the sum of the errors
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a
@@ -434,7 +436,10 @@ private:
  *   by whose square the errors were divided. For trees for quantiles also
  *   `below` and `atOrBelow`, matrices with a row per complexity and a column
  *   per level: the number of left-out rows whose response lies below the
- *   quantile of their leaf, and at or below it.
+ *   quantile of their leaf, and at or below it. With `keepTrees` also
+ *   `trees`, a list with one element per part: a list with the `tree` that
+ *   was grown on the rows of the other parts and the `pruneAlpha` and
+ *   `alpha` of its pruning sequence, or `NULL` for a part without rows.
  */
 Rcpp::List cvErrors(
     const Rcpp::DataFrame &X,
@@ -448,44 +453,33 @@ Rcpp::List cvErrors(
     const Rcpp::RObject &maxDepth,
     const double minImprovement,
     const Rcpp::RObject &quantiles,
-    const std::string &criterion);
+    const std::string &criterion,
+    const bool keepTrees);
 
 /**
  * @brief Compute the quantiles that the trees of a cross-validation predict for their left-out rows.
  *
  * The work of cvErrors() for trees for quantiles and a single complexity,
- * with the predictions in the place of their errors: for every part a tree is
- * grown on the rows of the other parts, cut back at the complexity and made
- * monotone by ICT, and the rows of the part receive the quantiles of the leaf
- * that they fall in. selectTree() in R calibrates the quantiles of the
- * selected tree with them.
+ * with the predictions in the place of their errors: the tree of every part,
+ * as cvErrors() kept it, is cut back at the complexity and made monotone by
+ * ICT, and the rows of the part receive the quantiles of the leaf that they
+ * fall in. selectTree() in R calibrates the quantiles of the selected tree
+ * with them.
  *
- * @param X A data frame with the features, as for regressionTree().
- * @param y The numeric response, one finite value per row of `X`.
- * @param fold The part of every row, a whole number of at least 1.
- * @param monotoneCols Which features are monotone, one element per column of `X`.
- * @param minLeafSize The minimum number of rows in a leaf.
+ * @param X The data frame with the features that was given to cvErrors().
+ * @param fold The part of every row, as it was given to cvErrors().
  * @param at The complexity at which the tree of every part is cut back.
  *   Infinity selects the last step.
- * @param maxDepth The largest depth of a node of the trees, as for cvErrors().
- * @param minImprovement The smallest improvement of a split, as for cvErrors().
- * @param quantiles The quantile levels of the trees, at least one.
- * @param criterion The split criterion of the trees, as for regressionTree().
+ * @param trees The element `trees` of the result of cvErrors() with
+ *   `keepTrees`.
  * @return A matrix with a row per row of `X` and a column per level, in
  *   increasing order of the levels.
  */
 Rcpp::NumericMatrix cvLeftOutQuantiles(
     const Rcpp::DataFrame &X,
-    const Rcpp::NumericVector &y,
     const Rcpp::IntegerVector &fold,
-    const Rcpp::LogicalVector &monotoneCols,
-    const double minLeafSize,
     const double at,
-    const Rcpp::RObject &maxDepth,
-    const double minImprovement,
-    const Rcpp::RObject &quantiles,
-    const std::string &criterion);
-
+    const Rcpp::List &trees);
 /**
  * @brief Describe the monotone tree of every step of a pruning sequence.
  *

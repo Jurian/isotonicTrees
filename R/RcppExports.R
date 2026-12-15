@@ -87,12 +87,12 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE,
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError") {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees)
 }
 
-cvLeftOutQuantiles <- function(X, y, fold, monotoneCols, minLeafSize, at, maxDepth, minImprovement, quantiles, criterion) {
-    .Call(`_isotonicTrees_cvLeftOutQuantiles`, X, y, fold, monotoneCols, minLeafSize, at, maxDepth, minImprovement, quantiles, criterion)
+cvLeftOutQuantiles <- function(X, fold, at, trees) {
+    .Call(`_isotonicTrees_cvLeftOutQuantiles`, X, fold, at, trees)
 }
 
 sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
