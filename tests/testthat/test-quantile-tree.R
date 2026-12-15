@@ -347,7 +347,7 @@ test_that("the selected tree reports the share of left-out responses at or below
   data <- quantileData(400, 101)
   levels <- c(0.1, 0.5, 0.9)
   set.seed(4)
-  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels)
+  tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels, calibrate = FALSE)
   prune <- tree$control$prune
   expect_identical(names(prune$coverage), c("level", "below", "atOrBelow"))
   expect_identical(prune$coverage$level, levels)
@@ -373,7 +373,7 @@ test_that("the selected tree reports the share of left-out responses at or below
                 fixed = TRUE)
 
   set.seed(4)
-  median <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = 0.5)
+  median <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = 0.5, calibrate = FALSE)
   expect_identical(nrow(median$control$prune$coverage), 1L)
   expect_output(print(median), "Left-out responses at or below q50: ")
   expect_false(any(grepl("Left-out responses from", capture.output(print(median)))))
@@ -413,9 +413,22 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   levels <- c(0.1, 0.5, 0.9)
   columns <- c("q10", "q50", "q90")
   set.seed(6)
-  plain <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels)
+  plain <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels, calibrate = FALSE)
   set.seed(6)
   tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels, calibrate = TRUE)
+
+  # A tree for quantiles that is selected by cross-validation is calibrated
+  # without a statement, and other trees are left as they are
+  set.seed(6)
+  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels), tree)
+  set.seed(6)
+  expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y), tree)
+  set.seed(6)
+  expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y,
+                              calibrate = FALSE), plain)
+  expect_null(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels, prune = "none")$nodes$fit_q10)
+  set.seed(6)
+  expect_null(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5)$control$prune$calibrated)
   prune <- tree$control$prune
   expect_true(prune$calibrated)
   expect_null(plain$control$prune$calibrated)
@@ -499,10 +512,10 @@ test_that("calibrate is refused where it cannot work", {
   expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, calibrate = TRUE), "needs quantile levels")
   expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = TRUE, prune = "none"),
                "needs the cross-validation")
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = NA), "TRUE or FALSE")
+  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = NA), "TRUE, FALSE or NULL")
   sequence <- pruneSequence(regressionTree(data$X, data$y, data$monotone, 5))
   expect_error(selectTree(sequence, data$X, data$y, calibrate = TRUE), "needs a tree for quantiles")
-  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE or FALSE")
+  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE, FALSE or NULL")
 })
 
 test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
@@ -537,4 +550,13 @@ test_that("the quantiles of a tree for the logarithm of the response are the log
   expect_gt(sum(plain$nodes$leaf & plain$nodes$q50 != plain$nodes$grown_q50), 0)
 
   expect_equal(exp(predict(logged, X, type = "quantile")), predict(plain, X, type = "quantile"))
+})
+test_that("the partition of a tree for quantiles draws with the range of the levels", {
+  set.seed(51)
+  X <- data.frame(a = runif(200), b = runif(200))
+  y <- X$a + X$b + rnorm(200, sd = 0.3)
+  for (levels in list(0.5, c(0.1, 0.5, 0.9))) {
+    tree <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = levels)
+    expect_identical(conditionsOf(drawQuietly(plot(tree, type = "partition", X = X, y = y))), character(0))
+  }
 })

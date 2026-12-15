@@ -140,7 +140,7 @@ test_that("isotonicTree() grows on the pinball loss when asked", {
   set.seed(9)
   calibrated <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels, criterion = "pinball",
                              calibrate = TRUE)
-  expect_identical(calibrated$nodes$fit_q90, tree$nodes$q90)
+  expect_identical(calibrated, tree)
   set.seed(9)
   squared <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 6, quantiles = levels)
   set.seed(9)

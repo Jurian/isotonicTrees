@@ -43,7 +43,9 @@ see \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}.
 For a regression tree the observations and the leaves share one scale, from
 light for the lowest value to dark for the highest. An observation is a
 circle filled with the colour of its response, and a leaf is tinted with
-the colour of its fitted value.
+the colour of its fitted value. A leaf of a tree for several quantile
+levels is tinted with its main level and shows its lowest and its highest
+level below its node number.
 }
 \examples{
 # The volume of a tree increases with its girth and its height

@@ -153,8 +153,10 @@
 #' hold fewer new responses than the levels say. `isotonicTree()` gives a hint
 #' when `minLeafSize` allows such leaves, and after cross-validation the tree
 #' reports in `control$prune$coverage`, and in its print, how often the
-#' left-out responses lay at or below every quantile. `calibrate = TRUE` moves
-#' every level by what those left-out responses show.
+#' left-out responses lay at or below every quantile. The quantiles are
+#' therefore calibrated by default: every level is moved by what those
+#' left-out responses show. `calibrate = FALSE` keeps the quantiles of the
+#' training data, which are also in the columns `fit_q*` of a calibrated tree.
 #'
 #' A quantile carries over under an increasing transformation of the
 #' response: the quantile of `log(y)` in a leaf is the logarithm of the
@@ -224,7 +226,8 @@
 #'   are moved so that they hold on the left-out rows of the
 #'   cross-validation, as described for [selectTree()]. An interval between
 #'   two levels then holds about the share of new responses that the levels
-#'   say, where it holds fewer without.
+#'   say, where it holds fewer without. The default `NULL` calibrates such a
+#'   tree and leaves every other tree as it is.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree.
 #' @param folds,se The number of parts for the cross-validation and the number
@@ -283,7 +286,7 @@ isotonicTree <- function(x, ...) {
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 criterion = c("squaredError", "pinball"), calibrate = FALSE,
+                                 criterion = c("squaredError", "pinball"), calibrate = NULL,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -312,8 +315,12 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     stop("criterion = \"pinball\" needs quantile levels in quantiles: it chooses the splits of a tree for quantiles.",
          call. = FALSE)
   }
+  # Without a statement the quantiles are calibrated whenever they can be
+  if (is.null(calibrate)) {
+    calibrate <- !is.null(quantiles) && prune == "cv" && rows >= 2
+  }
   if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
-    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
+    stop("calibrate must be TRUE, FALSE or NULL.", call. = FALSE)
   }
   if (calibrate && is.null(quantiles)) {
     stop("calibrate needs quantile levels in quantiles.", call. = FALSE)
@@ -354,7 +361,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 criterion = c("squaredError", "pinball"), calibrate = FALSE,
+                                 criterion = c("squaredError", "pinball"), calibrate = NULL,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {

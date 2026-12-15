@@ -12,7 +12,7 @@ selectTree(
   se = 0,
   solver = "maxflow",
   ictMethod = c("direct", "original"),
-  calibrate = FALSE
+  calibrate = NULL
 )
 }
 \arguments{
@@ -39,7 +39,8 @@ regression tree.}
 
 \item{calibrate}{For a tree for quantiles: whether the quantiles of the
 selected tree are moved so that they hold on the left-out rows of the
-cross-validation. See the section on calibration.}
+cross-validation. The default \code{NULL} does so for a tree for quantiles.
+See the section on calibration.}
 }
 \value{
 The selected tree after \code{\link[=ict]{ict()}}. Its element \code{control$prune} is a
@@ -98,7 +99,7 @@ random number generator. Call \code{\link[=set.seed]{set.seed()}} first for a re
 
 The quantiles of a tree describe the data that it was grown on, and new
 responses fall beyond them more often than their levels say, the more so
-the smaller the leaves. With \code{calibrate = TRUE} every level is moved by one
+the smaller the leaves. With calibration every level is moved by one
 number, the same for all nodes. For every row the response is compared
 with the quantile that the tree of the other parts predicted at the
 selected step, and the level is moved by the quantile of those differences

@@ -432,7 +432,9 @@ violationCounts <- function(tree) {
 #' For a regression tree the observations and the leaves share one scale, from
 #' light for the lowest value to dark for the highest. An observation is a
 #' circle filled with the colour of its response, and a leaf is tinted with
-#' the colour of its fitted value.
+#' the colour of its fitted value. A leaf of a tree for several quantile
+#' levels is tinted with its main level and shows its lowest and its highest
+#' level below its node number.
 #'
 #' @param tree A tree on exactly two numeric features, returned by
 #'   [isotonicTree()], [classificationTree()], [regressionTree()] or one of
@@ -564,6 +566,14 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   # recorded and runs again on every redraw. Otherwise the white copies drift
   # apart from the text when the plot is enlarged.
   labels <- ifelse(marked, paste0(leaves$node, " (", pairCount, ")"), leaves$node)
+
+  # A leaf of a tree for several quantile levels adds its lowest and its
+  # highest level on a second line. Its tint shows its main level.
+  levelColumns <- quantileColumns(tree)
+  if (length(levelColumns) > 1) {
+    labels <- paste0(labels, "\n", formatValues(leaves[[levelColumns[1]]]), " to ",
+                     formatValues(leaves[[levelColumns[length(levelColumns)]]]))
+  }
   recordGraphics(
     {
       cx <- (x0 + x1) / 2
