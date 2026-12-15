@@ -196,8 +196,8 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   regression tree.
 #' @param calibrate For a tree for quantiles: whether the quantiles of the
 #'   selected tree are moved so that they hold on the left-out rows of the
-#'   cross-validation. The default `NULL` does so for a tree for quantiles.
-#'   See the section on calibration.
+#'   cross-validation. Not used for any other tree. See the section on
+#'   calibration.
 #' @section Calibration:
 #' The quantiles of a tree describe the data that it was grown on, and new
 #' responses fall beyond them more often than their levels say, the more so
@@ -249,7 +249,7 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' selectTree(pruneSequence(grown), X, volume, folds = 5)
 #' @export
 selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", ictMethod = c("direct", "original"),
-                       calibrate = NULL) {
+                       calibrate = TRUE) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }
@@ -276,16 +276,11 @@ selectTree <- function(sequence, X, y, folds = 10, se = 0, solver = "maxflow", i
   if (!is.numeric(se) || length(se) != 1 || is.na(se) || se < 0) {
     stop("se must be a single number of at least 0.", call. = FALSE)
   }
-  # Without a statement the quantiles of a tree for quantiles are calibrated
-  if (is.null(calibrate)) {
-    calibrate <- !is.null(sequence$tree$quantiles)
-  }
   if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
-    stop("calibrate must be TRUE, FALSE or NULL.", call. = FALSE)
+    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
   }
-  if (calibrate && is.null(tree$quantiles)) {
-    stop("calibrate needs a tree for quantiles, grown with the argument quantiles.", call. = FALSE)
-  }
+  # Only a tree for quantiles has quantiles to calibrate
+  calibrate <- calibrate && !is.null(tree$quantiles)
 
   steps <- sequence$steps
   nSteps <- nrow(steps)

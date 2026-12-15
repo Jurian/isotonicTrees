@@ -507,17 +507,26 @@ test_that("levels that cross after calibration are set to the one closer to the 
   expect_true(isMonotone(moved))
 })
 
-test_that("calibrate is refused where it cannot work", {
+test_that("calibrate is not used where there is nothing to calibrate", {
   data <- quantileData(200, 131)
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, calibrate = TRUE), "needs quantile levels")
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = TRUE, prune = "none"),
-               "needs the cross-validation")
-  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = NA), "TRUE, FALSE or NULL")
+  set.seed(8)
+  mean <- isotonicTree(data$X, data$y, monotone = data$monotone, calibrate = FALSE)
+  set.seed(8)
+  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, calibrate = TRUE), mean)
+  expect_null(mean$control$prune$calibrated)
+  grown <- isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = TRUE, prune = "none")
+  expect_identical(grown, isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = FALSE, prune = "none"))
+  expect_null(grown$nodes$fit_q50)
   sequence <- pruneSequence(regressionTree(data$X, data$y, data$monotone, 5))
-  expect_error(selectTree(sequence, data$X, data$y, calibrate = TRUE), "needs a tree for quantiles")
-  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE, FALSE or NULL")
-})
+  set.seed(8)
+  selected <- selectTree(sequence, data$X, data$y, calibrate = TRUE)
+  set.seed(8)
+  expect_identical(selectTree(sequence, data$X, data$y, calibrate = FALSE), selected)
 
+  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = NA), "TRUE or FALSE")
+  expect_error(isotonicTree(data$X, data$y, monotone = data$monotone, quantiles = 0.5, calibrate = NULL), "TRUE or FALSE")
+  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE or FALSE")
+})
 test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
   set.seed(31)
   n <- 300

@@ -18,7 +18,7 @@ isotonicTree(x, ...)
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
   criterion = c("squaredError", "pinball"),
-  calibrate = NULL,
+  calibrate = TRUE,
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -38,7 +38,7 @@ isotonicTree(x, ...)
   type = c("auto", "classification", "regression"),
   quantiles = NULL,
   criterion = c("squaredError", "pinball"),
-  calibrate = NULL,
+  calibrate = TRUE,
   prune = c("cv", "none"),
   folds = 10,
   se = 0,
@@ -96,8 +96,7 @@ matters.}
 are moved so that they hold on the left-out rows of the
 cross-validation, as described for \code{\link[=selectTree]{selectTree()}}. An interval between
 two levels then holds about the share of new responses that the levels
-say, where it holds fewer without. The default \code{NULL} calibrates such a
-tree and leaves every other tree as it is.}
+say, where it holds fewer without. Not used for any other tree.}
 
 \item{prune}{\code{"cv"} to select the size of the tree by cross-validation, or
 \code{"none"} to keep the grown tree.}

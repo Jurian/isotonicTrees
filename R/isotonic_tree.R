@@ -226,8 +226,7 @@
 #'   are moved so that they hold on the left-out rows of the
 #'   cross-validation, as described for [selectTree()]. An interval between
 #'   two levels then holds about the share of new responses that the levels
-#'   say, where it holds fewer without. The default `NULL` calibrates such a
-#'   tree and leaves every other tree as it is.
+#'   say, where it holds fewer without. Not used for any other tree.
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree.
 #' @param folds,se The number of parts for the cross-validation and the number
@@ -286,7 +285,7 @@ isotonicTree <- function(x, ...) {
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 criterion = c("squaredError", "pinball"), calibrate = NULL,
+                                 criterion = c("squaredError", "pinball"), calibrate = TRUE,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {
@@ -315,18 +314,8 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     stop("criterion = \"pinball\" needs quantile levels in quantiles: it chooses the splits of a tree for quantiles.",
          call. = FALSE)
   }
-  # Without a statement the quantiles are calibrated whenever they can be
-  if (is.null(calibrate)) {
-    calibrate <- !is.null(quantiles) && prune == "cv" && rows >= 2
-  }
   if (!isTRUE(calibrate) && !isFALSE(calibrate)) {
-    stop("calibrate must be TRUE, FALSE or NULL.", call. = FALSE)
-  }
-  if (calibrate && is.null(quantiles)) {
-    stop("calibrate needs quantile levels in quantiles.", call. = FALSE)
-  }
-  if (calibrate && (prune == "none" || rows < 2)) {
-    stop("calibrate needs the cross-validation of prune = \"cv\", since it uses the left-out rows.", call. = FALSE)
+    stop("calibrate must be TRUE or FALSE.", call. = FALSE)
   }
 
   # The hints of this call are given together, before the tree is grown
@@ -361,7 +350,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 criterion = c("squaredError", "pinball"), calibrate = NULL,
+                                 criterion = c("squaredError", "pinball"), calibrate = TRUE,
                                  prune = c("cv", "none"),
                                  folds = 10, se = 0, solver = "maxflow", verbose = FALSE,
                                  ictMethod = c("direct", "original"), ...) {

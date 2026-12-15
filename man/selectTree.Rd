@@ -12,7 +12,7 @@ selectTree(
   se = 0,
   solver = "maxflow",
   ictMethod = c("direct", "original"),
-  calibrate = NULL
+  calibrate = TRUE
 )
 }
 \arguments{
@@ -39,8 +39,8 @@ regression tree.}
 
 \item{calibrate}{For a tree for quantiles: whether the quantiles of the
 selected tree are moved so that they hold on the left-out rows of the
-cross-validation. The default \code{NULL} does so for a tree for quantiles.
-See the section on calibration.}
+cross-validation. Not used for any other tree. See the section on
+calibration.}
 }
 \value{
 The selected tree after \code{\link[=ict]{ict()}}. Its element \code{control$prune} is a
