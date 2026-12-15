@@ -504,3 +504,21 @@ test_that("calibrate is refused where it cannot work", {
   expect_error(selectTree(sequence, data$X, data$y, calibrate = TRUE), "needs a tree for quantiles")
   expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "TRUE or FALSE")
 })
+
+test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
+  set.seed(31)
+  n <- 300
+  X <- data.frame(a = runif(n), b = runif(n))
+  y <- X$a + X$b + rnorm(n, sd = 0.3)
+
+  one <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = 0.5)
+  several <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = c(0.1, 0.5, 0.9))
+  outer <- regressionTree(X, y, c(TRUE, TRUE), 20, quantiles = c(0.1, 0.9))
+  calibrated <- isotonicTree(X, y, minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9), calibrate = TRUE)
+  stump <- regressionTree(X, y, c(TRUE, TRUE), 20, maxDepth = 0, quantiles = c(0.1, 0.5, 0.9))
+
+  for (tree in list(one, several, outer, calibrated, stump, ict(several))) {
+    expect_identical(conditionsOf(drawQuietly(plot(tree))), character(0))
+    expect_identical(drawQuietly(plot(tree)), tree)
+  }
+})

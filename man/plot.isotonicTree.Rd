@@ -60,6 +60,13 @@ A leaf of a regression tree shows its fitted value in the place of a label
 and is tinted on a scale from light for the lowest leaf value to dark for
 the highest. The legend gives a few values along that scale.
 
+A leaf of a tree for quantiles shows the quantile of its main level. With
+several levels it also shows the lowest and the highest level, and a panel
+below the diagram draws the quantiles of every leaf on one scale: a line
+from its lowest to its highest level, a dash at every level between and a
+point at the main level, under the leaf that they belong to. The quantiles
+are the calibrated ones for a tree that was calibrated.
+
 A tree on exactly two numeric features can also be drawn as a partition of
 the scatterplot of its data, with \code{type = "partition"}. The tree does not
 store the data it was grown on, so \code{X} and \code{y} have to be passed. That plot

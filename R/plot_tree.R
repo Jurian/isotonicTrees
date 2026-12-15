@@ -15,6 +15,13 @@
 #' and is tinted on a scale from light for the lowest leaf value to dark for
 #' the highest. The legend gives a few values along that scale.
 #'
+#' A leaf of a tree for quantiles shows the quantile of its main level. With
+#' several levels it also shows the lowest and the highest level, and a panel
+#' below the diagram draws the quantiles of every leaf on one scale: a line
+#' from its lowest to its highest level, a dash at every level between and a
+#' point at the main level, under the leaf that they belong to. The quantiles
+#' are the calibrated ones for a tree that was calibrated.
+#'
 #' A tree on exactly two numeric features can also be drawn as a partition of
 #' the scatterplot of its data, with `type = "partition"`. The tree does not
 #' store the data it was grown on, so `X` and `y` have to be passed. That plot
@@ -48,7 +55,7 @@
 #' @param ... Further arguments for [plotPartition()] when
 #'   `type = "partition"`, such as `corners`. Not used for the diagram.
 #' @return The tree, invisibly.
-#' @importFrom graphics abline axis lines mtext segments title
+#' @importFrom graphics abline axis lines mtext points segments text title
 #' @importFrom grDevices col2rgb colorRamp rgb
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
@@ -94,19 +101,32 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   nLeaves <- sum(nodes$leaf)
 
   # Leaves whose label differs from the label they had after growing. In a
-  # regression tree the fitted value is the label.
+  # regression tree the fitted value is the label. The quantile of a tree for
+  # quantiles is compared as it was before any calibration.
   current <- if (regression) nodes$value else nodes$label
   grown <- if (regression) nodes$grownValue else nodes$grownLabel
+  levelColumns <- quantileColumns(x)
+  if (!is.null(levelColumns)) {
+    mainColumn <- mainQuantileColumn(x)
+    fitted <- nodes[[paste0("fit_", mainColumn)]]
+    if (!is.null(fitted)) current <- fitted
+    grown <- nodes[[paste0("grown_", mainColumn)]]
+  }
   relabelled <- nodes$leaf & !is.null(grown)
   if (any(relabelled)) {
     relabelled <- relabelled & current != grown
   }
 
+  # A tree for several levels shows the range of the levels of a leaf in the
+  # place of its value after growing, and all levels in a panel below
+  severalLevels <- length(levelColumns) > 1
+  ranged <- nodes$leaf & severalLevels
+  if (severalLevels) relabelled <- rep(FALSE, nrow(nodes))
+
   # A leaf is one unit wide. The centres of an internal node and any other
   # node on its level lie at least 1.5 units apart, so its box can be wider.
-  # Internal nodes and relabelled leaves have three lines of text, other
-  # leaves two.
-  threeLines <- internal | relabelled
+  # Internal nodes and leaves with a third line of text are higher.
+  threeLines <- internal | relabelled | ranged
   halfWidth <- ifelse(internal, 0.9, 0.45)
   halfHeight <- ifelse(threeLines, 0.36, 0.26)
   lineStep <- 0.2
@@ -129,11 +149,21 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   }
   marked <- pairCount > 0
 
-  old <- par(mar = c(1, 1, 3, 9), xpd = NA)
+  # The panel with the quantiles of the leaves lies below the diagram, in the
+  # same coordinates
+  panelTop <- min(py) - 1.15
+  panelBottom <- panelTop - 2.4
+  lowest <- if (severalLevels) panelBottom - 0.45 else min(py) - 0.6
+
+  old <- par(mar = c(1, if (severalLevels) 4.5 else 1, 3, 9), xpd = NA)
   on.exit(par(old))
 
-  plot(NA, xlim = c(0.5, nLeaves + 0.5), ylim = c(min(py) - 0.6, 0.6), xaxs = "i", yaxs = "i",
+  plot(NA, xlim = c(0.5, nLeaves + 0.5), ylim = c(lowest, 0.6), xaxs = "i", yaxs = "i",
        axes = FALSE, xlab = "", ylab = "", main = main)
+
+  if (severalLevels) {
+    drawQuantilePanel(x, px, py - halfHeight, panelTop, panelBottom, valueColours(nodes$value, limits))
+  }
 
   # Branches: down from the parent, across to the child and down to it
   child <- which(!is.na(nodes$parent))
@@ -158,6 +188,10 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   if (any(relabelled)) {
     before <- if (regression) formatValues(grown[relabelled]) else as.character(grown[relabelled])
     ruleText[relabelled] <- paste("was", before)
+  }
+  if (severalLevels) {
+    ruleText[ranged] <- paste(formatValues(nodes[[levelColumns[1]]][ranged]), "to",
+                              formatValues(nodes[[levelColumns[length(levelColumns)]]][ranged]))
   }
   labelY <- py + ifelse(threeLines, lineStep, lineStep / 2)
   sizeY <- py - ifelse(threeLines, 0, lineStep / 2)
@@ -219,6 +253,11 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
         text(px[relabelled], ruleY[relabelled], ruleText[relabelled], cex = cex, font = 3, col = "#191919")
       }
 
+      # The lowest and the highest level of every leaf of a tree for several levels
+      if (any(ranged)) {
+        text(px[ranged], ruleY[ranged], ruleText[ranged], cex = cex, col = "#191919")
+      }
+
       # The split of every internal node. Its condition holds on the left branch.
       if (any(internal)) {
         text(px[internal], ruleY[internal], ruleText[internal], cex = cex, col = "#191919")
@@ -229,7 +268,7 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
       legend(nLeaves + 0.5 + 1.5 * strwidth("M"), 0.6, legend = entries, pch = 22, pt.bg = entryBg,
              col = entryCol, pt.lwd = entryLwd, pt.cex = 1.6, bty = "n", cex = 0.85, text.col = "#666666", xpd = NA)
     },
-    list(px = px, py = py, internal = internal, relabelled = relabelled, threeLines = threeLines,
+    list(px = px, py = py, internal = internal, relabelled = relabelled, ranged = ranged, threeLines = threeLines,
          halfWidth = halfWidth, lineStep = lineStep, labelText = labelText,
          sizeText = sizeText, ruleText = ruleText, labelY = labelY, sizeY = sizeY, ruleY = ruleY, root = root,
          rootChildren = rootChildren, nLeaves = nLeaves, badgeX = badgeX, badgeY = badgeY, badgeText = badgeText,
@@ -239,6 +278,52 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
   )
 
   invisible(x)
+}
+
+# Draws the quantiles of the leaves of a tree for several levels below its
+# diagram, on one scale: per leaf a line from its lowest to its highest level,
+# a dash at every level between and a point at the main level. `x` holds the
+# horizontal position of every node and `boxBottom` the lower edge of its box,
+# from which a guide runs down to the panel. `top` and `bottom` bound the
+# panel, and `colours` holds the colour of the main level of every node.
+drawQuantilePanel <- function(tree, x, boxBottom, top, bottom, colours) {
+  nodes <- tree$nodes
+  columns <- quantileColumns(tree)
+  main <- match(mainQuantileColumn(tree), columns)
+  leaf <- which(nodes$leaf)
+  values <- as.matrix(nodes[leaf, columns, drop = FALSE])
+  ink <- "#191919"
+  quiet <- "#666666"
+
+  # The scale of the panel, with round values inside it
+  limits <- range(values)
+  if (limits[1] == limits[2]) limits <- limits + c(-0.5, 0.5)
+  ticks <- pretty(limits, 4)
+  ticks <- ticks[ticks >= limits[1] & ticks <= limits[2]]
+  height <- function(value) bottom + (value - limits[1]) / (limits[2] - limits[1]) * (top - bottom)
+  left <- 0.5
+  right <- length(leaf) + 0.5
+
+  segments(left, height(ticks), right, height(ticks), col = "#eeeeee")
+  segments(x[leaf], boxBottom[leaf], x[leaf], top + 0.5, col = "#dddddd", lty = 3)
+  segments(left, bottom, left, top, col = quiet)
+  segments(left, height(ticks), left - 0.08, height(ticks), col = quiet)
+  text(left - 0.12, height(ticks), formatValues(ticks), adj = c(1, 0.5), cex = 0.8, col = quiet)
+
+  # The marks stay narrow, also when the tree has few leaves
+  half <- 0.16
+  last <- length(columns)
+  segments(x[leaf], height(values[, 1]), x[leaf], height(values[, last]), col = quiet, lwd = 2, lend = 1)
+  for (j in setdiff(seq_len(last), main)) {
+    segments(x[leaf] - half, height(values[, j]), x[leaf] + half, height(values[, j]), col = quiet, lwd = 2, lend = 1)
+  }
+  points(x[leaf], height(values[, main]), pch = 21, bg = colours[leaf], col = "#ffffff", cex = 1.5, lwd = 1.5)
+
+  text(x[leaf], bottom - 0.22, nodes$node[leaf], cex = 0.7, col = quiet)
+  described <- paste0("Quantiles of the leaves", if (isTRUE(tree$control$prune$calibrated)) ", calibrated" else "", ": ",
+                      columns[1], " to ", columns[last], ", point at ", columns[main])
+  text(left, top + 0.3, described, adj = c(0, 0.5), cex = 0.85, col = quiet)
+  invisible(NULL)
 }
 
 # The position of every node in the diagram: the leaves from left to right at
