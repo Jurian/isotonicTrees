@@ -9,6 +9,12 @@
 #
 # Run on 2026-12-15 with the package at commit 314aa7f. Scratch code that is
 # kept so that the numbers can be reproduced.
+#
+# Corrected on 2026-12-15: the directions of cut, colour and clarity of the
+# diamonds came from their correlation with the price, which has the opposite
+# sign of their effect at a given carat. With the directions stated by hand
+# the pinball loss on the diamonds is 130.2 for squared-error splits and 129.7
+# for pinball splits (package at commit 232c0bb).
 
 library(isotonicTrees)
 options(isotonicTrees.hints = FALSE)
@@ -27,9 +33,12 @@ local({
   sets$Boston <<- list(X = flip(X, y, names(X)), y = y, monotone = rep(TRUE, ncol(X)), reps = 3, sizes = 7)
   X <- MASS::cpus[, c("syct", "mmin", "mmax", "cach", "chmin", "chmax")]; y <- as.numeric(MASS::cpus$perf)
   sets$cpus <<- list(X = flip(X, y, names(X)), y = y, monotone = rep(TRUE, ncol(X)), reps = 4, sizes = c(7, 20))
+  # The price rises with carat, cut and clarity and falls from colour D to J, given the other features.
+  # The directions are stated by hand: the correlation of cut, colour and clarity with the price has the
+  # opposite sign, because the better stones are smaller.
   set.seed(11); d <- as.data.frame(ggplot2::diamonds)[sample(nrow(ggplot2::diamonds), 6000), ]
   X <- d[c("carat", "cut", "color", "clarity", "depth", "table")]; y <- as.numeric(d$price)
-  sets$diamonds <<- list(X = flip(X, y, c("carat", "cut", "color", "clarity")), y = y, monotone = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE), reps = 2, sizes = 7)
+  sets$diamonds <<- list(X = within(X, { cut <- as.numeric(cut); color <- 8 - as.numeric(color); clarity <- as.numeric(clarity) }), y = y, monotone = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE), reps = 2, sizes = 7)
   d <- carData::SLID[stats::complete.cases(carData::SLID), ]
   X <- d[c("education", "age", "sex", "language")]; y <- d$wages
   sets$SLID <<- list(X = flip(X, y, "education"), y = y, monotone = c(TRUE, FALSE, FALSE, FALSE), reps = 2, sizes = 7)
