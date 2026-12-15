@@ -156,7 +156,8 @@
 #' reports in `control$prune$coverage`, and in its print, how often the
 #' left-out responses lay at or below every quantile. The quantiles are
 #' therefore calibrated by default: every level is moved by what those
-#' left-out responses show. `calibrate = "none"` in [quantileOptions()] keeps
+#' left-out responses show, in proportion to the spread of the responses in
+#' the leaf. `calibrate = "none"` in [quantileOptions()] keeps
 #' the quantiles of the training data, which are also in the columns `fit_q*`
 #' of a calibrated tree.
 #'
@@ -165,10 +166,8 @@
 #' left-out responses lay for the third of the rows with the low, the middle
 #' and the high predictions. An interval that holds clearly more of the
 #' responses in one third than in another points to a spread of the response
-#' that changes over the data. Three things can help then.
-#' `calibrate = "spread"` in [quantileOptions()] moves every level by a
-#' number times the standard deviation of the responses in the leaf, so that
-#' a leaf with a wide spread moves further than one with a narrow spread. The
+#' that changes over the data in a way that the leaves do not follow. Two
+#' things can help then. The
 #' pinball criterion of [quantileOptions()] lets the splits separate
 #' observations with a small spread from those with a large one. A tree for a
 #' transformed response such as `log(y)`, described below, suits a spread
@@ -179,11 +178,11 @@
 #' quantile of `y`, so the quantiles of a tree for `log(y)` become quantiles
 #' of `y` by `exp()`. The mean has no such property. The tree for `log(y)` is
 #' another tree, since the splits and the selection of the size measure the
-#' error on the transformed scale, and the calibration then moves every level by
-#' a factor on the scale of `y`. For a response whose spread grows with its
-#' level this gave intervals that held large and small responses more evenly
-#' on the `cpus` data of the examples, at a pinball loss on the scale of `y`
-#' that was no lower.
+#' error on the transformed scale, and `calibrate = "shift"` then moves every
+#' level by one factor on the scale of `y`. For a response whose spread grows
+#' with its level this gave intervals that held large and small responses
+#' more evenly on the `cpus` data of the examples, at a pinball loss on the
+#' scale of `y` that was no lower.
 #'
 #' Such a tree keeps the responses of the training data, since a quantile
 #' cannot be updated from sums, so the object grows with the number of rows.

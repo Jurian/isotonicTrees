@@ -424,11 +424,16 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
   tree <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "shift"))
 
   # A tree for quantiles that is selected by cross-validation is calibrated
-  # without a statement, and other trees are left as they are
+  # by the spread without a statement, and other trees are left as they are
   set.seed(6)
-  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels), tree)
+  spread <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "spread"))
   set.seed(6)
-  expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y), tree)
+  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels), spread)
+  set.seed(6)
+  expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y), spread)
+  set.seed(6)
+  expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y,
+                              calibrate = "shift"), tree)
   set.seed(6)
   expect_identical(selectTree(pruneSequence(regressionTree(data$X, data$y, data$monotone, 5, quantiles = levels)), data$X, data$y,
                               calibrate = "none"), plain)
@@ -529,7 +534,9 @@ test_that("calibrate = \"spread\" moves every level by a factor of the standard 
   expect_identical(unname(as.list(tree$nodes[paste0("fit_", columns)])), unname(as.list(plain$nodes[columns])))
   expect_identical(predict(tree, data$X, type = "node"), predict(plain, data$X, type = "node"))
   set.seed(6)
-  shifted <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels)
+  expect_identical(isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = levels), tree)
+  set.seed(6)
+  shifted <- isotonicTree(data$X, data$y, monotone = data$monotone, minLeafSize = 5, quantiles = quantileOptions(levels, calibrate = "shift"))
   expect_identical(shifted$control$prune$calibration, "shift")
 
   # The left-out quantiles and standard deviations from trees grown in R on the parts
@@ -627,7 +634,7 @@ test_that("calibrate is not used where there is nothing to calibrate", {
   set.seed(8)
   expect_identical(selectTree(sequence, data$X, data$y, calibrate = "none"), selected)
 
-  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "\"shift\", \"spread\" or \"none\"")
+  expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "\"spread\", \"shift\" or \"none\"")
 })
 test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
   set.seed(31)

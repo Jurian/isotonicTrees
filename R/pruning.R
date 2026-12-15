@@ -195,36 +195,41 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   solver of the isotonic regression as well.
 #' @param calibrate For a tree for quantiles: how the quantiles of the
 #'   selected tree are moved so that they hold on the left-out rows of the
-#'   cross-validation, `"shift"`, `"spread"` or `"none"`. Not used for any
+#'   cross-validation, `"spread"`, `"shift"` or `"none"`. Not used for any
 #'   other tree. See the section on calibration.
 #' @section Calibration:
 #' The quantiles of a tree describe the data that it was grown on, and new
 #' responses fall beyond them more often than their levels say, the more so
-#' the smaller the leaves. With calibration every level is moved by one
-#' number, the same for all nodes. For every row the response is compared
+#' the smaller the leaves. Calibration moves every level by what the left-out
+#' rows of the cross-validation show. For every row the response is compared
 #' with the quantile that the tree of the other parts predicted at the
-#' selected step, and the level is moved by the quantile of those differences
-#' at that level, so that the share of the level of the left-out responses
-#' lies at or below the moved quantile. An outer level moves outward. The
-#' columns `q10`, `q50`, `q90` and so on of the node table, and with them
-#' `value` and the predictions, then hold the moved quantiles, and the columns
-#' `fit_q10` and so on hold the quantiles from before, to which the column
-#' `loss` belongs. One number per level keeps the tree monotone. Two levels
-#' that would cross are set to the one closer to the main level.
+#' selected step, and the level is moved so that the share of the level of
+#' the left-out responses lies at or below the moved quantile. An outer level
+#' moves outward. The columns `q10`, `q50`, `q90` and so on of the node
+#' table, and with them `value` and the predictions, then hold the moved
+#' quantiles, and the columns `fit_q10` and so on hold the quantiles from
+#' before, to which the column `loss` belongs. Two levels that would cross
+#' are set to the one closer to the main level.
 #'
 #' The quantiles of a small leaf lie too close together by a share of the
 #' spread of its responses, so a leaf with a wide spread needs a larger move
-#' than one with a narrow spread. `calibrate = "spread"` allows for that.
-#' Every level is moved by one number times the standard deviation of the
-#' responses in the node. The number is the quantile, at the level, of the
-#' left-out differences divided by the standard deviation in the leaf of the
-#' tree that predicted them. A standard deviation of zero is set to the
+#' than one with a narrow spread. With `calibrate = "spread"`, the default,
+#' every level is therefore moved by one number times the standard deviation
+#' of the responses in the node. The number is the quantile, at the level, of
+#' the left-out differences divided by the standard deviation in the leaf of
+#' the tree that predicted them. A standard deviation of zero is set to the
 #' smallest one above zero among the leaves. Leaves that move by different
 #' amounts can end up against the order between them, so every level is made
 #' monotone again by an isotonic regression of the moved quantiles of the
-#' leaves, weighted by their numbers of rows. `control$prune$coverageByThird`
-#' and the print of the tree show how evenly the quantiles hold after either
-#' way of calibrating.
+#' leaves, weighted by their numbers of rows.
+#'
+#' With `calibrate = "shift"` every level is moved by one number, the same
+#' for all nodes: the quantile of the left-out differences at that level. One
+#' number per level keeps the tree monotone without a further step. Where the
+#' leaves differ in spread it widens those with a narrow spread too much and
+#' those with a wide spread too little. `control$prune$coverageByThird` and
+#' the print of the tree show how evenly the quantiles hold after either way
+#' of calibrating.
 #'
 #' This follows the conformalized quantile regression of Romano, Patterson and
 #' Cand\enc{è}{e}s (2019), with the parts of the cross-validation in the place of a
@@ -272,7 +277,7 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' set.seed(1)
 #' selectTree(pruneSequence(grown), X, volume, prune = pruneOptions(folds = 5))
 #' @export
-selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", calibrate = c("shift", "spread", "none")) {
+selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", calibrate = c("spread", "shift", "none")) {
   if (!inherits(sequence, "isotonicTreeSequence")) {
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }

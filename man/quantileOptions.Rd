@@ -7,7 +7,7 @@
 quantileOptions(
   levels,
   criterion = c("squaredError", "pinball"),
-  calibrate = c("shift", "spread", "none")
+  calibrate = c("spread", "shift", "none")
 )
 }
 \arguments{
@@ -24,10 +24,11 @@ matters.}
 cross-validation are moved so that they hold on the left-out rows, as
 described for \code{\link[=selectTree]{selectTree()}}. An interval between two levels then holds
 about the share of new responses that the levels say, where it holds
-fewer without. \code{"shift"} moves every level by one number for all leaves.
-\code{"spread"} moves it by one number times the standard deviation of the
-responses in the leaf, which suits data whose spread differs between the
-leaves. \code{"none"} keeps the quantiles of the training data.}
+fewer without. \code{"spread"} moves every level by one number times the
+standard deviation of the responses in the leaf, so that a leaf with a
+wide spread moves further than one with a narrow spread. \code{"shift"} moves
+every level by one number for all leaves. \code{"none"} keeps the quantiles
+of the training data.}
 }
 \value{
 An object of class \code{quantileOptions}.

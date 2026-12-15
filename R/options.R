@@ -16,10 +16,11 @@
 #'   cross-validation are moved so that they hold on the left-out rows, as
 #'   described for [selectTree()]. An interval between two levels then holds
 #'   about the share of new responses that the levels say, where it holds
-#'   fewer without. `"shift"` moves every level by one number for all leaves.
-#'   `"spread"` moves it by one number times the standard deviation of the
-#'   responses in the leaf, which suits data whose spread differs between the
-#'   leaves. `"none"` keeps the quantiles of the training data.
+#'   fewer without. `"spread"` moves every level by one number times the
+#'   standard deviation of the responses in the leaf, so that a leaf with a
+#'   wide spread moves further than one with a narrow spread. `"shift"` moves
+#'   every level by one number for all leaves. `"none"` keeps the quantiles
+#'   of the training data.
 #' @return An object of class `quantileOptions`.
 #' @seealso [pruneOptions()], [ictOptions()]
 #' @examples
@@ -27,7 +28,7 @@
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
 #'              quantiles = quantileOptions(c(0.1, 0.5, 0.9), criterion = "pinball"))
 #' @export
-quantileOptions <- function(levels, criterion = c("squaredError", "pinball"), calibrate = c("shift", "spread", "none")) {
+quantileOptions <- function(levels, criterion = c("squaredError", "pinball"), calibrate = c("spread", "shift", "none")) {
   if (missing(levels) || !is.numeric(levels) || length(levels) == 0 || anyNA(levels)) {
     stop("levels must hold one or more quantile levels, such as c(0.1, 0.5, 0.9).", call. = FALSE)
   }
@@ -38,12 +39,12 @@ quantileOptions <- function(levels, criterion = c("squaredError", "pinball"), ca
 # The way of calibrating that an argument calibrate names, where the vector of
 # all three ways, the default of the argument, stands for the first.
 asCalibrate <- function(calibrate) {
-  ways <- c("shift", "spread", "none")
+  ways <- c("spread", "shift", "none")
   if (identical(calibrate, ways)) {
-    return("shift")
+    return("spread")
   }
   if (!is.character(calibrate) || length(calibrate) != 1 || !calibrate %in% ways) {
-    stop("calibrate must be \"shift\", \"spread\" or \"none\".", call. = FALSE)
+    stop("calibrate must be \"spread\", \"shift\" or \"none\".", call. = FALSE)
   }
   calibrate
 }
