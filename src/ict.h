@@ -167,6 +167,10 @@ std::vector<double> ictValues(
  * @param relabelled Optional: per level the monotone quantiles of the leaves
  *   of the state, per row, as the first round would compute them. The first
  *   round then takes them from here.
+ * @param keepLeaves Whether two leaves that are merged keep their responses,
+ *   so that the vector still describes the leaves of the state as it was
+ *   given, next to the nodes that were merged. The responses are copied to
+ *   the merged node in that case.
  * @return Per level the fitted value of the node in every row after the
  *   rounds.
  */
@@ -175,7 +179,8 @@ std::vector<std::vector<double>> ictQuantiles(
     const std::vector<std::vector<double>> &value,
     std::vector<std::vector<double>> &observations,
     const std::vector<int> &percents,
-    const std::vector<std::vector<double>>* relabelled = nullptr);
+    const std::vector<std::vector<double>>* relabelled = nullptr,
+    const bool keepLeaves = false);
 /**
  * @brief Run the ICT algorithm on a tree.
  *

@@ -230,6 +230,28 @@ private:
   std::vector<int> fitLeaves;
 
   /**
+   * @brief Of a tree for quantiles: the responses of every leaf of the tree that was cut back, in increasing order, per row.
+   *
+   * The responses of the leaves in `fitLeaves`. They are kept from one step
+   * to the next: a later step merges leaves, and the responses of the new
+   * leaf are those of the leaves that it holds, merged in order. The rows of
+   * other nodes are empty.
+   */
+  std::vector<std::vector<double>> stepObservations;
+
+  /**
+   * @brief Bring `stepObservations` to the tree that was just cut back.
+   *
+   * Must be called before `fitLeaves` is brought to that tree.
+   *
+   * @param incremental Whether `stepObservations` holds the responses of the
+   *   leaves in `fitLeaves` of an earlier step of the sequence, and `leafOf`
+   *   the leaf of the tree that was cut back for every row. Without, the
+   *   responses are collected from the leaves of the grown tree.
+   */
+  void updateObservations(const bool incremental);
+
+  /**
    * @brief Of a tree for quantiles: per level the monotone quantiles of the leaves of the tree that was cut back, per row.
    *
    * The values of the leaves in `fitLeaves` after relabelling and before the

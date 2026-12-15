@@ -386,7 +386,8 @@ std::vector<std::vector<double>> ictQuantiles(
     const std::vector<std::vector<double>> &value,
     std::vector<std::vector<double>> &observations,
     const std::vector<int> &percents,
-    const std::vector<std::vector<double>>* relabelled) {
+    const std::vector<std::vector<double>>* relabelled,
+    const bool keepLeaves) {
 
   std::vector<std::vector<double>> valueOf(value);
   const size_t nLevels = percents.size();
@@ -442,8 +443,10 @@ std::vector<std::vector<double>> ictQuantiles(
       observations[k].resize(observations[l].size() + observations[r].size());
       std::merge(observations[l].begin(), observations[l].end(), observations[r].begin(), observations[r].end(),
                  observations[k].begin());
-      std::vector<double>().swap(observations[l]);
-      std::vector<double>().swap(observations[r]);
+      if (!keepLeaves) {
+        std::vector<double>().swap(observations[l]);
+        std::vector<double>().swap(observations[r]);
+      }
     }
   );
 

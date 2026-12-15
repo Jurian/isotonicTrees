@@ -151,22 +151,19 @@ void SequenceTree::cutBack(const double complexity) {
   sortPairs(state.pairs);
 
   if (this->regression && !this->percents.empty()) {
-    // The responses of every leaf of the tree that was cut back: those of
-    // the leaves of the grown tree that it holds
-    std::vector<std::vector<double>> observations(this->nNodes);
+    // The responses of the leaves and the solution of the solver, which is
+    // exact, are carried from step to step
+    const bool incremental = later && !this->fitLeaves.empty();
+    this->updateObservations(incremental);
+    this->updateQuantileFit(state, incremental, this->stepObservations);
+    this->quantileOf = ictQuantiles(state, this->grownQuantiles, this->stepObservations, this->percents, &this->quantileFit, true);
+
+    // ICT gave the nodes that it merged a copy of the responses below them
+    std::vector<bool> isLeaf(this->nNodes, false);
+    for (const int k : this->fitLeaves) isLeaf[k] = true;
     for (int k = 0; k < this->nNodes; k++) {
-      if (!this->grown.isLeaf[k]) continue;
-      std::vector<double> &target = observations[this->leafOf[k]];
-      target.insert(target.end(), this->grownObservations[k].begin(), this->grownObservations[k].end());
+      if (!isLeaf[k] && !this->stepObservations[k].empty()) std::vector<double>().swap(this->stepObservations[k]);
     }
-    for (int k = 0; k < this->nNodes; k++) {
-      if (state.kept[k] && state.isLeaf[k] && !this->grown.isLeaf[k]) {
-        std::sort(observations[k].begin(), observations[k].end());
-      }
-    }
-    // The solver is exact, so its solution is carried from step to step
-    this->updateQuantileFit(state, later && !this->fitLeaves.empty(), observations);
-    this->quantileOf = ictQuantiles(state, this->grownQuantiles, observations, this->percents, &this->quantileFit);
     this->valueOf = this->quantileOf[mainLevel(this->percents)];
   } else if (this->regression) {
     // The built-in solver is exact, so its solution can be carried from step
@@ -194,6 +191,56 @@ void SequenceTree::cutBack(const double complexity) {
       if (state.isLeaf[k]) this->leaves++;
     } else {
       this->leafOf[k] = p < 0 ? -1 : this->leafOf[p];
+    }
+  }
+}
+
+void SequenceTree::updateObservations(const bool incremental) {
+
+  if (!incremental) {
+    // The responses of every leaf: those of the leaves of the grown tree
+    // that it holds
+    this->stepObservations.assign(this->nNodes, std::vector<double>());
+    for (int k = 0; k < this->nNodes; k++) {
+      if (!this->grown.isLeaf[k]) continue;
+      std::vector<double> &target = this->stepObservations[this->leafOf[k]];
+      target.insert(target.end(), this->grownObservations[k].begin(), this->grownObservations[k].end());
+    }
+    for (int k = 0; k < this->nNodes; k++) {
+      if (!this->grown.isLeaf[k] && !this->stepObservations[k].empty()) {
+        std::sort(this->stepObservations[k].begin(), this->stepObservations[k].end());
+      }
+    }
+    return;
+  }
+
+  // A leaf of the earlier step that is still a leaf keeps its responses. The
+  // others pass theirs to the leaf that now holds them. `pieces` counts the
+  // earlier leaves of a new leaf, and `firstPiece` holds the size of the first.
+  std::vector<int> pieces(this->nNodes, 0);
+  std::vector<size_t> firstPiece(this->nNodes, 0);
+  std::vector<int> merged;
+  for (const int q : this->fitLeaves) {
+    const int p = this->leafOf[q];
+    if (p == q) continue;
+    std::vector<double> &target = this->stepObservations[p];
+    if (pieces[p] == 0) {
+      merged.push_back(p);
+      target.clear();
+    }
+    if (pieces[p] == 1) firstPiece[p] = target.size();
+    pieces[p]++;
+    target.insert(target.end(), this->stepObservations[q].begin(), this->stepObservations[q].end());
+    std::vector<double>().swap(this->stepObservations[q]);
+  }
+
+  // Two sorted pieces are merged, more are sorted
+  for (const int p : merged) {
+    std::vector<double> &target = this->stepObservations[p];
+    if (pieces[p] == 2) {
+      std::inplace_merge(target.begin(), target.begin() + firstPiece[p], target.end());
+    } else if (pieces[p] > 2) {
+      std::sort(target.begin(), target.end());
     }
   }
 }
