@@ -43,6 +43,29 @@ test_that("a formula gives the same tree as the data frame and the factor", {
   expect_identical(predict(formulaTree, boston.data), predict(formulaTree, boston.X))
 })
 
+test_that("the response of a formula may be computed from the columns of the data", {
+  set.seed(9)
+  data <- data.frame(a = runif(60), b = runif(60))
+  data$y <- exp(data$a + data$b + rnorm(60, sd = 0.2))
+  X <- data[c("a", "b")]
+  grow <- function(...) isotonicTree(..., minLeafSize = 8, prune = "none")
+
+  # The dot leaves y out of the features, and new data does not need y
+  logged <- grow(log(y) ~ ., data = data)
+  expect_identical(logged, grow(X, log(data$y)))
+  expect_identical(predict(logged, X), predict(logged, data))
+
+  # A name that is not a column is found where the formula was written
+  unit <- 10
+  expect_identical(grow(I(y / unit) ~ a + b, data = data), grow(X, data$y / 10))
+  expect_identical(grow(cut(y, c(0, 2, 4, Inf)) ~ ., data = data), grow(X, cut(data$y, c(0, 2, 4, Inf))))
+
+  expect_error(grow(log(z) ~ a, data = data), "must be a column of data or be computed from one")
+  expect_error(grow(log(y + z) ~ a, data = data), "log(y + z), cannot be computed", fixed = TRUE)
+  expect_error(grow(mean(y) ~ a, data = data), "one value per row")
+  expect_error(grow(log(y * 0) ~ a, data = data), "missing or infinite")
+})
+
 test_that("formulas that are not supported, and other wrong calls, are refused", {
   skipWithout("MASS")
   expect_error(isotonicTree(quartile ~ log(crim) + rm, data = boston.data), "Not supported: log(crim)", fixed = TRUE)

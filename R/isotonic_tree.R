@@ -94,10 +94,13 @@
 #' by a formula and a data frame, as in
 #' `isotonicTree(class ~ ., data = credit)`. The formula takes the response
 #' on its left side and plain column names on its right side, with `.` for
-#' all other columns and `-` to leave a column out. Transformations such as
-#' `log(x)` and interactions are not supported, so that [predict()] can work
-#' on the original columns of new data. Compute a transformed feature as a
-#' column of `data` instead.
+#' all other columns and `-` to leave a column out. The response may be
+#' computed from columns, as in `log(y) ~ .`, where `.` leaves `y` out of the
+#' features. The tree then predicts on the scale of `log(y)`, and the
+#' predictions are not turned back. Transformed features such as `log(x)` and
+#' interactions are not supported, so that [predict()] can work on the
+#' original columns of new data. The splits of a tree depend on the order of a
+#' feature, so an increasing transformation of it would change little.
 #'
 #' @section Quantiles:
 #' With `quantiles`, a regression tree predicts a quantile of the response in
@@ -213,7 +216,8 @@
 #' @param y The response, one element per row of `x`: a factor with the class
 #'   labels, whose levels give the order of the classes, or a numeric or
 #'   integer vector.
-#' @param data A data frame that holds the columns of the formula.
+#' @param data A data frame that holds the columns of the formula. New data
+#'   for [predict()] needs the features only.
 #' @param monotone The monotone features: `TRUE` for every feature that has an
 #'   order, a logical vector with one element per feature, or the names of the
 #'   monotone features. A logical vector with names is matched to the features
@@ -272,13 +276,14 @@
 #' # logarithm of the performance, and exp() turns its quantiles into
 #' # quantiles of the performance, with intervals that widen with the level.
 #' if (requireNamespace("MASS", quietly = TRUE)) {
-#'   cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax")]
-#'   perf <- MASS::cpus$perf
+#'   cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax", "perf")]
 #'   set.seed(1)
-#'   logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9))
+#'   logTree <- isotonicTree(log(perf) ~ ., data = cpus, minLeafSize = 20,
+#'                           quantiles = c(0.1, 0.5, 0.9))
 #'   plot(logTree)
 #'   machines <- c(1, 10, 100)
-#'   cbind(perf = perf[machines], round(exp(predict(logTree, cpus[machines, ], type = "quantile"))))
+#'   fitted <- predict(logTree, cpus[machines, ], type = "quantile")
+#'   cbind(perf = cpus$perf[machines], round(exp(fitted)))
 #' }
 #' @export
 isotonicTree <- function(x, ...) {
@@ -376,17 +381,14 @@ responseType <- function(y, type) {
   found
 }
 
-# Splits data into the features and the response that a formula names.
-# Only plain column names are allowed, so that the features of a new data
-# set are found by their names.
+# Splits data into the features and the response of a formula. The features
+# must be plain column names, so that those of a new data set are found by
+# their names. The response may be an expression, which predict() never needs.
 formulaColumns <- function(formula, data) {
   if (length(formula) != 3) {
     stop("The formula needs the response on its left side, as in class ~ .", call. = FALSE)
   }
-  response <- formula[[2]]
-  if (!is.name(response) || !(as.character(response) %in% names(data))) {
-    stop("The left side of the formula must be the name of a column of data.", call. = FALSE)
-  }
+  y <- formulaResponse(formula, data)
 
   # A column name that is not a syntactic name comes back between backticks
   labels <- attr(terms(formula, data = data), "term.labels")
@@ -403,7 +405,34 @@ formulaColumns <- function(formula, data) {
     stop("The formula names no features.", call. = FALSE)
   }
 
-  list(X = data[features], y = data[[as.character(response)]])
+  list(X = data[features], y = y)
+}
+
+# The response of a formula: a column of data, or the value of an expression
+# such as log(y) with the columns of data. Other names in the expression are
+# looked up where the formula was written, as lm() does.
+formulaResponse <- function(formula, data) {
+  response <- formula[[2]]
+  if (!any(all.vars(response) %in% names(data))) {
+    stop("The left side of the formula must be a column of data or be computed from one, as in log(y) ~ .", call. = FALSE)
+  }
+  if (is.name(response)) {
+    return(data[[as.character(response)]])
+  }
+
+  written <- paste(deparse(response), collapse = " ")
+  y <- tryCatch(eval(response, data, environment(formula)), error = function(e) {
+    stop("The left side of the formula, ", written, ", cannot be computed: ", conditionMessage(e), call. = FALSE)
+  })
+  # I() only marks the expression
+  if (inherits(y, "AsIs")) class(y) <- setdiff(class(y), "AsIs")
+  if (!is.null(dim(y)) || length(y) != nrow(data)) {
+    stop("The left side of the formula, ", written, ", must give one value per row of data.", call. = FALSE)
+  }
+  if (is.numeric(y) && !all(is.finite(y))) {
+    stop("The left side of the formula, ", written, ", gives missing or infinite values.", call. = FALSE)
+  }
+  y
 }
 
 #' Make a tree monotone with the ICT algorithm

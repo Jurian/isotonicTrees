@@ -84,7 +84,8 @@ so.}
 the \code{method} of \code{\link[=ict]{ict()}}, or the result of \code{\link[=ictOptions]{ictOptions()}}, which takes the
 solver of the isotonic regression as well.}
 
-\item{data}{A data frame that holds the columns of the formula.}
+\item{data}{A data frame that holds the columns of the formula. New data
+for \code{\link[=predict]{predict()}} needs the features only.}
 }
 \value{
 An object of class \code{isotonicTree}, as described for
@@ -188,10 +189,13 @@ The tree can be specified by a data frame of features and a response, or
 by a formula and a data frame, as in
 \code{isotonicTree(class ~ ., data = credit)}. The formula takes the response
 on its left side and plain column names on its right side, with \code{.} for
-all other columns and \code{-} to leave a column out. Transformations such as
-\code{log(x)} and interactions are not supported, so that \code{\link[=predict]{predict()}} can work
-on the original columns of new data. Compute a transformed feature as a
-column of \code{data} instead.
+all other columns and \code{-} to leave a column out. The response may be
+computed from columns, as in \code{log(y) ~ .}, where \code{.} leaves \code{y} out of the
+features. The tree then predicts on the scale of \code{log(y)}, and the
+predictions are not turned back. Transformed features such as \code{log(x)} and
+interactions are not supported, so that \code{\link[=predict]{predict()}} can work on the
+original columns of new data. The splits of a tree depend on the order of a
+feature, so an increasing transformation of it would change little.
 }
 \section{Quantiles}{
 
@@ -322,13 +326,14 @@ isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3)
 # logarithm of the performance, and exp() turns its quantiles into
 # quantiles of the performance, with intervals that widen with the level.
 if (requireNamespace("MASS", quietly = TRUE)) {
-  cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax")]
-  perf <- MASS::cpus$perf
+  cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax", "perf")]
   set.seed(1)
-  logTree <- isotonicTree(cpus, log(perf), minLeafSize = 20, quantiles = c(0.1, 0.5, 0.9))
+  logTree <- isotonicTree(log(perf) ~ ., data = cpus, minLeafSize = 20,
+                          quantiles = c(0.1, 0.5, 0.9))
   plot(logTree)
   machines <- c(1, 10, 100)
-  cbind(perf = perf[machines], round(exp(predict(logTree, cpus[machines, ], type = "quantile"))))
+  fitted <- predict(logTree, cpus[machines, ], type = "quantile")
+  cbind(perf = cpus$perf[machines], round(exp(fitted)))
 }
 }
 \references{
