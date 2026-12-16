@@ -17,8 +17,9 @@ quantileOptions(
 \item{criterion}{The split criterion. \code{"squaredError"} chooses every split
 on the squared error around the means of the two sides. \code{"pinball"}
 chooses it on the pinball loss around their quantiles, averaged over the
-levels. The section on quantiles of \code{\link[=isotonicTree]{isotonicTree()}} says when that
-matters.}
+levels. Try \code{"pinball"} when a feature may change the spread of the
+response more than its centre. The section on quantiles of
+\code{\link[=isotonicTree]{isotonicTree()}} explains why.}
 
 \item{calibrate}{How the quantiles of a tree whose size is selected by
 cross-validation are moved so that they hold on the left-out rows, as

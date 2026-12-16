@@ -233,9 +233,10 @@ move along. It does not see a feature that changes the spread of the
 response and leaves its mean alone: the leaves then mix observations with a
 small and a large spread, and their intervals are too wide for the first
 and too narrow for the second, which the calibration cannot repair. The pinball
-loss finds such a feature. In our comparisons the two criteria were close
-where the spread did not depend on the features, and the pinball loss did
-worse on one small data set. For an unordered factor its search tries the
+loss finds such a feature. In our comparisons on seven data sets the trees
+grown on the pinball loss predicted better on two, about equally well on
+four and clearly worse on one small data set, so it is worth comparing the
+two on your own data. For an unordered factor its search tries the
 splits along the levels sorted by their quantile, which may miss the best
 subset. Candidate splits often have exactly the same pinball loss. Of
 splits whose losses differ by less than one part in a thousand million the

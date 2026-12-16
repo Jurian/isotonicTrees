@@ -10,8 +10,9 @@
 #' @param criterion The split criterion. `"squaredError"` chooses every split
 #'   on the squared error around the means of the two sides. `"pinball"`
 #'   chooses it on the pinball loss around their quantiles, averaged over the
-#'   levels. The section on quantiles of [isotonicTree()] says when that
-#'   matters.
+#'   levels. Try `"pinball"` when a feature may change the spread of the
+#'   response more than its centre. The section on quantiles of
+#'   [isotonicTree()] explains why.
 #' @param calibrate How the quantiles of a tree whose size is selected by
 #'   cross-validation are moved so that they hold on the left-out rows, as
 #'   described for [selectTree()]. An interval between two levels then holds
