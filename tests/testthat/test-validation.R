@@ -26,6 +26,27 @@ test_that("a missing value in a feature is refused for every feature type", {
   expect_error(isotonicTree(X, valid.y, prune = "none"), "Feature 'u' has missing values")
 })
 
+test_that("a message about missing values gives the number of rows and advice that works", {
+  data <- data.frame(valid.X, y = seq_len(valid.n) / 10, label = valid.y)
+  tree <- isotonicTree(y ~ u + v, data = data, prune = "none")
+  features <- labels <- response <- data
+  features$u[c(3, 9)] <- c(NA, NaN)
+  labels$label[4:6] <- NA
+  response$y[5] <- NA
+
+  expect_error(isotonicTree(y ~ u + v, data = features), "in 2 of 120 rows.*na.omit")
+  expect_error(isotonicTree(label ~ u + v, data = labels), "in 3 of 120 rows.*na.omit")
+  expect_error(isotonicTree(y ~ u + v, data = response), "in 1 of 120 rows.*na.omit")
+  expect_error(isotonicTree(log(y) ~ u + v, data = response), "in 1 of 120 rows.*na.omit")
+  expect_error(predict(tree, features), "in 2 of 120 rows.*na.omit")
+  expect_s3_class(isotonicTree(y ~ u + v, data = na.omit(features), prune = "none"), "isotonicTree")
+
+  # na.omit() keeps infinite values
+  response$y[5] <- 0
+  expect_error(isotonicTree(log(y) ~ u + v, data = response), "in 1 of 120 rows. Remove or correct")
+  expect_error(isotonicTree(valid.X, log(response$y)), "in 1 of 120 rows. Remove or correct")
+})
+
 test_that("a feature of an unsupported type is refused", {
   X <- data.frame(s = sample(letters[1:4], valid.n, replace = TRUE), u = valid.X$u, stringsAsFactors = FALSE)
   expect_error(classificationTree(X, valid.y, c(FALSE, TRUE), 5), "Feature 's' must be numeric, integer, logical")

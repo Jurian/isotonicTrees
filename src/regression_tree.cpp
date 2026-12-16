@@ -458,7 +458,13 @@ Rcpp::List growRegressionTree(
   for (const size_t row : rows) {
     const double value = response[row];
     if (!R_FINITE(value)) {
-      Rcpp::stop("y must not contain missing or infinite values.");
+      R_xlen_t affected = 0;
+      R_xlen_t missing = 0;
+      for (const size_t other : rows) {
+        if (!R_FINITE(response[other])) affected++;
+        if (ISNAN(response[other])) missing++;
+      }
+      Rcpp::stop("y must not contain missing or infinite values. It has them in " + affectedRows(affected, nRows, affected == missing));
     }
     sum += value;
     lowest = std::min(lowest, value);

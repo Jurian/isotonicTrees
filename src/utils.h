@@ -79,6 +79,16 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X);
 Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
 
 /**
+ * @brief The end of a message about missing values: the number of rows and what to do.
+ *
+ * @param affected The number of rows with a value that cannot be used.
+ * @param nRows The number of rows.
+ * @param allMissing Whether all those values are missing. na.omit() keeps infinite values, so it is only advised when this holds.
+ * @return Text such as "3 of 209 rows. Remove those rows first, ...".
+ */
+std::string affectedRows(const R_xlen_t affected, const R_xlen_t nRows, const bool allMissing);
+
+/**
  * @brief Stop with a clear message when the features cannot be used to grow a tree.
  *
  * Every column must be a numeric, integer or logical vector or a factor, and

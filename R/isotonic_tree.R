@@ -430,7 +430,10 @@ formulaResponse <- function(formula, data) {
     stop("The left side of the formula, ", written, ", must give one value per row of data.", call. = FALSE)
   }
   if (is.numeric(y) && !all(is.finite(y))) {
-    stop("The left side of the formula, ", written, ", gives missing or infinite values.", call. = FALSE)
+    # na.omit() on the data helps only when no value is infinite
+    advice <- if (any(is.infinite(y))) "Remove or correct those rows first." else "Remove those rows first, for example with na.omit() on data."
+    stop("The left side of the formula, ", written, ", gives missing or infinite values in ", sum(!is.finite(y)), " of ", length(y),
+         " rows. ", advice, call. = FALSE)
   }
   y
 }

@@ -351,7 +351,8 @@ predict.isotonicTree <- function(object, newdata, type = c("response", "node", "
 # the tree, so that its level codes mean the same as during growing.
 prepareFeature <- function(values, info, feature) {
   if (anyNA(values)) {
-    stop("Feature '", feature, "' has missing values in newdata.", call. = FALSE)
+    stop("Feature '", feature, "' has missing values in newdata, in ", sum(is.na(values)), " of ", length(values),
+         " rows. Remove those rows first, for example with na.omit().", call. = FALSE)
   }
 
   if (info$type %in% c("factor", "ordered")) {

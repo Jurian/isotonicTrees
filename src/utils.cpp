@@ -166,6 +166,12 @@ Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows) {
   return columns;
 }
 
+std::string affectedRows(const R_xlen_t affected, const R_xlen_t nRows, const bool allMissing) {
+  const std::string rows = std::to_string(affected) + " of " + std::to_string(nRows) + " rows. ";
+  if (!allMissing) return rows + "Remove or correct those rows first.";
+  return rows + "Remove those rows first, for example with na.omit() on a data frame that holds both the features and the response.";
+}
+
 void checkFeatures(const Rcpp::DataFrame &X) {
 
   const R_xlen_t nFeatures = X.ncol();
@@ -186,27 +192,32 @@ void checkFeatures(const Rcpp::DataFrame &X) {
     }
 
     const R_xlen_t n = Rf_xlength(column);
-    bool missing = false;
+    R_xlen_t missing = 0;
 
     if (type == REALSXP) {
       const double* values = REAL(column);
-      for (R_xlen_t row = 0; row < n && !missing; row++) missing = ISNAN(values[row]);
+      for (R_xlen_t row = 0; row < n; row++) {
+        if (ISNAN(values[row])) missing++;
+      }
     } else if (type == INTSXP) {
       const int* values = INTEGER(column);
       const int nLevels = isFactor ? Rf_length(Rf_getAttrib(column, R_LevelsSymbol)) : 0;
-      for (R_xlen_t row = 0; row < n && !missing; row++) {
-        missing = values[row] == NA_INTEGER;
-        if (isFactor && !missing && (values[row] < 1 || values[row] > nLevels)) {
+      for (R_xlen_t row = 0; row < n; row++) {
+        if (values[row] == NA_INTEGER) {
+          missing++;
+        } else if (isFactor && (values[row] < 1 || values[row] > nLevels)) {
           Rcpp::stop(name + " is a factor with a level code outside its levels.");
         }
       }
     } else {
       const int* values = LOGICAL(column);
-      for (R_xlen_t row = 0; row < n && !missing; row++) missing = values[row] == NA_LOGICAL;
+      for (R_xlen_t row = 0; row < n; row++) {
+        if (values[row] == NA_LOGICAL) missing++;
+      }
     }
 
-    if (missing) {
-      Rcpp::stop(name + " has missing values, which are not supported.");
+    if (missing > 0) {
+      Rcpp::stop(name + " has missing values, which are not supported, in " + affectedRows(missing, n, true));
     }
   }
 }

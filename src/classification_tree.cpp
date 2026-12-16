@@ -264,8 +264,9 @@ Rcpp::List classificationTree(
 
   const size_t leafSize = checkGrowArguments(X, labels.length(), monotoneCols, minLeafSize);
   const double depth = checkStoppingRules(maxDepth, minImprovement);
-  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
-    Rcpp::stop("y must not contain missing values.");
+  const R_xlen_t missing = Rcpp::sum(Rcpp::is_na(labels));
+  if (missing > 0) {
+    Rcpp::stop("y must not contain missing values. It has them in " + affectedRows(missing, labels.length(), true));
   }
 
   const Rcpp::CharacterVector classes = labels.attr("levels");
