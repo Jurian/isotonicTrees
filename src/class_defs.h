@@ -238,6 +238,21 @@ public:
   double requiredGain = 0.0;
 
   /**
+   * @brief The number of rows per feature that a node needs for an oblique split.
+   *
+   * With 0, the value until the grower sets another, no oblique split is
+   * tried. Otherwise a node with at least this number of rows per feature of
+   * `obliqueCols` that varies in the node also tries a split on a weighted
+   * sum of those features.
+   */
+  double obliqueRowsPerFeature = 0.0;
+
+  /**
+   * @brief The columns that can take part in an oblique split: the monotone numeric and integer columns.
+   */
+  std::vector<size_t> obliqueCols;
+
+  /**
    * @brief Constructs the Env object with the provided dataset and parameters.
    *
    * The constructor initializes the environment with the dataset `X`, target
@@ -375,14 +390,15 @@ public:
  *
  * The SplitPoint class holds the details of a split point in a decision tree,
  * including the cost of the split, the split value, the indices of the split
- * data, and the type of data being split (logical, factor, integer, or real).
+ * data, and the type of data being split (logical, factor, integer, or real),
+ * or whether the split is on a weighted sum of columns (oblique).
  */
 class SplitPoint {
 public:
   /**
    * @brief Enumeration of possible data types for the split.
    */
-  enum class Type { LOGICAL, FACTOR, INTEGER, REAL };
+  enum class Type { LOGICAL, FACTOR, INTEGER, REAL, OBLIQUE };
 
   /**
    * @brief The cost associated with this split.
@@ -409,8 +425,21 @@ public:
    * @brief The index of the column being split.
    *
    * Indicates which column in the dataset is being split by this split point.
+   * An oblique split has no single column and leaves it at 0.
    */
   size_t colIndex;
+
+  /**
+   * @brief For an oblique split: the columns of the weighted sum.
+   */
+  std::vector<size_t> obliqueCols;
+
+  /**
+   * @brief For an oblique split: the weight of every column of `obliqueCols`, all above zero.
+   *
+   * `splitValue` is then a value of the weighted sum.
+   */
+  std::vector<double> obliqueWeights;
 
   /**
    * @brief The size of the left child after the split.
@@ -564,6 +593,16 @@ public:
    * Only filled for internal nodes that are split on an unordered factor.
    */
   std::vector<size_t> splitLevels;
+
+  /**
+   * @brief The columns of the weighted sum. Only filled for internal nodes with an oblique split.
+   */
+  std::vector<size_t> obliqueCols;
+
+  /**
+   * @brief The weights of the columns of `obliqueCols`.
+   */
+  std::vector<double> obliqueWeights;
 
   /**
    * @brief Constructor for nodes.

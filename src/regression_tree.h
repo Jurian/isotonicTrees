@@ -345,6 +345,7 @@ Rcpp::List regressionTree(
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, which has passed checkStoppingRules(). The root is the node of the given rows.
  * @param percents The levels of the quantiles that the nodes report, in hundredths and in increasing order, or no levels for the mean. A tree for quantiles has one column per level and the column `loss` in the place of `sse`, and the elements `quantiles` and `training` (quantile_tree.h); the rows that are not given have no leaf there.
  * @param pinballSplits Whether the splits are chosen on the pinball loss averaged over the levels, which needs at least one level. The settings of the tree then hold the element `criterion`.
+ * @param obliqueRowsPerFeature The number of rows per feature that a node needs for an oblique split, or 0 for a tree without oblique splits.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List growRegressionTree(
@@ -358,7 +359,8 @@ Rcpp::List growRegressionTree(
     const double maxDepth = R_PosInf,
     const double minImprovement = 0.0,
     const std::vector<int> &percents = std::vector<int>(),
-    const bool pinballSplits = false
+    const bool pinballSplits = false,
+    const double obliqueRowsPerFeature = 0.0
 );
 
 #endif // REGRESSION_TREE_H

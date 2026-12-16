@@ -198,6 +198,14 @@ nodeViolations <- function(tree, rank) {
     .Call(`_isotonicTrees_nodeViolations`, tree, rank)
 }
 
+nonNegativeFit <- function(X, y) {
+    .Call(`_isotonicTrees_nonNegativeFit`, X, y)
+}
+
+growOblique <- function(X, y, monotoneCols, minLeafSize, rowsPerFeature = 10.0, maxDepth = NULL, minImprovement = 0.0) {
+    .Call(`_isotonicTrees_growOblique`, X, y, monotoneCols, minLeafSize, rowsPerFeature, maxDepth, minImprovement)
+}
+
 reducedPairs <- function(nElements, pairs) {
     .Call(`_isotonicTrees_reducedPairs`, nElements, pairs)
 }

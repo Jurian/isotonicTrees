@@ -323,7 +323,8 @@ Rcpp::List growClassificationTree(
     const size_t minLeafSize,
     const bool verbose,
     const double maxDepth,
-    const double minImprovement) {
+    const double minImprovement,
+    const double obliqueRowsPerFeature) {
 
   const Rcpp::CharacterVector classes = labels.attr("levels");
   const size_t nClasses = classes.length();
@@ -336,6 +337,11 @@ Rcpp::List growClassificationTree(
   // of the root over all rows of the tree.
   localEnv.maxDepth = maxDepth;
   localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
+
+  if (obliqueRowsPerFeature > 0.0) {
+    localEnv.obliqueRowsPerFeature = obliqueRowsPerFeature;
+    localEnv.obliqueCols = obliqueColumns(X, monotoneCols);
+  }
 
   std::vector<FeatureSpace> featureSpaces(nFeatures);
 
@@ -380,7 +386,13 @@ Rcpp::List growClassificationTree(
   Rcpp::List result;
   result["type"] = "classification";
   result["nodes"] = asDataFrame(columns, nNodes);
-  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  // The order on the leaves of a tree with oblique splits does not follow from
+  // the bounds of the leaves
+  if (hasObliqueSplit(&tree)) {
+    result["leafOrder"] = R_NilValue;
+  } else {
+    result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  }
   result["monotone"] = monotone;
   result["classes"] = classes;
   result["features"] = featureInfo(X);

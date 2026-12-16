@@ -42,7 +42,9 @@ inline bool goesLeft(const double value, const double splitValue) {
  *
  * A split on an ordered feature is decided by goesLeft(). A split on an
  * unordered factor sends a row to the first child when its level code is
- * listed in `splitCodes`.
+ * listed in `splitCodes`. A node with weights in `splitWeights` has an
+ * oblique split, which applies goesLeft() to the weighted sum of its features
+ * (obliqueScore()).
  *
  * @param tree A tree object of class `isotonicTree`. The function uses its
  *   elements `nodes` and `features`.

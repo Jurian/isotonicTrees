@@ -43,6 +43,10 @@ void childFeatureSpaces(
   left = parent->featureSpaces;
   right = parent->featureSpaces;
 
+  // The regions of the children of an oblique split are no boxes. They keep
+  // the bounds of the parent.
+  if (split.type == SplitPoint::Type::OBLIQUE) return;
+
   const size_t i = split.colIndex;
 
   if (split.type != SplitPoint::Type::FACTOR) {
@@ -91,6 +95,10 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
   // elements of all other nodes stay NULL.
   Rcpp::List splitCodes(n);
 
+  // The weights of an oblique split, named by feature. The elements of all
+  // other nodes stay NULL.
+  Rcpp::List splitWeights(n);
+
   for (size_t k = 0; k < n; k++) {
     const Node* nd = tree->nodes[k];
 
@@ -109,6 +117,16 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
     if (!nd->isLeaf) {
       left[k] = nd->child1->id + 1;
       right[k] = nd->child2->id + 1;
+      if (nd->splitType == SplitPoint::Type::OBLIQUE) {
+        Rcpp::NumericVector weights(nd->obliqueWeights.begin(), nd->obliqueWeights.end());
+        Rcpp::CharacterVector names(nd->obliqueCols.size());
+        for (size_t j = 0; j < nd->obliqueCols.size(); j++) names[j] = colNames[nd->obliqueCols[j]];
+        weights.names() = names;
+        splitWeights[k] = weights;
+        splitValue[k] = nd->splitValue;
+        continue;
+      }
+
       splitVar[k] = colNames[nd->splitCol];
 
       if (nd->splitType == SplitPoint::Type::FACTOR) {
@@ -141,6 +159,7 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
   columns["splitValue"] = splitValue;
   columns["splitLevels"] = splitLevels;
   columns["splitCodes"] = splitCodes;
+  if (hasObliqueSplit(tree)) columns["splitWeights"] = splitWeights;
 
   // The corner elements of every node: one lower and one upper bound per feature
   for (size_t i = 0; i < nFeatures; i++) {
@@ -158,6 +177,13 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
   }
 
   return columns;
+}
+
+bool hasObliqueSplit(const Tree* tree) {
+  for (const Node* node : tree->nodes) {
+    if (!node->isLeaf && node->splitType == SplitPoint::Type::OBLIQUE) return true;
+  }
+  return false;
 }
 
 Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows) {

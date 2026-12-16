@@ -123,7 +123,22 @@ checkTree <- function(tree) {
     stop("tree must be an object of class 'isotonicTree', as returned by classificationTree() or regressionTree().",
          call. = FALSE)
   }
+  # Only predict() and print() can handle oblique splits so far
+  if (hasObliqueSplits(tree)) {
+    stop("This function does not support a tree with oblique splits yet.", call. = FALSE)
+  }
   invisible(tree)
+}
+
+# Whether a tree has a split on a weighted sum of features. Only such a tree
+# has the column splitWeights in its node table.
+hasObliqueSplits <- function(tree) {
+  !is.null(tree$nodes$splitWeights)
+}
+
+# The weighted sum of an oblique split as text, such as "Girth + 0.31*Height"
+weightedSum <- function(weights) {
+  paste(ifelse(weights == 1, names(weights), paste0(signif(weights, 3), "*", names(weights))), collapse = " + ")
 }
 
 
@@ -145,6 +160,9 @@ treeTitle <- function(tree) {
     return(paste("Relabelled", kind))
   }
   kind <- paste0(toupper(substring(kind, 1, 1)), substring(kind, 2))
+  if (hasObliqueSplits(tree)) {
+    return(paste(kind, "with oblique splits"))
+  }
   if (!any(tree$monotone)) {
     return(kind)
   }
@@ -186,8 +204,14 @@ print.isotonicTree <- function(x, ...) {
     cat("Fitted values: the", if (length(x$quantiles) == 1) "quantile at level" else "quantiles at levels",
         paste(x$quantiles, collapse = ", "), "\n")
   }
-  violations <- violatingPairs(x)
-  cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
+  if (hasObliqueSplits(x)) {
+    oblique <- !vapply(nodes$splitWeights, is.null, logical(1))
+    nodes$splitVar[oblique] <- vapply(nodes$splitWeights[oblique], weightedSum, character(1))
+    cat("Violating leaf pairs: not known for a tree with oblique splits\n")
+  } else {
+    violations <- violatingPairs(x)
+    cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
+  }
   relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
   if (relabelled) {
     changed <- if (!is.null(x$quantiles)) {

@@ -231,6 +231,7 @@ void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &mono
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
  * @param maxDepth The largest depth of a node, with the root at depth 0, which has passed checkStoppingRules() (utils.h). Infinite for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, which has passed checkStoppingRules(). The root is the node of the given rows.
+ * @param obliqueRowsPerFeature The number of rows per feature that a node needs for an oblique split, or 0 for a tree without oblique splits.
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List growClassificationTree(
@@ -242,7 +243,8 @@ Rcpp::List growClassificationTree(
     const size_t minLeafSize,
     const bool verbose,
     const double maxDepth = R_PosInf,
-    const double minImprovement = 0.0
+    const double minImprovement = 0.0,
+    const double obliqueRowsPerFeature = 0.0
 );
 
 #endif // CLASSIFICATION_TREE_H

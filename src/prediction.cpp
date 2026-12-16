@@ -6,7 +6,8 @@
 // the walk: it locates the data of every feature, numbers the rows of the
 // node table by their node number and stores, for every internal node, the
 // column it is split on, the rows of its two children and, for a split on an
-// unordered factor, the level codes that go to the first child. This
+// unordered factor, the level codes that go to the first child, or the
+// columns and weights of an oblique split. This
 // preparation is proportional to the number of nodes and builds no Tree or
 // Node objects. The function then walks every row of the new data from the
 // root to a leaf and returns the row of the node table of that leaf. The
@@ -19,6 +20,7 @@
 // in this file guard against a tree object that was changed by hand.
 
 #include "prediction.h"
+#include "oblique_split.h"
 
 // The data of one feature. Exactly one of the two pointers is set: `real` for
 // a numeric column, `integer` for an integer, logical or factor column.
@@ -26,6 +28,11 @@ struct FeatureColumn {
   const double* real = nullptr;
   const int* integer = nullptr;
   int nLevels = 0;
+
+  // The value of a row as a number
+  double valueAt(const size_t row) const {
+    return this->real != nullptr ? this->real[row] : static_cast<double>(this->integer[row]);
+  }
 };
 
 std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, const std::vector<size_t> &rows) {
@@ -84,6 +91,10 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
   const Rcpp::List splitCodes = nodes["splitCodes"];
   const int nNodes = node.length();
 
+  // Only a tree with oblique splits has this column
+  const bool anyOblique = nodes.containsElementNamed("splitWeights");
+  const Rcpp::List splitWeights = anyOblique ? Rcpp::List(nodes["splitWeights"]) : Rcpp::List(nNodes);
+
   // The row of the node table that holds each node number, and the root
   int largest = 0;
   for (int k = 0; k < nNodes; k++) {
@@ -106,6 +117,8 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
   std::vector<int> leftRow(nNodes, -1), rightRow(nNodes, -1);
   std::vector<size_t> splitCol(nNodes, 0);
   std::vector<std::vector<bool>> leftCodes(nNodes);
+  std::vector<std::vector<size_t>> obliqueCols(nNodes);
+  std::vector<std::vector<double>> obliqueWeights(nNodes);
 
   for (int k = 0; k < nNodes; k++) {
     if (leaf[k]) continue;
@@ -116,6 +129,20 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
     }
     leftRow[k] = rowOf[left[k]];
     rightRow[k] = rowOf[right[k]];
+
+    if (!Rf_isNull(splitWeights[k])) {
+      const Rcpp::NumericVector weights(splitWeights[k]);
+      const Rcpp::CharacterVector names = weights.names();
+      for (R_xlen_t j = 0; j < weights.length(); j++) {
+        const auto position = columnOf.find(Rcpp::as<std::string>(names[j]));
+        if (position == columnOf.end()) {
+          Rcpp::stop("The tree is split on a feature that it does not describe.");
+        }
+        obliqueCols[k].push_back(position->second);
+        obliqueWeights[k].push_back(weights[j]);
+      }
+      continue;
+    }
 
     const auto found = columnOf.find(Rcpp::as<std::string>(splitVar[k]));
     if (found == columnOf.end()) {
@@ -141,6 +168,7 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
   }
 
   std::vector<int> result(rows.size());
+  std::vector<double> terms;
 
   for (size_t i = 0; i < rows.size(); i++) {
 
@@ -161,12 +189,15 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
       const FeatureColumn &column = columns[splitCol[k]];
       bool toLeft;
 
-      if (!leftCodes[k].empty()) {
+      if (!obliqueWeights[k].empty()) {
+        terms.clear();
+        for (const size_t i : obliqueCols[k]) terms.push_back(columns[i].valueAt(row));
+        toLeft = goesLeft(obliqueScore(obliqueWeights[k], terms), splitValue[k]);
+      } else if (!leftCodes[k].empty()) {
         const int code = column.integer[row];
         toLeft = code >= 1 && code <= column.nLevels && leftCodes[k][code];
       } else {
-        const double value = column.real != nullptr ? column.real[row] : static_cast<double>(column.integer[row]);
-        toLeft = goesLeft(value, splitValue[k]);
+        toLeft = goesLeft(column.valueAt(row), splitValue[k]);
       }
 
       k = toLeft ? leftRow[k] : rightRow[k];

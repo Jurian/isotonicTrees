@@ -114,6 +114,8 @@ void Node::setSplit(const SplitPoint& splitPoint) {
   this->splitValue = splitPoint.splitValue;
   this->splitType = splitPoint.type;
   this->splitLevels = splitPoint.factorValues;
+  this->obliqueCols = splitPoint.obliqueCols;
+  this->obliqueWeights = splitPoint.obliqueWeights;
 }
 
 // Definition of Tree constructor

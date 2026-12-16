@@ -200,6 +200,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// nonNegativeFit
+Rcpp::NumericVector nonNegativeFit(const Rcpp::NumericMatrix& X, const Rcpp::NumericVector& y);
+RcppExport SEXP _isotonicTrees_nonNegativeFit(SEXP XSEXP, SEXP ySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    rcpp_result_gen = Rcpp::wrap(nonNegativeFit(X, y));
+    return rcpp_result_gen;
+END_RCPP
+}
+// growOblique
+Rcpp::List growOblique(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const double rowsPerFeature, const Rcpp::RObject& maxDepth, const double minImprovement);
+RcppExport SEXP _isotonicTrees_growOblique(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP rowsPerFeatureSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
+    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
+    Rcpp::traits::input_parameter< const double >::type rowsPerFeature(rowsPerFeatureSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type maxDepth(maxDepthSEXP);
+    Rcpp::traits::input_parameter< const double >::type minImprovement(minImprovementSEXP);
+    rcpp_result_gen = Rcpp::wrap(growOblique(X, y, monotoneCols, minLeafSize, rowsPerFeature, maxDepth, minImprovement));
+    return rcpp_result_gen;
+END_RCPP
+}
 // reducedPairs
 Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix& pairs);
 RcppExport SEXP _isotonicTrees_reducedPairs(SEXP nElementsSEXP, SEXP pairsSEXP) {
@@ -328,6 +357,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_isotonicRegression", (DL_FUNC) &_isotonicTrees_isotonicRegression, 3},
     {"_isotonicTrees_nodeLeafOrder", (DL_FUNC) &_isotonicTrees_nodeLeafOrder, 1},
     {"_isotonicTrees_nodeViolations", (DL_FUNC) &_isotonicTrees_nodeViolations, 2},
+    {"_isotonicTrees_nonNegativeFit", (DL_FUNC) &_isotonicTrees_nonNegativeFit, 2},
+    {"_isotonicTrees_growOblique", (DL_FUNC) &_isotonicTrees_growOblique, 7},
     {"_isotonicTrees_reducedPairs", (DL_FUNC) &_isotonicTrees_reducedPairs, 2},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},

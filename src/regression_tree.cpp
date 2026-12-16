@@ -447,7 +447,8 @@ Rcpp::List growRegressionTree(
     const double maxDepth,
     const double minImprovement,
     const std::vector<int> &percents,
-    const bool pinballSplits) {
+    const bool pinballSplits,
+    const double obliqueRowsPerFeature) {
 
   const size_t nRows = rows.size();
   const size_t nFeatures = X.ncol();
@@ -515,6 +516,11 @@ Rcpp::List growRegressionTree(
   localEnv.maxDepth = maxDepth;
   localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
 
+  if (obliqueRowsPerFeature > 0.0) {
+    localEnv.obliqueRowsPerFeature = obliqueRowsPerFeature;
+    localEnv.obliqueCols = obliqueColumns(X, monotoneCols);
+  }
+
   std::vector<FeatureSpace> featureSpaces(nFeatures);
 
   // The tree owns its nodes and frees them when it goes out of scope
@@ -551,7 +557,13 @@ Rcpp::List growRegressionTree(
   Rcpp::List result;
   result["type"] = "regression";
   result["nodes"] = asDataFrame(columns, nNodes);
-  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  // The order on the leaves of a tree with oblique splits does not follow from
+  // the bounds of the leaves
+  if (hasObliqueSplit(&tree)) {
+    result["leafOrder"] = R_NilValue;
+  } else {
+    result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  }
   result["monotone"] = monotone;
   result["features"] = featureInfo(X);
   result["control"] = Rcpp::List::create(
