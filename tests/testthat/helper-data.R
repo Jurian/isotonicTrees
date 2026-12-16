@@ -1,5 +1,7 @@
 # Data sets, grown trees and check functions shared by the test files.
-# testthat runs this file before every test file.
+# testthat runs this file before every test file. A parallel test process runs
+# it before R has attached its default packages, so functions and data of those
+# packages are named with their package.
 
 # Whether a suggested package can be used. Setting the environment variable
 # ISOTONICTREES_HIDE_SUGGESTS to a comma-separated list of package names makes
@@ -21,8 +23,8 @@ showHints <- function(env = parent.frame()) {
 
 # --- iris: four numeric features ----------------------------------------------
 
-iris.X <- iris[, 1:4]
-iris.y <- iris$Species
+iris.X <- datasets::iris[, 1:4]
+iris.y <- datasets::iris$Species
 iris.tree <- classificationTree(X = iris.X, y = iris.y, monotoneCols = rep(TRUE, ncol(iris.X)), minLeafSize = 10)
 
 # --- credit: numeric and two-level factor features ----------------------------
@@ -46,7 +48,7 @@ credit.ordered$house <- factor(credit.ordered$house, levels = c("no", "yes"), or
 # --- a three-level factor that separates the classes --------------------------
 
 set.seed(5)
-levels.X <- data.frame(f = factor(sample(c("a", "b", "c"), 60, replace = TRUE)), z = runif(60))
+levels.X <- data.frame(f = factor(sample(c("a", "b", "c"), 60, replace = TRUE)), z = stats::runif(60))
 levels.y <- factor(ifelse(levels.X$f == "b", "lo", "hi"), levels = c("lo", "hi"))
 unordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(FALSE, FALSE), minLeafSize = 5)
 ordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(TRUE, FALSE), minLeafSize = 5)
@@ -57,7 +59,7 @@ ordered.tree <- classificationTree(X = levels.X, y = levels.y, monotoneCols = c(
 
 # A numeric response is cut into four classes of roughly equal size
 fourClasses <- function(response) {
-  cut(response, breaks = quantile(response, 0:4 / 4), include.lowest = TRUE, labels = c("q1", "q2", "q3", "q4"))
+  cut(response, breaks = stats::quantile(response, 0:4 / 4), include.lowest = TRUE, labels = c("q1", "q2", "q3", "q4"))
 }
 
 # A feature with a decreasing relation to the response is flipped, so that
@@ -65,7 +67,7 @@ fourClasses <- function(response) {
 makeIncreasing <- function(X, response) {
   for (feature in names(X)) {
     x <- X[[feature]]
-    if (cor(x, response) < 0) X[[feature]] <- max(x) - x + min(x)
+    if (stats::cor(x, response) < 0) X[[feature]] <- max(x) - x + min(x)
   }
   X
 }

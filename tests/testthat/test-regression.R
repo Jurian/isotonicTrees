@@ -65,7 +65,7 @@ test_that("a regression tree agrees with rpart", {
   skipWithout("rpart")
   expectSameAsRpart(reg.X, reg.y, 15)
   expectSameAsRpart(reg.X, reg.y, 60)
-  expectSameAsRpart(trees[c("Girth", "Height")], trees$Volume, 3)
+  expectSameAsRpart(datasets::trees[c("Girth", "Height")], datasets::trees$Volume, 3)
 
   skipWithout("MASS")
   boston <- MASS::Boston

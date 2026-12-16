@@ -140,7 +140,7 @@ test_that("the sequence agrees with the complexity table of rpart", {
     expect_equal(rev(steps$alpha)[-nrow(steps)] / rootError, as.numeric(table[-nrow(table), "CP"]), tolerance = 1e-8)
   }
   compare(prr.X, prr.y, 8)
-  compare(trees[c("Girth", "Height")], trees$Volume, 3)
+  compare(datasets::trees[c("Girth", "Height")], datasets::trees$Volume, 3)
 
   skipWithout("MASS")
   boston <- MASS::Boston

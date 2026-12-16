@@ -8,3 +8,4 @@ Isotonic_Classification_Trees.pdf
 paper/
 tests/testthat/_problems/
 tests/testthat/testthat-problems.rds
+.Renviron

@@ -39,7 +39,7 @@ newChecks <- function() {
 # The one expectation of collected checks: there was at least one and all hold
 expectChecks <- function(checks) {
   failed <- checks$failed()
-  shown <- head(failed, 10)
+  shown <- utils::head(failed, 10)
   testthat::expect(
     checks$done() > 0 && length(failed) == 0,
     paste0(length(failed), " of ", checks$done(), " checks failed", if (length(failed) > 0) ":\n", paste(shown, collapse = "\n"),
