@@ -11,6 +11,13 @@
 # sign of their effect at a given carat. With the directions stated by hand
 # the CRPS of the grid on the diamonds is 352.7 for the tree, 341.5 for IDR and
 # 347.6 for IDR aggregated over halves of the rows (package at commit 232c0bb).
+#
+# Corrected on 2026-12-16: all directions are stated by hand. For Boston dis and
+# rad changed sign and indus, age and black are no longer constrained;
+# the directions of cpus did not change. The CRPS of the grid on Boston is now
+# 2.154 for the tree, 5.867 for IDR, and 5.411 and 5.302 for IDR aggregated over
+# halves and quarters of the rows (was 2.136, 4.099, 3.953 and 4.412), with the
+# package at commit d0cb143.
 
 library(isotonicTrees)
 suppressMessages(library(isodistrreg))
@@ -18,13 +25,17 @@ options(isotonicTrees.hints = FALSE)
 three <- c(0.1, 0.5, 0.9); dense <- round(seq(0.05, 0.95, 0.05), 2)
 pinAll <- function(y, Q, levels) mean(vapply(seq_along(levels), function(j) mean(ifelse(y >= Q[, j], levels[j] * (y - Q[, j]), (1 - levels[j]) * (Q[, j] - y))), numeric(1)))
 crpsPoints <- function(y, Q) mean(vapply(seq_along(y), function(i) { q <- Q[i, ]; mean(abs(q - y[i])) - 0.5 * mean(abs(outer(q, q, "-"))) }, numeric(1)))
-flip <- function(X, y, columns) { for (column in columns) { x <- as.numeric(X[[column]]); X[[column]] <- if (cor(x, y) < 0) max(x) - x + min(x) else x }; X }
+# Mirrors the features with which the response falls, so that it rises with every monotone feature
+mirror <- function(X, columns) { for (column in columns) { x <- as.numeric(X[[column]]); X[[column]] <- max(x) - x + min(x) }; X }
 sets <- list()
 local({
+  # The directions of Boston are stated by hand, as effects given the other features: the value rises with
+  # zn, chas, rm and rad and falls with crim, nox, dis, tax, ptratio and lstat. The directions of indus,
+  # age and black are unclear, so these three are not constrained.
   X <- MASS::Boston[, names(MASS::Boston) != "medv"]; y <- MASS::Boston$medv
-  sets$Boston <<- list(X = flip(X, y, names(X)), y = y, monotone = rep(TRUE, ncol(X)), reps = 2, b = 100)
+  sets$Boston <<- list(X = mirror(X, c("crim", "nox", "dis", "tax", "ptratio", "lstat")), y = y, monotone = !names(X) %in% c("indus", "age", "black"), reps = 2, b = 100)
   X <- MASS::cpus[, c("syct", "mmin", "mmax", "cach", "chmin", "chmax")]; y <- as.numeric(MASS::cpus$perf)
-  sets$cpus <<- list(X = flip(X, y, names(X)), y = y, monotone = rep(TRUE, ncol(X)), reps = 2, b = 100)
+  sets$cpus <<- list(X = mirror(X, "syct"), y = y, monotone = rep(TRUE, ncol(X)), reps = 2, b = 100)
   # The price rises with carat, cut and clarity and falls from colour D to J, given the other features.
   # The directions are stated by hand: the correlation of cut, colour and clarity with the price has the
   # opposite sign, because the better stones are smaller.

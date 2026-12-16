@@ -15,24 +15,29 @@
 # sign of their effect at a given carat. With the directions stated by hand
 # the pinball loss on the diamonds is 130.2 for squared-error splits and 129.7
 # for pinball splits (package at commit 232c0bb).
+#
+# Corrected on 2026-12-16: all directions are stated by hand. For Boston dis and
+# rad changed sign and indus, age and black are no longer constrained;
+# for Salaries yrs.service is no longer constrained. The pinball loss for
+# squared-error and pinball splits is now 1.000 and 1.011 on Boston (was 0.978
+# and 0.980) and 5424 and 5445 on Salaries (was 5397 and 5388), with the package
+# at commit d0cb143. The directions of the other data sets did not change.
 
 library(isotonicTrees)
 options(isotonicTrees.hints = FALSE)
 levels <- c(0.1, 0.5, 0.9)
 pin <- function(y, q, l) mean(ifelse(y >= q, l * (y - q), (1 - l) * (q - y)))
-flip <- function(X, y, columns) {
-  for (column in columns) {
-    x <- as.numeric(X[[column]])
-    X[[column]] <- if (cor(x, y) < 0) max(x) - x + min(x) else x
-  }
-  X
-}
+# Mirrors the features with which the response falls, so that it rises with every monotone feature
+mirror <- function(X, columns) { for (column in columns) { x <- as.numeric(X[[column]]); X[[column]] <- max(x) - x + min(x) }; X }
 sets <- list()
 local({
+  # The directions of Boston are stated by hand, as effects given the other features: the value rises with
+  # zn, chas, rm and rad and falls with crim, nox, dis, tax, ptratio and lstat. The directions of indus,
+  # age and black are unclear, so these three are not constrained.
   X <- MASS::Boston[, names(MASS::Boston) != "medv"]; y <- MASS::Boston$medv
-  sets$Boston <<- list(X = flip(X, y, names(X)), y = y, monotone = rep(TRUE, ncol(X)), reps = 3, sizes = 7)
+  sets$Boston <<- list(X = mirror(X, c("crim", "nox", "dis", "tax", "ptratio", "lstat")), y = y, monotone = !names(X) %in% c("indus", "age", "black"), reps = 3, sizes = 7)
   X <- MASS::cpus[, c("syct", "mmin", "mmax", "cach", "chmin", "chmax")]; y <- as.numeric(MASS::cpus$perf)
-  sets$cpus <<- list(X = flip(X, y, names(X)), y = y, monotone = rep(TRUE, ncol(X)), reps = 4, sizes = c(7, 20))
+  sets$cpus <<- list(X = mirror(X, "syct"), y = y, monotone = rep(TRUE, ncol(X)), reps = 4, sizes = c(7, 20))
   # The price rises with carat, cut and clarity and falls from colour D to J, given the other features.
   # The directions are stated by hand: the correlation of cut, colour and clarity with the price has the
   # opposite sign, because the better stones are smaller.
@@ -41,16 +46,17 @@ local({
   sets$diamonds <<- list(X = within(X, { cut <- as.numeric(cut); color <- 8 - as.numeric(color); clarity <- as.numeric(clarity) }), y = y, monotone = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE), reps = 2, sizes = 7)
   d <- carData::SLID[stats::complete.cases(carData::SLID), ]
   X <- d[c("education", "age", "sex", "language")]; y <- d$wages
-  sets$SLID <<- list(X = flip(X, y, "education"), y = y, monotone = c(TRUE, FALSE, FALSE, FALSE), reps = 2, sizes = 7)
+  sets$SLID <<- list(X = X, y = y, monotone = c(TRUE, FALSE, FALSE, FALSE), reps = 2, sizes = 7)
   d <- carData::Salaries
   X <- data.frame(rank = match(d$rank, c("AsstProf", "AssocProf", "Prof")), d[c("yrs.since.phd", "yrs.service", "discipline", "sex")]); y <- as.numeric(d$salary)
-  sets$Salaries <<- list(X = flip(X, y, c("rank", "yrs.since.phd", "yrs.service")), y = y, monotone = c(TRUE, TRUE, TRUE, FALSE, FALSE), reps = 4, sizes = 7)
+  # The years of service are not constrained: given rank and years since the PhD the salary falls with them
+  sets$Salaries <<- list(X = X, y = y, monotone = c(TRUE, TRUE, FALSE, FALSE, FALSE), reps = 4, sizes = 7)
   d <- as.data.frame(datasets::ChickWeight)
   X <- data.frame(Time = d$Time, Diet = factor(d$Diet, ordered = FALSE)); y <- as.numeric(d$weight)
   sets$ChickWeight <<- list(X = X, y = y, monotone = c(TRUE, FALSE), reps = 4, sizes = 7)
   d <- as.data.frame(ggplot2::mpg)
   X <- data.frame(displ = d$displ, cyl = as.numeric(d$cyl), year = as.numeric(d$year), class = factor(d$class), drv = factor(d$drv)); y <- as.numeric(d$hwy)
-  sets$mpg <<- list(X = flip(X, y, c("displ", "cyl")), y = y, monotone = c(TRUE, TRUE, FALSE, FALSE, FALSE), reps = 4, sizes = 7)
+  sets$mpg <<- list(X = mirror(X, c("displ", "cyl")), y = y, monotone = c(TRUE, TRUE, FALSE, FALSE, FALSE), reps = 4, sizes = 7)
 })
 
 for (name in names(sets)) for (size in sets[[name]]$sizes) {
