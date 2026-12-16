@@ -1,0 +1,538 @@
+diff --git a/R/zzz_threads.R b/R/zzz_threads.R
+new file mode 100644
+index 0000000..8803f0b
+--- /dev/null
++++ b/R/zzz_threads.R
+@@ -0,0 +1 @@
++.onLoad <- function(libname, pkgname) if (is.null(getOption("isotonicTrees.threads"))) options(isotonicTrees.threads = as.integer(Sys.getenv("ICT_THREADS", "1")))
+diff --git a/src/classification_tree.cpp b/src/classification_tree.cpp
+index 7d1dec2..31a9baf 100644
+--- a/src/classification_tree.cpp
++++ b/src/classification_tree.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // classification_tree.cpp
+ //
+ // Grows a binary classification tree with the Gini index combined with
+@@ -127,7 +128,7 @@ ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>&
+ void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth) {
+ 
+   // Every node created so far is owned by the tree, so an interrupt here frees them all
+-  Rcpp::checkUserInterrupt();
++  checkInterrupt();
+ 
+   std::optional<SplitPoint> bestSplit;
+ 
+diff --git a/src/cross_validation.cpp b/src/cross_validation.cpp
+index b2b5aa3..bf726bc 100644
+--- a/src/cross_validation.cpp
++++ b/src/cross_validation.cpp
+@@ -1,3 +1,10 @@
++#include <atomic>
++#include <chrono>
++#include <exception>
++#include <memory>
++#include <stdexcept>
++#include <thread>
++#include "interrupt.h"
+ // cross_validation.cpp
+ //
+ // The cross-validation of selectTree(), for all folds and all steps of the
+@@ -609,71 +616,120 @@ Rcpp::List cvErrors(
+   // The tree and the pruning sequence of every part, when they are kept
+   Rcpp::List trees(keepTrees ? nFolds : 0);
+ 
++  struct FoldWork {
++    std::vector<size_t> out;
++    std::vector<int> leafRow;
++    std::unique_ptr<SequenceTree> steps;
++    std::vector<double> errors;      // per step the errors of the left-out rows
++    std::vector<int> below, atOrBelow;
++    std::exception_ptr problem;
++  };
++  const auto t0 = std::chrono::steady_clock::now();
++  std::vector<FoldWork> work(nFolds);
+   for (int v = 1; v <= nFolds; v++) {
+-
++    FoldWork &w = work[v - 1];
+     std::vector<size_t> in;
+-    std::vector<size_t> out;
+     for (R_xlen_t row = 0; row < nRows; row++) {
+-      if (fold[row] == v) {
+-        out.push_back(row);
+-      } else {
+-        in.push_back(row);
+-      }
+-    }
+-    if (out.empty()) continue;
+-    if (in.empty()) {
+-      Rcpp::stop("Every part of the cross-validation must leave rows to grow a tree on.");
++      if (fold[row] == v) w.out.push_back(row); else in.push_back(row);
+     }
+-
+-    // The tree object goes from the grower to the pruning sequence and to
+-    // the walk of the left-out rows, which fall in one leaf of the grown tree
++    if (w.out.empty()) continue;
++    if (in.empty()) Rcpp::stop("Every part of the cross-validation must leave rows to grow a tree on.");
+     const Rcpp::List tree = regression
+       ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents, pinballSplits)
+       : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement);
+     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
+-    const std::vector<int> leafRow = leafRowsOf(tree, X, out);
+-
+-    SequenceTree steps(tree, sequence["pruneAlpha"], sequence["alpha"], solver, direct);
++    w.leafRow = leafRowsOf(tree, X, w.out);
++    const Rcpp::NumericVector pruneAlpha = sequence["pruneAlpha"], stepAlpha = sequence["alpha"];
++    w.steps.reset(new SequenceTree(tree, pruneAlpha, stepAlpha, solver, direct));
+     if (keepTrees) {
+-      trees[v - 1] = Rcpp::List::create(Rcpp::Named("tree") = tree, Rcpp::Named("pruneAlpha") = sequence["pruneAlpha"],
+-                                        Rcpp::Named("alpha") = sequence["alpha"]);
++      trees[v - 1] = Rcpp::List::create(Rcpp::Named("tree") = tree, Rcpp::Named("pruneAlpha") = pruneAlpha, Rcpp::Named("alpha") = stepAlpha);
+     }
+-
++  }
++  const auto t1 = std::chrono::steady_clock::now();
++
++  const double* atValues = at.begin();
++  const double* responseValues = regression ? response.begin() : nullptr;
++  const int* labelValues = regression ? nullptr : labels.begin();
++  const size_t nLevels = percents.size();
++  auto runFold = [&](FoldWork &w) {
++    if (w.out.empty()) return;
++    SequenceTree &steps = *w.steps;
++    const size_t nOut = w.out.size();
++    w.errors.resize(nSteps * nOut);
++    w.below.assign(nSteps * nLevels, 0);
++    w.atOrBelow.assign(nSteps * nLevels, 0);
+     for (R_xlen_t s = 0; s < nSteps; s++) {
+-      Rcpp::checkUserInterrupt();
+-
+-      steps.cutBack(at[s]);
+-
+-      R_xlen_t count = seen;
+-      for (size_t i = 0; i < out.size(); i++) {
+-        const int leaf = steps.leafOf[leafRow[i]];
+-        if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
+-
++      checkInterrupt();
++      steps.cutBack(atValues[s]);
++      for (size_t i = 0; i < nOut; i++) {
++        const int leaf = steps.leafOf[w.leafRow[i]];
++        if (leaf < 0) throw std::runtime_error("A left-out row does not fall in a leaf of the tree of its fold.");
+         double error;
+-        if (!percents.empty()) {
+-          // The pinball loss, as a share of the range of the response
+-          error = steps.pinballOf(response[out[i]], leaf, scale);
+-          for (size_t j = 0; j < percents.size(); j++) {
++        if (nLevels > 0) {
++          const double y = responseValues[w.out[i]];
++          error = steps.pinballOf(y, leaf, scale);
++          for (size_t j = 0; j < nLevels; j++) {
+             const double quantile = steps.quantileOf[j][leaf];
+-            if (response[out[i]] < quantile) below(s, j)++;
+-            if (response[out[i]] <= quantile) atOrBelow(s, j)++;
++            if (y < quantile) w.below[s * nLevels + j]++;
++            if (y <= quantile) w.atOrBelow[s * nLevels + j]++;
+           }
+         } else if (regression) {
+-          const double difference = (steps.valueOf[leaf] - response[out[i]]) / scale;
++          const double difference = (steps.valueOf[leaf] - responseValues[w.out[i]]) / scale;
+           error = difference * difference;
+         } else {
+-          error = std::fabs(steps.labelOf[leaf] - labels[out[i]]);
++          error = std::fabs(steps.labelOf[leaf] - labelValues[w.out[i]]);
++        }
++        w.errors[s * nOut + i] = error;
++      }
++    }
++  };
++
++  int nThreads = Rf_asInteger(Rf_GetOption1(Rf_install("isotonicTrees.threads")));
++  if (nThreads == NA_INTEGER || nThreads < 1 || !solver.isNULL()) nThreads = 1;
++  nThreads = std::min(nThreads, nFolds);
++  if (nThreads == 1) {
++    for (FoldWork &w : work) runFold(w);
++  } else {
++    std::atomic<int> next(0);
++    std::vector<std::thread> pool;
++    for (int k = 0; k < nThreads; k++) {
++      pool.emplace_back([&]() {
++        onWorker = true;
++        for (int v = next++; v < nFolds; v = next++) {
++          try { runFold(work[v]); } catch (...) { work[v].problem = std::current_exception(); }
+         }
++      });
++    }
++    for (std::thread &thread : pool) thread.join();
++    for (FoldWork &w : work) if (w.problem) std::rethrow_exception(w.problem);
++  }
++  const auto t2 = std::chrono::steady_clock::now();
+ 
++  // The errors are added up in the sequence of the folds, as without threads
++  for (FoldWork &w : work) {
++    const size_t nOut = w.out.size();
++    if (nOut == 0) continue;
++    for (R_xlen_t s = 0; s < nSteps; s++) {
++      R_xlen_t count = seen;
++      for (size_t i = 0; i < nOut; i++) {
++        const double error = w.errors[s * nOut + i];
+         count++;
+         total[s] += error;
+         const double before = error - runningMean[s];
+         runningMean[s] += before / static_cast<double>(count);
+         squares[s] += before * (error - runningMean[s]);
+       }
++      for (size_t j = 0; j < nLevels; j++) {
++        below(s, j) += w.below[s * nLevels + j];
++        atOrBelow(s, j) += w.atOrBelow[s * nLevels + j];
++      }
+     }
+-
+-    seen += out.size();
++    seen += nOut;
++  }
++  const auto t3 = std::chrono::steady_clock::now();
++  if (Rf_asLogical(Rf_GetOption1(Rf_install("isotonicTrees.phases"))) == TRUE) {
++    auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
++    Rprintf("    threads %d | grow %.2f s | steps %.2f s | add up %.2f s | %d steps, errors take %.0f MB\n", nThreads, sec(t0, t1), sec(t1, t2), sec(t2, t3), (int) nSteps, 8e-6 * nSteps * nRows);
+   }
+ 
+   // The standard error of the mean error of a step
+@@ -717,7 +773,7 @@ Rcpp::NumericMatrix leftOutValues(
+   bool sized = false;
+ 
+   for (int v = 1; v <= trees.length(); v++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     std::vector<size_t> out;
+     for (R_xlen_t row = 0; row < nRows; row++) {
+@@ -835,7 +891,7 @@ Rcpp::List sequenceTable(
+   Rcpp::NumericVector error(nSteps);
+ 
+   for (R_xlen_t s = 0; s < nSteps; s++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     steps.cutBack(stepAlpha[s]);
+     leaves[s] = steps.leaves;
+@@ -910,7 +966,7 @@ Rcpp::NumericMatrix cvFoldErrors(
+   Rcpp::NumericMatrix errors(nRows, nSteps);
+ 
+   for (R_xlen_t s = 0; s < nSteps; s++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     steps.cutBack(at[s]);
+ 
+diff --git a/src/ict.cpp b/src/ict.cpp
+index 9e55d42..27324eb 100644
+--- a/src/ict.cpp
++++ b/src/ict.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // ict.cpp
+ //
+ // Runs the ICT algorithm on the tree object of the R side.
+@@ -157,7 +158,7 @@ static void runRounds(
+     if (!violating) break;
+ 
+     state.rounds++;
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     // Relabel the current leaves
+     std::vector<int> leafRows;
+@@ -510,4 +511,4 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
+   Rcpp::List result = stateResult(state);
+   result["value"] = Rcpp::NumericVector(valueOf.begin(), valueOf.end());
+   return result;
+-}
+\ No newline at end of file
++}
+diff --git a/src/interrupt.h b/src/interrupt.h
+new file mode 100644
+index 0000000..e509db0
+--- /dev/null
++++ b/src/interrupt.h
+@@ -0,0 +1,7 @@
++#ifndef INTERRUPT_H
++#define INTERRUPT_H
++#include <Rcpp.h>
++// R may only be called from its own thread
++inline thread_local bool onWorker = false;
++inline void checkInterrupt() { if (!onWorker) Rcpp::checkUserInterrupt(); }
++#endif
+diff --git a/src/isotonic_quantiles.cpp b/src/isotonic_quantiles.cpp
+index 2625276..0020898 100644
+--- a/src/isotonic_quantiles.cpp
++++ b/src/isotonic_quantiles.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // isotonic_quantiles.cpp
+ //
+ // Isotonic quantiles on a partial order: one value per element with the
+@@ -105,7 +106,7 @@ std::vector<double> solveIsotonicQuantiles(
+   std::vector<std::pair<size_t, size_t>> localPairs;
+ 
+   while (!pending.empty()) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     Part part = std::move(pending.back());
+     pending.pop_back();
+@@ -208,4 +209,4 @@ Rcpp::NumericVector isotonicQuantiles(const Rcpp::List &observations, const Rcpp
+ 
+   const std::vector<double> fitted = solveIsotonicQuantiles(groups, constraints, percent);
+   return Rcpp::NumericVector(fitted.begin(), fitted.end());
+-}
+\ No newline at end of file
++}
+diff --git a/src/isotonic_regression.cpp b/src/isotonic_regression.cpp
+index 241b542..6f70e81 100644
+--- a/src/isotonic_regression.cpp
++++ b/src/isotonic_regression.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // isotonic_regression.cpp
+ //
+ // Computes the isotonic regression of a set of weighted values on a partial
+@@ -80,7 +81,7 @@ public:
+     double total = 0.0;
+ 
+     while (this->assignLevels(source, sink, tolerance)) {
+-      Rcpp::checkUserInterrupt();
++      checkInterrupt();
+       this->nextEdge.assign(this->nNodes, 0);
+ 
+       double pushed = this->augment(source, sink, tolerance);
+@@ -271,7 +272,7 @@ std::vector<double> solveIsotonicRegression(
+   FlowNetwork network;
+ 
+   while (!pending.empty()) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     const std::vector<size_t> block = std::move(pending.back());
+     pending.pop_back();
+diff --git a/src/leaf_order.cpp b/src/leaf_order.cpp
+index 757d0d0..2aa25ac 100644
+--- a/src/leaf_order.cpp
++++ b/src/leaf_order.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // leaf_order.cpp
+ //
+ // Computes the partial order on the leaves of a tree that follows from the
+@@ -338,7 +339,7 @@ Rcpp::List nodeLeafOrder(const Rcpp::List &tree) {
+ 
+   std::vector<int> lower, upper;
+   for (size_t a = 0; a < nLeaves; a++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     for (size_t b = 0; b < nLeaves; b++) {
+       if (a != b && regions.precedes(a, b)) {
+@@ -375,7 +376,7 @@ Rcpp::List nodeViolations(const Rcpp::List &tree, const Rcpp::NumericVector &ran
+   std::vector<int> lower, upper;
+   double pairs = 0.0;
+   for (size_t a = 0; a < nLeaves; a++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     for (size_t b = 0; b < nLeaves; b++) {
+       if (a == b || !regions.precedes(a, b)) continue;
+diff --git a/src/order_reduction.cpp b/src/order_reduction.cpp
+index d632d7e..12d6a7c 100644
+--- a/src/order_reduction.cpp
++++ b/src/order_reduction.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // order_reduction.cpp
+ //
+ // Reduces the pairs of an order to the pairs that do not follow from two
+@@ -65,7 +66,7 @@ public:
+     const size_t blockWords = 8;
+ 
+     for (size_t from = 0; from < this->words; from += blockWords) {
+-      Rcpp::checkUserInterrupt();
++      checkInterrupt();
+       const size_t to = from + blockWords < this->words ? from + blockWords : this->words;
+ 
+       for (size_t a = 0; a < this->nElements; a++) {
+@@ -175,7 +176,7 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
+ 
+     for (size_t a = 0; a < nElements; a++) {
+       // The comparison of all pairs is quadratic in the number of elements
+-      Rcpp::checkUserInterrupt();
++      checkInterrupt();
+ 
+       for (size_t c = 0; c < nElements; c++) {
+         if (a != c && precedes(a, c)) {
+@@ -192,7 +193,7 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
+     const bool cyclic = hasCycle(after, waiting);
+ 
+     for (size_t a = 0; a < nElements; a++) {
+-      Rcpp::checkUserInterrupt();
++      checkInterrupt();
+ 
+       const uint64_t* row = after.row(a);
+       for (size_t w = 0; w < after.words; w++) {
+@@ -211,7 +212,7 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
+     // Without the memory for the tables every pair is kept
+     pairs.clear();
+     for (size_t a = 0; a < nElements; a++) {
+-      Rcpp::checkUserInterrupt();
++      checkInterrupt();
+ 
+       for (size_t c = 0; c < nElements; c++) {
+         if (a != c && precedes(a, c)) pairs.emplace_back(a, c);
+@@ -249,7 +250,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
+ 
+     std::vector<std::pair<size_t, size_t>> reduced;
+     for (size_t p = 0; p < pairs.size(); p++) {
+-      if ((p & 1048575) == 0) Rcpp::checkUserInterrupt();
++      if ((p & 1048575) == 0) checkInterrupt();
+ 
+       const std::pair<size_t, size_t> &pair = pairs[p];
+       if (pair.first == pair.second) continue;
+diff --git a/src/prediction.cpp b/src/prediction.cpp
+index f548c17..1a73098 100644
+--- a/src/prediction.cpp
++++ b/src/prediction.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // prediction.cpp
+ //
+ // Sends rows of new data down a finished tree.
+@@ -144,7 +145,7 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
+ 
+   for (size_t i = 0; i < rows.size(); i++) {
+ 
+-    if ((i & 65535) == 0) Rcpp::checkUserInterrupt();
++    if ((i & 65535) == 0) checkInterrupt();
+ 
+     const size_t row = rows[i];
+ 
+diff --git a/src/pruning.cpp b/src/pruning.cpp
+index 1406a3d..24f7594 100644
+--- a/src/pruning.cpp
++++ b/src/pruning.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // pruning.cpp
+ //
+ // Computes the cost-complexity pruning sequence of a grown tree.
+@@ -195,7 +196,7 @@ static Rcpp::List weakestLink(
+   bool first = true;
+ 
+   while (true) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     measure(root);
+     std::vector<int> candidates;
+@@ -357,4 +358,4 @@ Rcpp::List prunedRows(const Rcpp::IntegerVector &parentRow, const Rcpp::LogicalV
+     Rcpp::Named("kept") = kept,
+     Rcpp::Named("leafRow") = leafRow
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/src/regression_tree.cpp b/src/regression_tree.cpp
+index faa5a70..37c2296 100644
+--- a/src/regression_tree.cpp
++++ b/src/regression_tree.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // regression_tree.cpp
+ //
+ // Grows a binary regression tree with the squared error as split criterion,
+@@ -261,7 +262,7 @@ RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureS
+ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth) {
+ 
+   // Every node created so far is owned by the tree, so an interrupt here frees them all
+-  Rcpp::checkUserInterrupt();
++  checkInterrupt();
+ 
+   std::optional<SplitPoint> bestSplit;
+ 
+diff --git a/src/relabel.cpp b/src/relabel.cpp
+index 769cbf2..712d649 100644
+--- a/src/relabel.cpp
++++ b/src/relabel.cpp
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // relabel.cpp
+ //
+ // Relabels the leaves of a finished tree so that it becomes monotone.
+@@ -147,7 +148,7 @@ std::vector<std::vector<bool>> monotoneThresholds(
+   std::vector<double> cumulative(nLeaves, 0.0);
+   std::vector<double> surplus(nLeaves, 0.0);
+   for (size_t c = 0; c < nThresholds; c++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     for (size_t l = 0; l < nLeaves; l++) {
+       cumulative[l] += counts[l][c];
+@@ -245,7 +246,7 @@ std::vector<int> monotoneLabels(
+ 
+   // The last threshold is not needed: its cumulative share is 1 in every leaf
+   for (size_t c = 0; c + 1 < nClasses; c++) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+ 
+     for (size_t l = 0; l < nLeaves; l++) {
+       cumulative[l] += counts[l][c];
+@@ -381,7 +382,7 @@ std::vector<double> monotoneValues(
+ 
+   bool changed = true;
+   while (changed) {
+-    Rcpp::checkUserInterrupt();
++    checkInterrupt();
+     changed = false;
+ 
+     for (const std::pair<size_t, size_t> &pair : pairs) {
+@@ -502,4 +503,4 @@ Rcpp::List relabelQuantiles(const Rcpp::List &tree) {
+     result[quantileColumn(percents[j])] = Rcpp::NumericVector(values[j].begin(), values[j].end());
+   }
+   return result;
+-}
+\ No newline at end of file
++}
+diff --git a/src/split_logic.h b/src/split_logic.h
+index a8b13c4..61e1f58 100644
+--- a/src/split_logic.h
++++ b/src/split_logic.h
+@@ -1,3 +1,4 @@
++#include "interrupt.h"
+ // split_logic.h
+ //
+ // The search for the best split of a node. All functions are templates on the
+@@ -30,7 +31,7 @@
+ // with the number of levels. A level that is absent from the node goes to the
+ // right child. A logical column has a single split, with FALSE on the left.
+ //
+-// The longer loops call Rcpp::checkUserInterrupt() at regular intervals.
++// The longer loops call checkInterrupt() at regular intervals.
+ 
+ #ifndef SPLIT_LOGIC_H
+ #define SPLIT_LOGIC_H
+@@ -244,7 +245,7 @@ std::optional<SplitPoint> splitColumnOrdered(
+ 
+   for (size_t j = 0; j + 1 < n; j++) {
+ 
+-    if ((j & 4095) == 0) Rcpp::checkUserInterrupt();
++    if ((j & 4095) == 0) checkInterrupt();
+ 
+     env->addRow(lower, ordered[j]);
+     env->removeRow(upper, ordered[j]);
+@@ -412,7 +413,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
+     size_t leftSize = 0;
+     std::vector<bool> left(m, false);
+     for (uint64_t step = 1; step <= nSubsets; step++) {
+-      if ((step & 4095) == 0) Rcpp::checkUserInterrupt();
++      if ((step & 4095) == 0) checkInterrupt();
+ 
+       // The level that moves is the lowest set bit of the step number
+       size_t moved = 0;
