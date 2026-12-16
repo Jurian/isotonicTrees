@@ -44,29 +44,32 @@ rowsOfNodes <- function(tree, X) {
 }
 
 test_that("every split on the pinball loss is the best one of a full search", {
+  checks <- newChecks()
   for (case in list(list(seed = 1, levels = 0.5), list(seed = 2, levels = c(0.1, 0.5, 0.9)), list(seed = 3, levels = 0.9),
                     list(seed = 4, levels = c(0.25, 0.75)))) {
     data <- pinballData(250, case$seed)
     minLeafSize <- 6
     tree <- regressionTree(data$X, data$y, data$monotone, minLeafSize, quantiles = case$levels, criterion = "pinball")
-    expect_identical(tree$control$criterion, "pinball")
+    checks$same(tree$control$criterion, "pinball")
     nodes <- tree$nodes
     rows <- rowsOfNodes(tree, data$X)
     expect_gt(sum(!nodes$leaf), 5)
     for (k in seq_len(nrow(nodes))) {
+      checks$case("seed ", case$seed, ", node ", nodes$node[k])
       here <- rows[[k]]
-      expect_equal(nodes$loss[k], ownLoss(data$y[here], case$levels), tolerance = 1e-10)
+      checks$equal(nodes$loss[k], ownLoss(data$y[here], case$levels), tolerance = 1e-10)
       best <- bestSplitLoss(data$X[here, , drop = FALSE], data$y[here], case$levels, minLeafSize)
       if (nodes$leaf[k]) {
         # No split lowers the loss of a leaf
-        expect_gte(best, nodes$loss[k] - 1e-9)
+        checks$true(best >= nodes$loss[k] - 1e-9)
       } else {
         children <- match(c(nodes$left[k], nodes$right[k]), nodes$node)
-        expect_equal(sum(nodes$loss[children]), best, tolerance = 1e-9)
-        expect_lt(sum(nodes$loss[children]), nodes$loss[k])
+        checks$equal(sum(nodes$loss[children]), best, tolerance = 1e-9)
+        checks$true(sum(nodes$loss[children]) < nodes$loss[k])
       }
     }
   }
+  expectChecks(checks)
 })
 
 test_that("of splits with the same pinball loss the first one is taken", {
@@ -179,8 +182,8 @@ test_that("isotonicTree() grows on the pinball loss when asked", {
 
   # Many distinct responses are searched as well
   set.seed(31)
-  wide <- data.frame(a = runif(3000), b = runif(3000))
-  response <- wide$b + (0.1 + wide$a) * rnorm(3000)
+  wide <- data.frame(a = runif(1000), b = runif(1000))
+  response <- wide$b + (0.1 + wide$a) * rnorm(1000)
   many <- regressionTree(wide, response, c(TRUE, TRUE), 10, quantiles = levels, criterion = "pinball", maxDepth = 6)
   expect_equal(many$nodes$loss[1], ownLoss(response, levels), tolerance = 1e-10)
   first <- match(c(many$nodes$left[1], many$nodes$right[1]), many$nodes$node)

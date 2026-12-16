@@ -76,7 +76,9 @@ test_that("one maximum flow per class threshold gives the labels of the full reg
   fullRegression <- function(values, weights, pairs) isotonicRegression(values, weights, pairs)
   set.seed(71)
   violating <- 0
+  checks <- newChecks()
   for (run in 1:300) {
+    checks$case("run ", run)
     n <- sample(c(30, 80, 200), 1)
     d <- sample(1:3, 1)
     X <- as.data.frame(matrix(round(runif(n * d), 1), n, d))
@@ -84,9 +86,10 @@ test_that("one maximum flow per class threshold gives the labels of the full reg
     y <- factor(sample(seq_len(classes), n, replace = TRUE), levels = seq_len(classes))
     tree <- classificationTree(X, y, rep(TRUE, d), sample(1:4, 1))
     violating <- violating + !isMonotone(tree)
-    expect_identical(relabel(tree)$nodes$label, relabel(tree, solver = fullRegression)$nodes$label)
-    expect_identical(ict(tree)$nodes, ict(tree, solver = fullRegression)$nodes)
-    expect_identical(ict(tree, method = "original")$nodes, ict(tree, solver = fullRegression, method = "original")$nodes)
+    checks$same(relabel(tree)$nodes$label, relabel(tree, solver = fullRegression)$nodes$label)
+    checks$same(ict(tree)$nodes, ict(tree, solver = fullRegression)$nodes)
+    checks$same(ict(tree, method = "original")$nodes, ict(tree, solver = fullRegression, method = "original")$nodes)
   }
+  expectChecks(checks)
   expect_gt(violating, 200)
 })

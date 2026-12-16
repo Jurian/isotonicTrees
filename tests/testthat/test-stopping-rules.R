@@ -86,29 +86,31 @@ test_that("maxDepth gives the top of the fully grown tree", {
 })
 
 test_that("minImprovement keeps the splits that take the stated share off the cost of the root", {
+  checks <- newChecks()
   for (regression in c(TRUE, FALSE)) {
     data <- stoppingData(600, 11)
     full <- growTree(data, regression)
     shares <- gainShare(full)
     leaves <- sum(full$nodes$leaf)
     for (share in c(0.001, 0.01, 0.05, 0.3)) {
+      checks$case(if (regression) "regression" else "classification", ", share ", share)
       limited <- growTree(data, regression, FALSE, NULL, share)
-      expect_true(all(gainShare(limited) >= share * (1 - 1e-9)))
-      expect_lte(sum(limited$nodes$leaf), leaves)
+      checks$true(all(gainShare(limited) >= share * (1 - 1e-9)))
+      checks$true(sum(limited$nodes$leaf) <= leaves)
       leaves <- sum(limited$nodes$leaf)
-      expect_identical(limited$control$minImprovement, share)
+      checks$same(limited$control$minImprovement, share)
 
       # Walk both trees from the root: a node of the limited tree is split
       # exactly when the split of the full tree reaches the share
       fullInternal <- which(!full$nodes$leaf)
       walk <- function(k, j) {
         gain <- shares[match(j, fullInternal)]
-        expect_identical(limited$nodes$n[k], full$nodes$n[j])
+        checks$same(limited$nodes$n[k], full$nodes$n[j])
         if (limited$nodes$leaf[k]) {
-          expect_true(full$nodes$leaf[j] || gain < share * (1 + 1e-9))
+          checks$true(full$nodes$leaf[j] || gain < share * (1 + 1e-9))
         } else {
-          expect_false(full$nodes$leaf[j])
-          expect_gte(gain, share * (1 - 1e-9))
+          checks$true(!full$nodes$leaf[j])
+          checks$true(gain >= share * (1 - 1e-9))
           walk(match(limited$nodes$left[k], limited$nodes$node), match(full$nodes$left[j], full$nodes$node))
           walk(match(limited$nodes$right[k], limited$nodes$node), match(full$nodes$right[j], full$nodes$node))
         }
@@ -118,6 +120,7 @@ test_that("minImprovement keeps the splits that take the stated share off the co
     expect_identical(nrow(growTree(data, regression, FALSE, NULL, 1)$nodes), 1L)
     expect_gt(sum(growTree(data, regression, FALSE, NULL, 0.01)$nodes$leaf), 1)
   }
+  expectChecks(checks)
 })
 
 test_that("wrong stopping rules are refused", {

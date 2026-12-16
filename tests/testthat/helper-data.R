@@ -135,31 +135,38 @@ tie.tree <- structure(list(
 
 # Predicting the training data must reproduce what the grower recorded: every
 # row ends in a leaf, the class counts of the rows in a leaf equal the class
-# counts of that leaf, and every row lies within the bounds of its leaf.
-expectConsistentPredictions <- function(tree, X, y) {
+# counts of that leaf, and every row lies within the bounds of its leaf. The
+# first function adds this to collected checks (helper-checks.R), the second is
+# an expectation of its own.
+checkConsistentPredictions <- function(checks, tree, X, y) {
   nodes <- tree$nodes
   leafNodes <- nodes$node[nodes$leaf]
   leaves <- predict(tree, X, type = "node")
   at <- match(leaves, nodes$node)
 
-  expect_length(leaves, nrow(X))
-  expect_true(all(leaves %in% leafNodes))
+  checks$same(length(leaves), nrow(X))
+  checks$true(all(leaves %in% leafNodes))
 
   counts <- table(factor(leaves, levels = leafNodes), y)
   recorded <- as.matrix(nodes[nodes$leaf, paste0("n_", tree$classes)])
-  expect_true(all(counts == recorded))
+  checks$true(all(counts == recorded))
 
   for (feature in names(X)) {
     x <- X[[feature]]
     if (!is.numeric(x)) next
-    expect_true(all(x >= nodes[[paste0(feature, "_min")]][at]))
-    expect_true(all(x < nodes[[paste0(feature, "_max")]][at]))
+    checks$true(all(x >= nodes[[paste0(feature, "_min")]][at]))
+    checks$true(all(x < nodes[[paste0(feature, "_max")]][at]))
   }
 
   labels <- predict(tree, X)
-  expect_s3_class(labels, "factor")
-  expect_identical(levels(labels), tree$classes)
-  expect_identical(labels, nodes$label[at])
+  checks$true(is.factor(labels))
+  checks$same(levels(labels), tree$classes)
+  checks$same(labels, nodes$label[at])
+}
+expectConsistentPredictions <- function(tree, X, y) {
+  checks <- newChecks()
+  checkConsistentPredictions(checks, tree, X, y)
+  expectChecks(checks)
 }
 
 # The absolute error of a tree on its training data, from the class counts of

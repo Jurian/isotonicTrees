@@ -40,16 +40,16 @@ equalSiblings <- function(tree) {
 
 # Checks the original algorithm on a grown tree against the reference and the
 # invariants
-expectICT <- function(grown, X, y) {
+checkICT <- function(checks, grown, X, y) {
   result <- ict(grown, method = "original")
   reference <- referenceICT(grown)
-  expect_identical(result$nodes, reference$nodes)
-  expect_identical(sortPairs(leafOrder(result)), sortPairs(leafOrder(reference)))
-  expect_identical(sortPairs(leafOrder(result)), orderFromBounds(result))
-  expect_equal(nrow(monotoneViolations(result)), 0)
-  if (nrow(monotoneViolations(grown)) > 0) expect_equal(equalSiblings(result), 0)
-  expect_equal(sum(result$nodes$leaf), sum(grown$nodes$leaf) - result$control$ict$merged)
-  expectConsistentPredictions(result, X, y)
+  checks$same(result$nodes, reference$nodes)
+  checks$same(sortPairs(leafOrder(result)), sortPairs(leafOrder(reference)))
+  checks$same(sortPairs(leafOrder(result)), orderFromBounds(result))
+  checks$equal(nrow(monotoneViolations(result)), 0)
+  if (nrow(monotoneViolations(grown)) > 0) checks$equal(equalSiblings(result), 0)
+  checks$equal(sum(result$nodes$leaf), sum(grown$nodes$leaf) - result$control$ict$merged)
+  checkConsistentPredictions(checks, result, X, y)
   result
 }
 
@@ -79,9 +79,13 @@ test_that("a tree that is monotone when grown is returned as it is", {
 
 test_that("ICT on the benchmark trees agrees with Algorithm 1 written out in R", {
   skipWithout("MASS")
-  for (benchmark in benchmarks) {
-    expectICT(benchmark$tree, benchmark$X, benchmark$y)
+  checks <- newChecks()
+  for (name in names(benchmarks)) {
+    checks$case(name)
+    benchmark <- benchmarks[[name]]
+    checkICT(checks, benchmark$tree, benchmark$X, benchmark$y)
   }
+  expectChecks(checks)
   expect_output(print(ict(rooms.tree)), "ICT: ")
 })
 
@@ -90,42 +94,49 @@ test_that("ICT on random trees agrees with Algorithm 1 written out in R", {
   set.seed(15)
   withMerges <- 0
   withRounds <- 0
+  checks <- newChecks()
   for (repetition in 1:40) {
+    checks$case("repetition ", repetition)
     n <- 200
     X <- data.frame(a = runif(n), b = runif(n))
     y <- cut(X$a + X$b + rnorm(n, sd = 1), 4, labels = c("c1", "c2", "c3", "c4"))
     monotone <- if (repetition %% 2 == 0) c(TRUE, TRUE) else c(TRUE, FALSE)
-    result <- expectICT(classificationTree(X, y, monotone, minLeafSize = 8), X, y)
+    result <- checkICT(checks, classificationTree(X, y, monotone, minLeafSize = 8), X, y)
     withMerges <- withMerges + (result$control$ict$merged > 0)
     withRounds <- withRounds + (result$control$ict$rounds > 1)
   }
+  expectChecks(checks)
   expect_gte(withMerges, 10)
   expect_gte(withRounds, 1)
 })
 
 # Checks the direct method on a grown tree: one relabelling, after which the
 # pruned tree predicts what the relabelled tree predicts
-expectDirect <- function(grown, X, y) {
+checkDirect <- function(checks, grown, X, y) {
   result <- ict(grown, method = "direct")
   relabelled <- relabel(grown)
   violating <- nrow(monotoneViolations(grown)) > 0
-  expect_identical(result$control$ict$method, "direct")
-  expect_equal(result$control$ict$rounds, if (violating) 1 else 0)
-  expect_identical(predict(result, X), predict(relabelled, X))
-  expect_equal(absoluteError(result), absoluteError(relabelled))
-  expect_equal(nrow(monotoneViolations(result)), 0)
-  expect_identical(sortPairs(leafOrder(result)), orderFromBounds(result))
-  if (violating) expect_equal(equalSiblings(result), 0)
-  expect_equal(sum(result$nodes$leaf), sum(grown$nodes$leaf) - result$control$ict$merged)
-  expectConsistentPredictions(result, X, y)
+  checks$same(result$control$ict$method, "direct")
+  checks$equal(result$control$ict$rounds, if (violating) 1 else 0)
+  checks$same(predict(result, X), predict(relabelled, X))
+  checks$equal(absoluteError(result), absoluteError(relabelled))
+  checks$equal(nrow(monotoneViolations(result)), 0)
+  checks$same(sortPairs(leafOrder(result)), orderFromBounds(result))
+  if (violating) checks$equal(equalSiblings(result), 0)
+  checks$equal(sum(result$nodes$leaf), sum(grown$nodes$leaf) - result$control$ict$merged)
+  checkConsistentPredictions(checks, result, X, y)
   result
 }
 
 test_that("the direct method predicts what the relabelled tree predicts", {
   skipWithout("MASS")
-  for (benchmark in benchmarks) {
-    expectDirect(benchmark$tree, benchmark$X, benchmark$y)
+  checks <- newChecks()
+  for (name in names(benchmarks)) {
+    checks$case(name)
+    benchmark <- benchmarks[[name]]
+    checkDirect(checks, benchmark$tree, benchmark$X, benchmark$y)
   }
+  expectChecks(checks)
   expect_identical(ict(paper.tree, method = "direct")$nodes, relabel(paper.tree)$nodes)
   expect_identical(ict(iris.tree, method = "direct")$nodes$label, iris.tree$nodes$label)
   expect_error(ict(iris.tree, method = "other"))
@@ -138,29 +149,33 @@ test_that("the direct method and the original algorithm give the same tree on th
   # The two methods agree on most trees, among them the trees of this test.
   # The next test shows a tree on which they differ.
   skipWithout("MASS")
+  checks <- newChecks()
   sameTree <- function(grown) {
     direct <- ict(grown, method = "direct")
     original <- ict(grown, method = "original")
-    expect_identical(original$control$ict$method, "original")
-    expect_identical(direct$nodes, original$nodes)
-    expect_identical(sortPairs(leafOrder(direct)), sortPairs(leafOrder(original)))
+    checks$same(original$control$ict$method, "original")
+    checks$same(direct$nodes, original$nodes)
+    checks$same(sortPairs(leafOrder(direct)), sortPairs(leafOrder(original)))
     original$control$ict$rounds
   }
-  for (benchmark in benchmarks) {
-    sameTree(benchmark$tree)
+  for (name in names(benchmarks)) {
+    checks$case(name)
+    sameTree(benchmarks[[name]]$tree)
   }
 
   set.seed(15)
   withRounds <- 0
   for (repetition in 1:40) {
+    checks$case("repetition ", repetition)
     n <- 200
     X <- data.frame(a = runif(n), b = runif(n))
     y <- cut(X$a + X$b + rnorm(n, sd = 1), 4, labels = c("c1", "c2", "c3", "c4"))
     monotone <- if (repetition %% 2 == 0) c(TRUE, TRUE) else c(TRUE, FALSE)
     grown <- classificationTree(X, y, monotone, minLeafSize = 8)
-    expectDirect(grown, X, y)
+    checkDirect(checks, grown, X, y)
     withRounds <- withRounds + (sameTree(grown) > 1)
   }
+  expectChecks(checks)
   expect_gte(withRounds, 1)
 })
 

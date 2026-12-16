@@ -44,33 +44,36 @@ randomFactorData <- function(n, nLevels, nClasses) {
 
 test_that("every split on an unordered factor is the best subset of the levels in its node", {
   set.seed(23)
+  checks <- newChecks()
   for (repetition in 1:24) {
+    checks$case("repetition ", repetition)
     nClasses <- c(2, 3, 4)[repetition %% 3 + 1]
     data <- randomFactorData(n = 120, nLevels = sample(3:8, 1), nClasses = nClasses)
     minLeafSize <- 5
     tree <- classificationTree(data$X, data$y, FALSE, minLeafSize)
     nodes <- tree$nodes
     rows <- rowsOfFactorNodes(tree, data$X$f)
-    expect_identical(lengths(rows), as.integer(nodes$n))
+    checks$same(lengths(rows), as.integer(nodes$n))
 
     for (k in seq_len(nrow(nodes))) {
       if (length(rows[[k]]) < 2 * minLeafSize) next
       best <- bestSubsetCost(data$X$f[rows[[k]]], data$y[rows[[k]]], minLeafSize)
       if (nodes$leaf[k]) {
-        expect_false(best < nodes$gini[k] - 1e-12)
+        checks$true(best >= nodes$gini[k] - 1e-12)
       } else {
         children <- match(c(nodes$left[k], nodes$right[k]), nodes$node)
         chosen <- sum(nodes$n[children] * nodes$gini[children]) / nodes$n[k]
-        expect_lt(abs(chosen - best), 1e-12)
+        checks$true(abs(chosen - best) < 1e-12)
         # The left side holds at most half of the levels in the node, and no
         # level that is absent from it
         present <- unique(as.integer(data$X$f[rows[[k]]]))
-        expect_true(all(nodes$splitCodes[[k]] %in% present))
-        expect_lte(2 * length(nodes$splitCodes[[k]]), length(present))
+        checks$true(all(nodes$splitCodes[[k]] %in% present))
+        checks$true(2 * length(nodes$splitCodes[[k]]) <= length(present))
       }
     }
-    expectConsistentPredictions(tree, data$X, data$y)
+    checkConsistentPredictions(checks, tree, data$X, data$y)
   }
+  expectChecks(checks)
 })
 
 test_that("a level that did not occur in a node goes to the right child", {

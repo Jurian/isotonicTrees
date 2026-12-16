@@ -91,17 +91,22 @@ test_that("the sequence is nested and ends with the root", {
 })
 
 test_that("a pruned tree is a consistent tree that ICT can make monotone", {
-  for (case in pruningCases()) {
+  checks <- newChecks()
+  cases <- pruningCases()
+  for (name in names(cases)) {
+    case <- cases[[name]]
     sequence <- pruneSequence(case$tree)
     for (alpha in sequence$steps$alpha) {
+      checks$case(name, ", alpha ", alpha)
       pruned <- pruneTree(sequence, alpha)
-      expect_s3_class(pruned, "isotonicTree")
-      expect_identical(pruned$control$alpha, alpha)
-      expect_identical(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
-      expectConsistentPredictions(pruned, case$X, case$y)
-      expect_equal(nrow(monotoneViolations(ict(pruned))), 0)
+      checks$true(inherits(pruned, "isotonicTree"))
+      checks$same(pruned$control$alpha, alpha)
+      checks$same(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
+      checkConsistentPredictions(checks, pruned, case$X, case$y)
+      checks$equal(nrow(monotoneViolations(ict(pruned))), 0)
     }
   }
+  expectChecks(checks)
 })
 
 test_that("pruneTree() takes the last step at or below alpha", {

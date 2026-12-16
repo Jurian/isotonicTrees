@@ -33,7 +33,9 @@ randomProblem <- function(n) {
 test_that("the quantiles have the lowest pinball loss, and the lowest values among the best", {
   set.seed(83)
   constrained <- 0
+  checks <- newChecks()
   for (run in 1:400) {
+    checks$case("run ", run)
     problem <- randomProblem(sample(1:5, 1))
     level <- sample(c(0.5, 0.5, 0.1, 0.25, 0.33, 0.75, 0.9), 1)
     pairs <- matrix(as.integer(problem$pairs), ncol = 2)
@@ -42,11 +44,12 @@ test_that("the quantiles have the lowest pinball loss, and the lowest values amo
     all <- allAssignments(problem$observations, pairs, level)
     best <- all$grid[all$loss <= min(all$loss) + 1e-9, , drop = FALSE]
     lowest <- unname(apply(best, 2, min))
-    expect_identical(fitted, as.numeric(lowest))
+    checks$same(fitted, as.numeric(lowest))
 
     alone <- vapply(problem$observations, function(y) as.numeric(quantile(y, level, type = 1)), numeric(1))
     constrained <- constrained + !identical(fitted, alone)
   }
+  expectChecks(checks)
   expect_gt(constrained, 100)
 })
 

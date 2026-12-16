@@ -149,33 +149,38 @@ test_that("the sequence agrees with the complexity table of rpart", {
 })
 
 test_that("a pruned regression tree is a consistent tree that ICT can make monotone", {
-  for (case in regressionPruningCases()[1:4]) {
+  checks <- newChecks()
+  cases <- regressionPruningCases()[1:4]
+  for (name in names(cases)) {
+    case <- cases[[name]]
     sequence <- pruneSequence(case$tree)
     grown <- case$tree$nodes
     for (alpha in sequence$steps$alpha) {
+      checks$case(name, ", alpha ", alpha)
       pruned <- pruneTree(sequence, alpha)
-      expect_s3_class(pruned, "isotonicTree")
-      expect_identical(pruned$type, "regression")
-      expect_identical(pruned$control$alpha, alpha)
-      expect_identical(sum(pruned$nodes$leaf), sequence$steps$leaves[sequence$steps$alpha == alpha])
+      checks$true(inherits(pruned, "isotonicTree"))
+      checks$same(pruned$type, "regression")
+      checks$same(pruned$control$alpha, alpha)
+      checks$same(sum(pruned$nodes$leaf), sequence$steps$leaves[sequence$steps$alpha == alpha])
 
       # The remaining nodes keep their values, and the new leaves lose their split
       nodes <- pruned$nodes
-      expect_identical(nodes$value, grown$value[match(nodes$node, grown$node)])
-      expect_identical(nodes$sse, grown$sse[match(nodes$node, grown$node)])
-      expect_true(all(is.na(nodes$splitVar[nodes$leaf])))
+      checks$same(nodes$value, grown$value[match(nodes$node, grown$node)])
+      checks$same(nodes$sse, grown$sse[match(nodes$node, grown$node)])
+      checks$true(all(is.na(nodes$splitVar[nodes$leaf])))
 
       # The rows of every leaf have its mean
       at <- predict(pruned, case$X, type = "node")
       leaves <- nodes[nodes$leaf, ]
-      expect_equal(as.numeric(tapply(case$y, at, mean)[as.character(leaves$node)]), leaves$value)
+      checks$equal(as.numeric(tapply(case$y, at, mean)[as.character(leaves$node)]), leaves$value)
 
       if (all(vapply(case$X, is.numeric, logical(1)))) {
-        expect_identical(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
+        checks$same(sortPairs(leafOrder(pruned)), orderFromBounds(pruned))
       }
-      expect_equal(nrow(monotoneViolations(ict(pruned))), 0)
+      checks$equal(nrow(monotoneViolations(ict(pruned))), 0)
     }
   }
+  expectChecks(checks)
 })
 
 test_that("pruneTree() finds the steps of a response in a very small unit", {

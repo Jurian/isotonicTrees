@@ -19,6 +19,7 @@ responsesOf <- function(tree, X, y) split(y, factor(predict(tree, X, type = "nod
 test_that("a tree for a quantile has the splits of the tree of means and the quantiles of its nodes", {
   data <- quantileData(500, 3)
   means <- regressionTree(data$X, data$y, data$monotone, 5)
+  checks <- newChecks()
   for (level in c(0.5, 0.1, 0.9)) {
     tree <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = level)
     structure <- c("node", "parent", "left", "right", "leaf", "n", "splitVar", "splitValue", "splitLevels")
@@ -35,17 +36,19 @@ test_that("a tree for a quantile has the splits of the tree of means and the qua
     expect_identical(tree$training$leaf, leafOf)
     parentOf <- tree$nodes$parent
     for (k in sample(nrow(tree$nodes), 40)) {
+      checks$case("level ", level, ", node ", tree$nodes$node[k])
       below <- leafOf
       inNode <- rep(FALSE, length(below))
       while (any(!is.na(below))) {
         inNode <- inNode | (!is.na(below) & below == tree$nodes$node[k])
         below <- parentOf[match(below, tree$nodes$node)]
       }
-      expect_identical(sum(inNode), tree$nodes$n[k])
-      expect_identical(tree$nodes$value[k], lowerQuantile(data$y[inNode], level))
-      expect_equal(tree$nodes$loss[k], pinball(data$y[inNode], tree$nodes$value[k], level), tolerance = 1e-12)
+      checks$same(sum(inNode), tree$nodes$n[k])
+      checks$same(tree$nodes$value[k], lowerQuantile(data$y[inNode], level))
+      checks$equal(tree$nodes$loss[k], pinball(data$y[inNode], tree$nodes$value[k], level), tolerance = 1e-12)
     }
   }
+  expectChecks(checks)
   expect_identical(regressionTree(data$X, data$y, data$monotone, 5, quantiles = NULL), means)
 })
 
