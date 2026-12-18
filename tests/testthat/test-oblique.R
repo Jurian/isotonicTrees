@@ -1,21 +1,6 @@
 # Trees with splits on a weighted sum of the monotone numeric features. They
-# are grown by the internal function growOblique().
-
-# Data whose response follows a weighted sum of a and b, with an integer, a
-# logical and two factor features beside them
-obliqueData <- function(seed, n = 300) {
-  set.seed(seed)
-  X <- data.frame(
-    a = runif(n), b = 100 * runif(n), k = sample(1:6, n, replace = TRUE), flag = runif(n) < 0.5,
-    f = factor(sample(c("p", "q", "r"), n, replace = TRUE)),
-    o = factor(sample(c("lo", "mid", "hi"), n, replace = TRUE), levels = c("lo", "mid", "hi"), ordered = TRUE)
-  )
-  score <- X$a + X$b / 100 + X$k / 12 + (X$f == "q") * 0.3 + rnorm(n, sd = 0.2)
-  list(X = X, score = score, class = cut(score, 4, labels = c("c1", "c2", "c3", "c4")), two = cut(score, 2, labels = c("low", "high")),
-       monotone = c(TRUE, TRUE, TRUE, TRUE, FALSE, TRUE))
-}
-
-obliqueNodes <- function(tree) which(!vapply(tree$nodes$splitWeights, is.null, logical(1)))
+# are grown by the internal function growOblique(). The data of obliqueData()
+# and obliqueNodes() are in helper-oblique.R.
 
 # The rows of every node, found in R from the splits in the node table
 rowsOfNodes <- function(tree, X) {
