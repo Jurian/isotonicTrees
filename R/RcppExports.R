@@ -87,8 +87,8 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE,
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE) {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE, obliqueRowsPerFeature = 0.0) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, obliqueRowsPerFeature)
 }
 
 cvLeftOutQuantiles <- function(X, fold, at, trees) {

@@ -12,7 +12,10 @@
 #    tree uses the order of the package: the bounds of the leaves and the rule
 #    that the high side of an oblique split never precedes its low side, with
 #    every other pair counted as ordered;
-# 3. in the first repeat the oblique tree is also made monotone under the
+# 3. the same grown tree goes through selectTree(), the way of the package:
+#    every tree of the pruning sequence is made monotone, in the trees of the
+#    10 parts as well, and the size is chosen among those monotone trees;
+# 4. in the first repeat the oblique tree of step 2 is also made monotone under the
 #    exact order, in which every pair is settled by a linear programme
 #    (precedesMargin() of tests/testthat/helper-oblique.R, with lpSolve).
 #
@@ -40,6 +43,16 @@
 # Over the 40 cases the mean is -11.4 before and -12.4 after, and the oblique
 # tree is the better one after the isotonic step in 34 of them. The standard
 # errors of the changes are 0.5 to 3.6 points; the repeats use the same rows.
+#
+# Through selectTree(), where the size is chosen among monotone trees, the
+# means of the change are -12.3 (numbers, size 7), -16.6 (numbers, size 20),
+# -8.3 (classes, size 7) and -11.6 (classes, size 20), -12.2 over the 40
+# cases, and the oblique tree is again the better one in 34 of them. Largest
+# gains: Ames -26 to -35, cpus with classes -19 to -25, Hitters with numbers at
+# size 7 -25, Concrete and Boston with numbers at size 20 -20 and -21. Against
+# the isotonic step on the tree that was already chosen, selectTree() lowers
+# the error by 0.6 percent for ordinary and 0.4 percent for oblique trees on
+# average.
 #
 # The isotonic step itself, applied to the tree that was already chosen,
 # changes the error by +2.8 percent for ordinary and +1.4 percent for oblique
@@ -141,7 +154,7 @@ exactOrder <- function(tree) {
 }
 
 kinds <- c(ordinary = FALSE, oblique = TRUE)
-columns <- c("ordinary", "ordinaryIsotonic", "oblique", "obliqueIsotonic")
+columns <- c("ordinary", "ordinaryIsotonic", "oblique", "obliqueIsotonic", "ordinaryPackage", "obliquePackage")
 perRep <- matrix(0, reps, length(columns), dimnames = list(NULL, columns))
 shape <- NULL
 exact <- NULL
@@ -164,10 +177,15 @@ for (rep in seq_len(reps)) {
       perRep[rep, kind] <- perRep[rep, kind] + before / n
       perRep[rep, paste0(kind, "Isotonic")] <- perRep[rep, paste0(kind, "Isotonic")] + after / n
 
+      # The way of the package: every tree of the sequence is made monotone before the size is chosen
+      set.seed(5000 + 10 * rep + v)
+      selected <- selectTree(sequence, trainX, trainY)
+      perRep[rep, paste0(kind, "Package")] <- perRep[rep, paste0(kind, "Package")] + errorOf(selected, X[out, , drop = FALSE], y[out]) / n
+
       rank <- function(tree) if (is.factor(y)) as.integer(tree$nodes$label) else tree$nodes$value
       violations <- monotoneViolations(chosen)
       shape <- rbind(shape, data.frame(
-        kind = kind, leaves = sum(chosen$nodes$leaf), pairs = nrow(leafOrder(chosen)), violating = nrow(violations),
+        kind = kind, leaves = sum(chosen$nodes$leaf), packageLeaves = sum(selected$nodes$leaf), pairs = nrow(leafOrder(chosen)), violating = nrow(violations),
         leavesChanged = sum(chosen$nodes$leaf & rank(chosen) != rank(isotonic))))
 
       # The exact order is left out for a tree with very many pairs, which would take minutes
@@ -193,12 +211,12 @@ if (!is.null(file)) saveRDS(result, file)
 
 cat(sprintf("%s, %s, n %d, minLeafSize %d, %d x 10-fold\n\n", name, type, n, leafSize, reps))
 cat("Mean error on left-out rows, and the change in percent against the ordinary tree in the same state (mean over the repeats, with its standard error)\n")
-change <- 100 * (perRep / perRep[, c("ordinary", "ordinaryIsotonic", "ordinary", "ordinaryIsotonic")] - 1)
+change <- 100 * (perRep / perRep[, c("ordinary", "ordinaryIsotonic", "ordinary", "ordinaryIsotonic", "ordinaryPackage", "ordinaryPackage")] - 1)
 print(round(rbind(error = colMeans(perRep), change = colMeans(change), se = apply(change, 2, sd) / sqrt(reps)), 4))
 cat("\nChange in percent that the isotonic step brings to each kind\n")
 step <- 100 * (perRep[, c("ordinaryIsotonic", "obliqueIsotonic")] / perRep[, c("ordinary", "oblique")] - 1)
 print(round(rbind(change = colMeans(step), se = apply(step, 2, sd) / sqrt(reps)), 2))
-cat("\nThe chosen trees: leaves, pairs in the order, violating pairs, leaves that the isotonic step changes (means per tree)\n")
+cat("\nThe chosen trees: leaves, leaves of the tree that the package selects, pairs in the order, violating pairs, leaves that the isotonic step changes (means per tree)\n")
 print(round(apply(shape[-1], 2, function(column) tapply(column, shape$kind, mean)), 2))
 cat("\nFirst repeat, oblique trees: the order of the package against the exact order\n")
 if (is.null(exact)) cat("left out: every tree has more than", mostPairs, "pairs\n") else print(round(c(quickPairs = sum(exact$quickPairs), exactPairs = sum(exact$exactPairs), surplusPercent = 100 * (sum(exact$quickPairs) / sum(exact$exactPairs) - 1),

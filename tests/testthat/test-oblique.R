@@ -24,17 +24,23 @@ rowsOfNodes <- function(tree, X) {
 }
 
 test_that("a tree for which no oblique split is allowed is the ordinary tree", {
+  # The tree apart from the rows per feature that it keeps for the cross-validation
+  plain <- function(tree, rowsPerFeature) {
+    expect_identical(tree$control$obliqueRowsPerFeature, rowsPerFeature)
+    tree$control$obliqueRowsPerFeature <- NULL
+    tree
+  }
   for (seed in 1:3) {
     case <- obliqueData(seed)
     for (y in list(case$class, case$two)) {
-      expect_identical(growOblique(case$X, y, case$monotone, 5, 1000), classificationTree(case$X, y, case$monotone, 5))
+      expect_identical(plain(growOblique(case$X, y, case$monotone, 5, 1000), 1000), classificationTree(case$X, y, case$monotone, 5))
     }
-    expect_identical(growOblique(case$X, case$score, case$monotone, 5, 1000), regressionTree(case$X, case$score, case$monotone, 5))
+    expect_identical(plain(growOblique(case$X, case$score, case$monotone, 5, 1000), 1000), regressionTree(case$X, case$score, case$monotone, 5))
   }
   # One monotone numeric feature gives no weighted sum
   case <- obliqueData(4)
   one <- c(TRUE, FALSE, FALSE, TRUE, FALSE, TRUE)
-  expect_identical(growOblique(case$X, case$score, one, 5), regressionTree(case$X, case$score, one, 5))
+  expect_identical(plain(growOblique(case$X, case$score, one, 5), 5), regressionTree(case$X, case$score, one, 5))
 })
 
 test_that("classes that a tilted line separates need one oblique split", {

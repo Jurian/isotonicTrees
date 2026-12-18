@@ -165,6 +165,54 @@ test_that("ict() and relabel() make a tree with oblique splits monotone under th
   expectChecks(checks)
 })
 
+test_that("selectTree() chooses among monotone trees with oblique splits as a loop over the parts does", {
+  checks <- newChecks()
+  for (seed in 1:2) {
+    case <- obliqueData(seed, 250)
+    set.seed(200 + seed)
+    noisy <- case$score + rnorm(250, sd = 0.4)
+    classes <- cut(noisy, 4, labels = c("c1", "c2", "c3", "c4"))
+    for (y in list(noisy, classes)) {
+      checks$case("seed ", seed, if (is.factor(y)) ", classes" else ", numbers")
+      n <- nrow(case$X)
+      errorOf <- function(tree, rows) {
+        fitted <- predict(tree, case$X[rows, ])
+        if (is.factor(y)) sum(abs(as.integer(fitted) - as.integer(y[rows]))) else sum((fitted - y[rows])^2)
+      }
+      grown <- growOblique(case$X, y, case$monotone, 10)
+      sequence <- pruneSequence(grown)
+      selected <- selectTree(sequence, case$X, y, prune = pruneOptions(folds = 4))
+      table <- selected$control$prune$table
+      fold <- selected$control$prune$fold
+      steps <- nrow(table)
+      following <- c(table$alpha[-1], Inf)
+      at <- if (is.factor(y)) sqrt(table$alpha * following) else sqrt(table$alpha) * sqrt(following)
+      at[steps] <- Inf
+
+      # The trees of the parts have oblique splits too, and every one of their steps is made monotone
+      total <- numeric(steps)
+      oblique <- 0
+      for (v in 1:4) {
+        tree <- growOblique(case$X[fold != v, ], y[fold != v], case$monotone, 10)
+        oblique <- oblique + length(obliqueNodes(tree))
+        partSequence <- pruneSequence(tree)
+        for (s in seq_len(steps)) {
+          total[s] <- total[s] + errorOf(ict(pruneTree(partSequence, at[s])), which(fold == v))
+        }
+      }
+      checks$true(oblique > 0)
+      checks$equal(table$cvError, total / n, 1e-9)
+
+      # The monotone tree of every step on all rows
+      whole <- lapply(table$alpha, function(alpha) ict(pruneTree(sequence, alpha)))
+      checks$same(table$ictLeaves, vapply(whole, function(tree) sum(tree$nodes$leaf), integer(1)))
+      checks$equal(table$error, vapply(whole, errorOf, numeric(1), rows = seq_len(n)) / n, 1e-9)
+      checks$same(selected$nodes, whole[[which(table$selected)]]$nodes)
+    }
+  }
+  expectChecks(checks)
+})
+
 test_that("the high side of an oblique split never precedes its low side", {
   skip_if_not_installed("lpSolve")
   case <- obliqueData(1)

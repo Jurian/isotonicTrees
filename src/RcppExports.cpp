@@ -28,8 +28,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // cvErrors
-Rcpp::List cvErrors(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::IntegerVector& fold, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const Rcpp::NumericVector& at, const Rcpp::RObject& solver, const bool direct, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion, const bool keepTrees);
-RcppExport SEXP _isotonicTrees_cvErrors(SEXP XSEXP, SEXP ySEXP, SEXP foldSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP atSEXP, SEXP solverSEXP, SEXP directSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP, SEXP keepTreesSEXP) {
+Rcpp::List cvErrors(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::IntegerVector& fold, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const Rcpp::NumericVector& at, const Rcpp::RObject& solver, const bool direct, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion, const bool keepTrees, const double obliqueRowsPerFeature);
+RcppExport SEXP _isotonicTrees_cvErrors(SEXP XSEXP, SEXP ySEXP, SEXP foldSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP atSEXP, SEXP solverSEXP, SEXP directSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP, SEXP keepTreesSEXP, SEXP obliqueRowsPerFeatureSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -46,7 +46,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type quantiles(quantilesSEXP);
     Rcpp::traits::input_parameter< const std::string& >::type criterion(criterionSEXP);
     Rcpp::traits::input_parameter< const bool >::type keepTrees(keepTreesSEXP);
-    rcpp_result_gen = Rcpp::wrap(cvErrors(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees));
+    Rcpp::traits::input_parameter< const double >::type obliqueRowsPerFeature(obliqueRowsPerFeatureSEXP);
+    rcpp_result_gen = Rcpp::wrap(cvErrors(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, obliqueRowsPerFeature));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -345,7 +346,7 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 7},
-    {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 13},
+    {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 14},
     {"_isotonicTrees_cvLeftOutQuantiles", (DL_FUNC) &_isotonicTrees_cvLeftOutQuantiles, 4},
     {"_isotonicTrees_cvLeftOutSpread", (DL_FUNC) &_isotonicTrees_cvLeftOutSpread, 4},
     {"_isotonicTrees_sequenceTable", (DL_FUNC) &_isotonicTrees_sequenceTable, 5},

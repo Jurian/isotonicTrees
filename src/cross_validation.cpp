@@ -541,7 +541,8 @@ Rcpp::List cvErrors(
     const double minImprovement = 0.0,
     const Rcpp::RObject &quantiles = R_NilValue,
     const std::string &criterion = "squaredError",
-    const bool keepTrees = false) {
+    const bool keepTrees = false,
+    const double obliqueRowsPerFeature = 0.0) {
 
   const bool regression = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
   if (!Rf_isFactor(y) && !regression) {
@@ -552,6 +553,12 @@ Rcpp::List cvErrors(
   const std::vector<int> percents = quantilesPercents(quantiles);
   if (!percents.empty() && !regression) {
     Rcpp::stop("quantiles needs a numeric response.");
+  }
+  if (!R_FINITE(obliqueRowsPerFeature) || obliqueRowsPerFeature < 0.0) {
+    Rcpp::stop("obliqueRowsPerFeature must be a number of at least 0.");
+  }
+  if (obliqueRowsPerFeature > 0.0 && !percents.empty()) {
+    Rcpp::stop("Trees for quantiles have no oblique splits.");
   }
   const bool pinballSplits = pinballCriterion(criterion, percents);
   const R_xlen_t nRows = X.nrow();
@@ -628,8 +635,9 @@ Rcpp::List cvErrors(
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
     const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents, pinballSplits)
-      : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement);
+      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents, pinballSplits,
+                           obliqueRowsPerFeature)
+      : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, obliqueRowsPerFeature);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 

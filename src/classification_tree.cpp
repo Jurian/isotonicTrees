@@ -395,6 +395,12 @@ Rcpp::List growClassificationTree(
     Rcpp::Named("maxDepth") = maxDepth,
     Rcpp::Named("minImprovement") = minImprovement
   );
+  // Kept so that the trees of a cross-validation are grown the same way
+  if (obliqueRowsPerFeature > 0.0) {
+    Rcpp::List control = result["control"];
+    control["obliqueRowsPerFeature"] = obliqueRowsPerFeature;
+    result["control"] = control;
+  }
   result.attr("class") = "isotonicTree";
 
   env = nullptr;
