@@ -76,7 +76,7 @@ Rcpp::List growOblique(
     const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
-    const double rowsPerFeature = 10.0,
+    const double rowsPerFeature = 5.0,
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0) {
 

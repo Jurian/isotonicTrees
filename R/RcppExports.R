@@ -202,7 +202,7 @@ nonNegativeFit <- function(X, y) {
     .Call(`_isotonicTrees_nonNegativeFit`, X, y)
 }
 
-growOblique <- function(X, y, monotoneCols, minLeafSize, rowsPerFeature = 10.0, maxDepth = NULL, minImprovement = 0.0) {
+growOblique <- function(X, y, monotoneCols, minLeafSize, rowsPerFeature = 5.0, maxDepth = NULL, minImprovement = 0.0) {
     .Call(`_isotonicTrees_growOblique`, X, y, monotoneCols, minLeafSize, rowsPerFeature, maxDepth, minImprovement)
 }
 

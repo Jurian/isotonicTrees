@@ -100,8 +100,9 @@ test_that("the weights are the slopes of the rows of the node, and the split is 
         names(slopes) <- c("a", "b", "k")
         checks$equal(weights, (slopes / max(slopes))[slopes > 0])
 
-        # The node is large enough, and no other cut of the sum is better
-        checks$true(length(values) >= 30)
+        # The node has five rows for every feature that varies in it, and no other cut of the sum is better
+        varies <- vapply(own[c("a", "b", "k")], function(x) min(x) < max(x), logical(1))
+        checks$true(length(values) >= 5 * sum(varies))
         sums <- drop(as.matrix(own[names(weights)]) %*% weights)
         left <- sums < tree$nodes$splitValue[k]
         cuts <- sort(unique(sums))[-1]
