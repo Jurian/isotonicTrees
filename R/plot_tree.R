@@ -75,6 +75,7 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
 
   type <- match.arg(type)
   checkTree(x)
+  checkNoObliqueSplits(x)
   regression <- treeType(x) == "regression"
 
   if (type == "partition") {

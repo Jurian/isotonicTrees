@@ -26,6 +26,10 @@
  *
  * The response is not involved, so the order serves every tree type.
  *
+ * The test reads the bounds of the nodes only. For the leaves of a tree with
+ * oblique splits, leafOrderFrame() and nodeLeafOrder() add a second check to
+ * it, which leaf_order.cpp describes.
+ *
  * @param a The node that may come first.
  * @param b The node that may come second.
  * @param monotoneCols For every feature, whether it is monotone.
@@ -40,6 +44,11 @@ bool precedes(const Node* a, const Node* b, const Rcpp::LogicalVector &monotoneC
  * pairs, as reducedOrder() of order_reduction.h finds them. All other pairs
  * of the order follow from these, so they are enough to make the tree
  * monotone and to test whether it is. nodeLeafOrder() gives all pairs.
+ *
+ * In a tree with oblique splits a leaf precedes another when the bounds of
+ * the two pass the test of precedes() and the first lies to the left of the
+ * second in the tree. This order holds every pair of the true order and can
+ * hold more.
  *
  * @param tree The tree whose leaves are compared.
  * @param monotoneCols For every feature, whether it is monotone.
@@ -56,7 +65,9 @@ Rcpp::List leafOrderFrame(const Tree* tree, const Rcpp::LogicalVector &monotoneC
  * also after the tree was pruned. The bounds of a leaf in an ordered feature
  * are read from the columns `<feature>_min` and `<feature>_max`. The levels
  * of an unordered factor that can occur in a leaf are found by following the
- * splits on that factor from the root to the leaf.
+ * splits on that factor from the root to the leaf. A tree with the column
+ * `splitWeights` has oblique splits and gets the order that leafOrderFrame()
+ * describes for such a tree.
  *
  * @param tree A tree object of class `isotonicTree`. The function uses its
  *   elements `nodes` (the columns `node`, `parent`, `left`, `right`, `leaf`,

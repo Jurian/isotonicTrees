@@ -138,16 +138,16 @@ test_that("print() shows the weighted sums", {
   tree <- growOblique(trees[c("Girth", "Height")], trees$Volume, c(TRUE, TRUE), 5)
   expect_output(print(tree), "^Regression tree with oblique splits: ")
   expect_output(print(tree), "Girth + 0.", fixed = TRUE)
-  expect_output(print(tree), "Violating leaf pairs: not known", fixed = TRUE)
+  expect_output(print(tree), "Violating leaf pairs: [0-9]+ of [0-9]+ \\(with oblique splits the order can hold more pairs than needed\\)")
 })
 
-test_that("functions that need the order on the leaves refuse a tree with oblique splits", {
+test_that("the plots refuse a tree with oblique splits", {
   case <- obliqueData(1)
   tree <- growOblique(case$X, case$two, case$monotone, 5)
-  expect_null(tree$leafOrder)
-  for (refuses in list(leafOrder, monotoneViolations, relabel, ict, pruneSequence, plot)) {
-    expect_error(refuses(tree), "does not support a tree with oblique splits yet")
-  }
+  expect_error(plot(tree), "does not support a tree with oblique splits yet")
+  X <- case$X[c("a", "b")]
+  two <- growOblique(X, case$score, c(TRUE, TRUE), 5)
+  expect_error(plotPartition(two, X, case$score), "does not support a tree with oblique splits yet")
 })
 
 test_that("wrong arguments are refused", {

@@ -20,6 +20,18 @@
 // test of precedes() to them. nodeLeafOrder() returns all pairs, and
 // nodeViolations() returns the pairs that violate monotonicity together with
 // the number of pairs.
+//
+// A tree with oblique splits gets an order that can hold more pairs than the
+// true one. The leaves below an oblique split are no boxes, and the bounds
+// they keep are those of the node that was split. Two checks are made: the
+// test on those bounds, and the rule that a leaf on the high side of an
+// oblique split never precedes a leaf on its low side, which holds because the
+// weights of the split are never negative. Together with the test on the
+// bounds this rule says that a leaf precedes only leaves to its right in the
+// tree, so the order has no cycles. A pair that passes both checks counts as
+// ordered, also when the weighted sums above the two leaves rule it out. The
+// surplus pairs only add constraints, so a tree that is monotone under this
+// order is monotone.
 
 #include <algorithm>
 #include <string>
@@ -45,6 +57,30 @@ static bool overlap(const FeatureSpace &a, const FeatureSpace &b) {
 
   // Ordered column: the two intervals must intersect
   return startsBelowEnd(a, b) && startsBelowEnd(b, a);
+}
+
+// The position of every leaf of tree->leaves when the leaves of the tree are
+// read from left to right
+static std::vector<size_t> leftToRight(const Tree* tree) {
+  std::vector<size_t> positionOf(tree->nodes.size(), 0);
+  size_t next = 0;
+  std::vector<const Node*> pending(1, tree->root);
+  while (!pending.empty()) {
+    const Node* node = pending.back();
+    pending.pop_back();
+    if (node->isLeaf) {
+      positionOf[node->id] = next++;
+      continue;
+    }
+    pending.push_back(node->child2);
+    pending.push_back(node->child1);
+  }
+
+  std::vector<size_t> position(tree->leaves.size());
+  for (size_t l = 0; l < tree->leaves.size(); l++) {
+    position[l] = positionOf[tree->leaves[l]->id];
+  }
+  return position;
 }
 
 bool precedes(const Node* a, const Node* b, const Rcpp::LogicalVector &monotoneCols) {
@@ -94,10 +130,15 @@ Rcpp::List leafOrderFrame(const Tree* tree, const Rcpp::LogicalVector &monotoneC
     if (monotone[i]) anyMonotone = true;
   }
 
+  // In a tree with oblique splits a leaf precedes only leaves to its right
+  const bool oblique = hasObliqueSplit(tree);
+  const std::vector<size_t> position = oblique ? leftToRight(tree) : std::vector<size_t>();
+
   const std::vector<std::pair<size_t, size_t>> pairs = reducedOrder(
     nLeaves,
     [&](const size_t a, const size_t b) {
       if (!anyMonotone) return false;
+      if (oblique && position[a] >= position[b]) return false;
 
       const double* lowerA = &lowerBound[a * nFeatures];
       const double* upperA = &upperBound[a * nFeatures];
@@ -194,6 +235,12 @@ public:
     // The levels of every leaf stay empty in a tree without a split on an
     // unordered factor
     this->levels.assign(nLeaves * this->nFeatures, std::vector<bool>());
+
+    // In a tree with oblique splits a leaf precedes only leaves to its right
+    if (nodes.containsElementNamed("splitWeights")) {
+      this->oblique = true;
+      this->readPositions(node, parent, left, right, leaf);
+    }
     if (!nodes.containsElementNamed("splitCodes") || !nodes.containsElementNamed("splitVar")) return;
 
     const Rcpp::List splitCodes = nodes["splitCodes"];
@@ -287,9 +334,11 @@ public:
     return this->leafNode[l];
   }
 
-  // Whether leaf a precedes leaf b, by the test of precedes() for nodes
+  // Whether leaf a precedes leaf b, by the test of precedes() for nodes. In a
+  // tree with oblique splits, a must also lie to the left of b.
   bool precedes(size_t a, size_t b) const {
     bool anyMonotone = false;
+    if (this->oblique && this->position[a] >= this->position[b]) return false;
 
     for (size_t i = 0; i < this->nFeatures; i++) {
       const size_t atA = a * this->nFeatures + i;
@@ -326,6 +375,55 @@ private:
   std::vector<int> leafNode;
   std::vector<double> lower, upper;
   std::vector<std::vector<bool>> levels;
+  bool oblique = false;
+  std::vector<size_t> position;
+
+  // Fills `position`: the place of every leaf when the leaves of the node
+  // table are read from left to right
+  void readPositions(
+      const Rcpp::IntegerVector &node,
+      const Rcpp::IntegerVector &parent,
+      const Rcpp::IntegerVector &left,
+      const Rcpp::IntegerVector &right,
+      const Rcpp::LogicalVector &leaf) {
+
+    const int nNodes = node.length();
+    int largest = 0;
+    for (int k = 0; k < nNodes; k++) {
+      if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
+      largest = std::max(largest, static_cast<int>(node[k]));
+    }
+    std::vector<int> rowOf(largest + 1, -1);
+    int root = -1;
+    for (int k = 0; k < nNodes; k++) {
+      rowOf[node[k]] = k;
+      if (parent[k] == NA_INTEGER) root = k;
+    }
+    if (root < 0) Rcpp::stop("The node table has no root.");
+
+    std::vector<size_t> positionOfRow(nNodes, 0);
+    size_t next = 0;
+    std::vector<int> pending(1, root);
+    while (!pending.empty()) {
+      const int k = pending.back();
+      pending.pop_back();
+      if (leaf[k]) {
+        positionOfRow[k] = next++;
+        continue;
+      }
+      const bool known = left[k] >= 1 && left[k] <= largest && right[k] >= 1 && right[k] <= largest;
+      if (!known || rowOf[left[k]] < 0 || rowOf[right[k]] < 0) {
+        Rcpp::stop("The node table refers to a child that it does not hold.");
+      }
+      pending.push_back(rowOf[right[k]]);
+      pending.push_back(rowOf[left[k]]);
+    }
+
+    this->position.clear();
+    for (int k = 0; k < nNodes; k++) {
+      if (leaf[k]) this->position.push_back(positionOfRow[k]);
+    }
+  }
 };
 
 } // namespace

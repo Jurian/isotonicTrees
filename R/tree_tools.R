@@ -123,7 +123,11 @@ checkTree <- function(tree) {
     stop("tree must be an object of class 'isotonicTree', as returned by classificationTree() or regressionTree().",
          call. = FALSE)
   }
-  # Only predict() and print() can handle oblique splits so far
+  invisible(tree)
+}
+
+# Stops for a tree with oblique splits, which the plots cannot draw yet.
+checkNoObliqueSplits <- function(tree) {
   if (hasObliqueSplits(tree)) {
     stop("This function does not support a tree with oblique splits yet.", call. = FALSE)
   }
@@ -207,11 +211,10 @@ print.isotonicTree <- function(x, ...) {
   if (hasObliqueSplits(x)) {
     oblique <- !vapply(nodes$splitWeights, is.null, logical(1))
     nodes$splitVar[oblique] <- vapply(nodes$splitWeights[oblique], weightedSum, character(1))
-    cat("Violating leaf pairs: not known for a tree with oblique splits\n")
-  } else {
-    violations <- violatingPairs(x)
-    cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE), "\n")
   }
+  violations <- violatingPairs(x)
+  cat("Violating leaf pairs:", length(violations$lower), "of", format(violations$pairs, scientific = FALSE),
+      if (hasObliqueSplits(x)) "(with oblique splits the order can hold more pairs than needed)", "\n")
   relabelled <- !is.null(if (regression) nodes$grownValue else nodes$grownLabel)
   if (relabelled) {
     changed <- if (!is.null(x$quantiles)) {
@@ -501,6 +504,7 @@ violationCounts <- function(tree) {
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = NULL) {
 
   checkTree(tree)
+  checkNoObliqueSplits(tree)
   regression <- treeType(tree) == "regression"
   features <- names(tree$features)
   isNumber <- vapply(tree$features, function(info) info$type %in% c("numeric", "integer"), logical(1))

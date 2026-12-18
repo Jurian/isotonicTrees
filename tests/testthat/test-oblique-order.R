@@ -77,6 +77,94 @@ test_that("the reference agrees with a search over a grid of points in trees wit
   expectChecks(checks)
 })
 
+# Whether every pair of `needed` follows from the pairs of `given` through chains
+followsFrom <- function(needed, given, nodes) {
+  reach <- matrix(FALSE, length(nodes), length(nodes))
+  reach[cbind(match(given$lower, nodes), match(given$upper, nodes))] <- TRUE
+  repeat {
+    further <- reach | (reach %*% reach > 0)
+    if (identical(further, reach)) break
+    reach <- further
+  }
+  all(reach[cbind(match(needed$lower, nodes), match(needed$upper, nodes))])
+}
+
+pairKeys <- function(order) paste(order$lower, order$upper)
+
+test_that("the order of a tree with oblique splits holds every pair of the reference and has no cycles", {
+  skip_if_not_installed("lpSolve")
+  checks <- newChecks()
+  surplus <- total <- 0
+  for (seed in 1:3) {
+    case <- obliqueData(seed, 250)
+    free <- c(TRUE, TRUE, FALSE, TRUE, FALSE, TRUE)
+    trees <- list(
+      growOblique(case$X, case$score, case$monotone, 12),
+      growOblique(case$X, case$class, case$monotone, 12),
+      growOblique(case$X, case$score, free, 12)
+    )
+    for (k in seq_along(trees)) {
+      checks$case("seed ", seed, ", tree ", k)
+      grown <- trees[[k]]
+      checks$true(length(obliqueNodes(grown)) > 0)
+      sequence <- pruneSequence(grown)
+      # The grown tree and two trees of its pruning sequence
+      alphas <- sequence$steps$alpha[unique(c(1, 2, ceiling(nrow(sequence$steps) / 2)))]
+      for (alpha in alphas) {
+        tree <- pruneTree(sequence, alpha)
+        leaves <- tree$nodes$node[tree$nodes$leaf]
+        exact <- referenceLeafOrder(tree, case$X)
+        all <- leafOrder(tree)
+        checks$true(all(pairKeys(exact) %in% pairKeys(all)))
+        # No pair in both directions, and the pairs that the tree keeps give all others
+        checks$true(!any(pairKeys(all) %in% paste(all$upper, all$lower)))
+        checks$true(followsFrom(exact, tree$leafOrder, leaves))
+        checks$true(all(pairKeys(tree$leafOrder) %in% pairKeys(all)))
+        surplus <- surplus + nrow(all) - nrow(exact)
+        total <- total + nrow(all)
+      }
+    }
+  }
+  # The order is close to the reference on these trees
+  checks$true(total > 1000 && surplus < 0.1 * total)
+  expectChecks(checks)
+})
+
+test_that("ict() and relabel() make a tree with oblique splits monotone under the reference", {
+  skip_if_not_installed("lpSolve")
+  checks <- newChecks()
+  changed <- 0
+  for (seed in 1:4) {
+    case <- obliqueData(seed, 250)
+    # Noise on top of the response, so that the grown trees violate the order
+    set.seed(100 + seed)
+    noisy <- case$score + rnorm(250, sd = 0.4)
+    classes <- cut(noisy, 4, labels = c("c1", "c2", "c3", "c4"))
+    for (y in list(noisy, classes)) {
+      grown <- growOblique(case$X, y, case$monotone, 8)
+      checks$case("seed ", seed, if (is.factor(y)) ", classes" else ", numbers")
+      checks$true(length(obliqueNodes(grown)) > 0)
+      changed <- changed + (nrow(monotoneViolations(grown)) > 0)
+
+      for (tree in list(relabel(grown), ict(grown))) {
+        rank <- if (is.factor(y)) as.integer(tree$nodes$label) else tree$nodes$value
+        exact <- referenceLeafOrder(tree, case$X)
+        checks$true(nrow(exact) > 0)
+        checks$true(all(rank[match(exact$lower, tree$nodes$node)] <= rank[match(exact$upper, tree$nodes$node)]))
+        checks$same(nrow(monotoneViolations(tree)), 0L)
+
+        # The tree still sends every training row to a leaf, and predicts the value of that leaf
+        at <- match(predict(tree, case$X, type = "node"), tree$nodes$node)
+        checks$true(all(tree$nodes$leaf[at]))
+        checks$same(tabulate(at, nrow(tree$nodes))[tree$nodes$leaf], tree$nodes$n[tree$nodes$leaf])
+      }
+    }
+  }
+  # Most grown trees were not monotone, so the functions had work to do
+  checks$true(changed >= 6)
+  expectChecks(checks)
+})
+
 test_that("the high side of an oblique split never precedes its low side", {
   skip_if_not_installed("lpSolve")
   case <- obliqueData(1)

@@ -557,13 +557,7 @@ Rcpp::List growRegressionTree(
   Rcpp::List result;
   result["type"] = "regression";
   result["nodes"] = asDataFrame(columns, nNodes);
-  // The order on the leaves of a tree with oblique splits does not follow from
-  // the bounds of the leaves
-  if (hasObliqueSplit(&tree)) {
-    result["leafOrder"] = R_NilValue;
-  } else {
-    result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
-  }
+  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
   result["monotone"] = monotone;
   result["features"] = featureInfo(X);
   result["control"] = Rcpp::List::create(

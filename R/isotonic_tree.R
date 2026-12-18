@@ -573,6 +573,9 @@ makeLeaves <- function(nodes, becomesLeaf) {
   for (column in intersect(c("left", "right", "splitVar", "splitValue", "splitLevels"), names(nodes))) {
     nodes[[column]][becomesLeaf] <- NA
   }
+  if (!is.null(nodes$splitWeights)) {
+    nodes$splitWeights[becomesLeaf] <- list(NULL)
+  }
   if (!is.null(nodes$splitCodes)) {
     nodes$splitCodes[becomesLeaf] <- list(NULL)
   }

@@ -386,13 +386,7 @@ Rcpp::List growClassificationTree(
   Rcpp::List result;
   result["type"] = "classification";
   result["nodes"] = asDataFrame(columns, nNodes);
-  // The order on the leaves of a tree with oblique splits does not follow from
-  // the bounds of the leaves
-  if (hasObliqueSplit(&tree)) {
-    result["leafOrder"] = R_NilValue;
-  } else {
-    result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
-  }
+  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
   result["monotone"] = monotone;
   result["classes"] = classes;
   result["features"] = featureInfo(X);
