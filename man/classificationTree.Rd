@@ -31,7 +31,8 @@ with the class label.}
 grown.}
 
 \item{maxDepth}{The largest depth of a node, with the root at depth 0. A
-node at this depth is not split. The default \code{NULL} sets no limit, as\verb{n//'   does }Inf`.}
+node at this depth is not split. The default \code{NULL} sets no limit, as
+does \code{Inf}.}
 
 \item{minImprovement}{The smallest improvement of a split, as a share of
 the impurity of the root: a split is made only when it lowers the

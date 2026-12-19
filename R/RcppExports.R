@@ -35,7 +35,8 @@
 #' @param verbose Whether the splits and leaves are printed while the tree is
 #'   grown.
 #' @param maxDepth The largest depth of a node, with the root at depth 0. A
-#'   node at this depth is not split. The default `NULL` sets no limit, as`n//'   does `Inf`.
+#'   node at this depth is not split. The default `NULL` sets no limit, as
+#'   does `Inf`.
 #' @param minImprovement The smallest improvement of a split, as a share of
 #'   the impurity of the root: a split is made only when it lowers the
 #'   impurity of the tree, summed over its observations, by at least
