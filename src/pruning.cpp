@@ -34,6 +34,7 @@
 #include <functional>
 #include <vector>
 #include "pruning.h"
+#include "node_table.h"
 #include "relabel.h"
 
 /**
@@ -96,35 +97,17 @@ static Rcpp::List weakestLink(
     const double tolerance) {
 
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::IntegerVector node = nodes["node"];
-  const Rcpp::IntegerVector left = nodes["left"];
-  const Rcpp::IntegerVector right = nodes["right"];
   const Rcpp::LogicalVector leaf = nodes["leaf"];
-  const int nNodes = node.length();
-
-  // The row of every node number
-  int largest = 0;
-  for (int k = 0; k < nNodes; k++) {
-    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-    largest = std::max(largest, static_cast<int>(node[k]));
-  }
-  std::vector<int> rowOf(largest + 1, -1);
-  for (int k = 0; k < nNodes; k++) {
-    rowOf[node[k]] = k;
-  }
+  const int nNodes = leaf.length();
 
   // The children of every internal node, and the root as the one row that is
   // nobody's child
-  std::vector<int> leftRow(nNodes, -1), rightRow(nNodes, -1);
+  const ChildRows children = readChildren(nodes, NodeRows(nodes));
+  const std::vector<int> &leftRow = children.left;
+  const std::vector<int> &rightRow = children.right;
   std::vector<bool> isChild(nNodes, false);
   for (int k = 0; k < nNodes; k++) {
     if (leaf[k]) continue;
-    const bool known = left[k] >= 1 && left[k] <= largest && right[k] >= 1 && right[k] <= largest;
-    if (!known || rowOf[left[k]] < 0 || rowOf[right[k]] < 0) {
-      Rcpp::stop("The node table refers to a child that it does not hold.");
-    }
-    leftRow[k] = rowOf[left[k]];
-    rightRow[k] = rowOf[right[k]];
     isChild[leftRow[k]] = true;
     isChild[rightRow[k]] = true;
   }

@@ -40,11 +40,11 @@
 #include <utility>
 #include <vector>
 #include "relabel.h"
+#include "node_table.h"
 #include "isotonic_regression.h"
 #include "order_reduction.h"
 #include "isotonic_quantiles.h"
 #include "quantile_tree.h"
-#include "ict.h"
 
 /**
  * @brief Run a solver written in R and check its result.
@@ -269,31 +269,15 @@ std::vector<int> monotoneLabels(
 Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver) {
 
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::List order = tree["leafOrder"];
   const Rcpp::CharacterVector classes = tree["classes"];
   const size_t nClasses = classes.length();
 
-  const Rcpp::IntegerVector node = nodes["node"];
-  const Rcpp::LogicalVector leaf = nodes["leaf"];
   const Rcpp::IntegerVector label = nodes["label"];
-  const int nNodes = node.length();
+  const int nNodes = label.length();
   const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
 
-  // The leaves, numbered from 0 in the order of the node table, and the
-  // position of every node number among them
-  std::vector<int> leafRows;
-  int largest = 0;
-  for (int k = 0; k < nNodes; k++) {
-    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-    largest = std::max(largest, static_cast<int>(node[k]));
-    if (leaf[k]) leafRows.push_back(k);
-  }
-
+  const std::vector<int> leafRows = readLeaves(nodes);
   const size_t nLeaves = leafRows.size();
-  std::vector<int> positionOf(largest + 1, -1);
-  for (size_t l = 0; l < nLeaves; l++) {
-    positionOf[node[leafRows[l]]] = static_cast<int>(l);
-  }
 
   // The class counts of every leaf
   std::vector<std::vector<double>> leafCounts(nLeaves, std::vector<double>(nClasses, 0.0));
@@ -304,18 +288,8 @@ Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &s
   }
 
   // The order on the leaves, as positions among the leaves
-  const Rcpp::IntegerVector lower = order["lower"];
-  const Rcpp::IntegerVector upper = order["upper"];
-  std::vector<std::pair<size_t, size_t>> leafPairs;
-  leafPairs.reserve(lower.length());
-
-  for (R_xlen_t p = 0; p < lower.length(); p++) {
-    const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
-    if (!known || positionOf[lower[p]] < 0 || positionOf[upper[p]] < 0) {
-      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
-    }
-    leafPairs.emplace_back(positionOf[lower[p]], positionOf[upper[p]]);
-  }
+  const std::vector<std::pair<size_t, size_t>> leafPairs =
+    LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
 
   const std::vector<int> newLabel = monotoneLabels(leafCounts, leafPairs, solver);
 
@@ -403,29 +377,14 @@ std::vector<double> monotoneValues(
 Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &solver) {
 
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::List order = tree["leafOrder"];
-
-  const Rcpp::IntegerVector node = nodes["node"];
-  const Rcpp::LogicalVector leaf = nodes["leaf"];
   const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
   const Rcpp::NumericVector value = nodes["value"];
-  const int nNodes = node.length();
+  const int nNodes = value.length();
 
-  // The leaves, numbered from 0 in the order of the node table, and the
-  // position of every node number among them
-  std::vector<int> leafRows;
-  int largest = 0;
-  for (int k = 0; k < nNodes; k++) {
-    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-    largest = std::max(largest, static_cast<int>(node[k]));
-    if (leaf[k]) leafRows.push_back(k);
-  }
-
+  const std::vector<int> leafRows = readLeaves(nodes);
   const size_t nLeaves = leafRows.size();
-  std::vector<int> positionOf(largest + 1, -1);
   std::vector<double> leafValues(nLeaves), leafSizes(nLeaves);
   for (size_t l = 0; l < nLeaves; l++) {
-    positionOf[node[leafRows[l]]] = static_cast<int>(l);
     leafValues[l] = value[leafRows[l]];
     leafSizes[l] = size[leafRows[l]];
     if (!R_FINITE(leafValues[l])) {
@@ -434,18 +393,8 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
   }
 
   // The order on the leaves, as positions among the leaves
-  const Rcpp::IntegerVector lower = order["lower"];
-  const Rcpp::IntegerVector upper = order["upper"];
-  std::vector<std::pair<size_t, size_t>> leafPairs;
-  leafPairs.reserve(lower.length());
-
-  for (R_xlen_t p = 0; p < lower.length(); p++) {
-    const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
-    if (!known || positionOf[lower[p]] < 0 || positionOf[upper[p]] < 0) {
-      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
-    }
-    leafPairs.emplace_back(positionOf[lower[p]], positionOf[upper[p]]);
-  }
+  const std::vector<std::pair<size_t, size_t>> leafPairs =
+    LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
 
   const std::vector<double> newValue = monotoneValues(leafValues, leafSizes, leafPairs, solver);
 
@@ -467,24 +416,13 @@ Rcpp::List relabelQuantiles(const Rcpp::List &tree) {
   const Rcpp::List nodes = tree["nodes"];
   std::vector<std::vector<double>> values = readQuantileColumns(nodes, percents);
 
-  // The leaves, in the order of the node table, and the order on them
-  const IctState state = readState(tree);
-  std::vector<int> leafRows;
-  std::vector<int> positionOf(state.nNodes, -1);
-  for (int k = 0; k < state.nNodes; k++) {
-    if (state.isLeaf[k]) {
-      positionOf[k] = static_cast<int>(leafRows.size());
-      leafRows.push_back(k);
-    }
-  }
-  std::vector<std::pair<size_t, size_t>> leafPairs;
-  leafPairs.reserve(state.pairs.size());
-  for (const std::pair<int, int> &pair : state.pairs) {
-    if (positionOf[pair.first] < 0 || positionOf[pair.second] < 0) {
-      Rcpp::stop("The leaf order refers to a node that is not a leaf of the tree.");
-    }
-    leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
-  }
+  // The leaves, in the order of the node table, and the order on them, whose
+  // pairs reach the solver sorted as in the rounds of ICT
+  const std::vector<int> leafRows = readLeaves(nodes);
+  std::vector<std::pair<int, int>> order = readOrder(tree, NodeRows(nodes));
+  sortPairs(order);
+  const std::vector<std::pair<size_t, size_t>> leafPairs =
+    LeafPositions(leafRows, static_cast<int>(values[0].size())).pairsOf(order);
 
   std::vector<std::vector<double>> observations = leafObservations(tree);
   std::vector<std::vector<double>> groups(leafRows.size());

@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <string>
 #include "leaf_order.h"
+#include "node_table.h"
 #include "order_reduction.h"
 #include "utils.h"
 
@@ -197,21 +198,15 @@ public:
     this->monotone.assign(monotoneCols.begin(), monotoneCols.end());
 
     const Rcpp::IntegerVector node = nodes["node"];
-    const Rcpp::IntegerVector parent = nodes["parent"];
-    const Rcpp::IntegerVector left = nodes["left"];
-    const Rcpp::IntegerVector right = nodes["right"];
     const Rcpp::LogicalVector leaf = nodes["leaf"];
     const int nNodes = node.length();
 
     // The leaves, in the order of the node table
-    std::vector<int> leafRows;
-    for (int k = 0; k < nNodes; k++) {
-      if (leaf[k]) {
-        leafRows.push_back(k);
-        this->leafNode.push_back(node[k]);
-      }
-    }
+    const std::vector<int> leafRows = readLeaves(nodes);
     const size_t nLeaves = leafRows.size();
+    for (const int k : leafRows) {
+      this->leafNode.push_back(node[k]);
+    }
 
     // The bounds of every leaf in every feature
     this->lower.assign(nLeaves * this->nFeatures, 0.0);
@@ -239,7 +234,7 @@ public:
     // In a tree with oblique splits a leaf precedes only leaves to its right
     if (nodes.containsElementNamed("splitWeights")) {
       this->oblique = true;
-      this->readPositions(node, parent, left, right, leaf);
+      this->readPositions(nodes, leafRows);
     }
     if (!nodes.containsElementNamed("splitCodes") || !nodes.containsElementNamed("splitVar")) return;
 
@@ -252,19 +247,8 @@ public:
     }
     if (!anyFactorSplit) return;
 
-    // The row of every node number, and the root
-    int largest = 0;
-    for (int k = 0; k < nNodes; k++) {
-      if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-      largest = std::max(largest, static_cast<int>(node[k]));
-    }
-    std::vector<int> rowOf(largest + 1, -1);
-    int root = -1;
-    for (int k = 0; k < nNodes; k++) {
-      rowOf[node[k]] = k;
-      if (parent[k] == NA_INTEGER) root = k;
-    }
-    if (root < 0) Rcpp::stop("The node table has no root.");
+    const int root = readRoot(nodes);
+    const ChildRows children = readChildren(nodes, NodeRows(nodes));
 
     // The levels of every node, passed down from the root. A split on an
     // unordered factor divides the levels of its node between the children.
@@ -277,12 +261,8 @@ public:
       pending.pop_back();
       if (leaf[k]) continue;
 
-      const bool known = left[k] >= 1 && left[k] <= largest && right[k] >= 1 && right[k] <= largest;
-      if (!known || rowOf[left[k]] < 0 || rowOf[right[k]] < 0) {
-        Rcpp::stop("The node table refers to a child that it does not hold.");
-      }
-      const int l = rowOf[left[k]];
-      const int r = rowOf[right[k]];
+      const int l = children.left[k];
+      const int r = children.right[k];
       levelsOf[l] = levelsOf[k];
       levelsOf[r] = levelsOf[k];
 
@@ -380,48 +360,28 @@ private:
 
   // Fills `position`: the place of every leaf when the leaves of the node
   // table are read from left to right
-  void readPositions(
-      const Rcpp::IntegerVector &node,
-      const Rcpp::IntegerVector &parent,
-      const Rcpp::IntegerVector &left,
-      const Rcpp::IntegerVector &right,
-      const Rcpp::LogicalVector &leaf) {
+  void readPositions(const Rcpp::List &nodes, const std::vector<int> &leafRows) {
 
-    const int nNodes = node.length();
-    int largest = 0;
-    for (int k = 0; k < nNodes; k++) {
-      if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-      largest = std::max(largest, static_cast<int>(node[k]));
-    }
-    std::vector<int> rowOf(largest + 1, -1);
-    int root = -1;
-    for (int k = 0; k < nNodes; k++) {
-      rowOf[node[k]] = k;
-      if (parent[k] == NA_INTEGER) root = k;
-    }
-    if (root < 0) Rcpp::stop("The node table has no root.");
+    const int root = readRoot(nodes);
+    const ChildRows children = readChildren(nodes, NodeRows(nodes));
 
-    std::vector<size_t> positionOfRow(nNodes, 0);
+    std::vector<size_t> positionOfRow(children.left.size(), 0);
     size_t next = 0;
     std::vector<int> pending(1, root);
     while (!pending.empty()) {
       const int k = pending.back();
       pending.pop_back();
-      if (leaf[k]) {
+      if (children.left[k] < 0) {
         positionOfRow[k] = next++;
         continue;
       }
-      const bool known = left[k] >= 1 && left[k] <= largest && right[k] >= 1 && right[k] <= largest;
-      if (!known || rowOf[left[k]] < 0 || rowOf[right[k]] < 0) {
-        Rcpp::stop("The node table refers to a child that it does not hold.");
-      }
-      pending.push_back(rowOf[right[k]]);
-      pending.push_back(rowOf[left[k]]);
+      pending.push_back(children.right[k]);
+      pending.push_back(children.left[k]);
     }
 
     this->position.clear();
-    for (int k = 0; k < nNodes; k++) {
-      if (leaf[k]) this->position.push_back(positionOfRow[k]);
+    for (const int k : leafRows) {
+      this->position.push_back(positionOfRow[k]);
     }
   }
 };

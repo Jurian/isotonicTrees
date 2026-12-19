@@ -56,8 +56,8 @@ struct IctState {
   /**
    * @brief The order on the current leaves, as pairs of rows.
    *
-   * The pairs are sorted and every pair occurs once, as sortPairs() leaves
-   * them, so they reach the solver in a fixed sequence.
+   * The pairs are sorted and every pair occurs once, as sortPairs() of
+   * node_table.h leaves them, so they reach the solver in a fixed sequence.
    */
   std::vector<std::pair<int, int>> pairs;
 
@@ -71,17 +71,6 @@ struct IctState {
    */
   int merged;
 };
-
-/**
- * @brief Sort the pairs of an order and keep every pair once.
- *
- * The pairs are sorted by their first row and then by their second row. A
- * vector that is sorted once takes the place of a set, which would allocate
- * memory for every pair.
- *
- * @param pairs The pairs, which are sorted in place.
- */
-void sortPairs(std::vector<std::pair<int, int>> &pairs);
 
 /**
  * @brief Read the structure of a tree and the order on its leaves from a tree object.

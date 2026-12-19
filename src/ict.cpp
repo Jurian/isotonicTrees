@@ -45,72 +45,32 @@
 #include <utility>
 #include <vector>
 #include "ict.h"
+#include "node_table.h"
 #include "relabel.h"
 #include "isotonic_quantiles.h"
 #include "quantile_tree.h"
 
-void sortPairs(std::vector<std::pair<int, int>> &pairs) {
-  std::sort(pairs.begin(), pairs.end());
-  pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
-}
-
 IctState readState(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::List order = tree["leafOrder"];
-
   const Rcpp::IntegerVector node = nodes["node"];
-  const Rcpp::IntegerVector left = nodes["left"];
-  const Rcpp::IntegerVector right = nodes["right"];
   const Rcpp::LogicalVector leaf = nodes["leaf"];
+  const NodeRows nodeRows(nodes);
 
   IctState state;
   state.nNodes = node.length();
   state.rounds = 0;
   state.merged = 0;
-  const int nNodes = state.nNodes;
-
-  // The row of every node number
-  int largest = 0;
-  for (int k = 0; k < nNodes; k++) {
-    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-    largest = std::max(largest, static_cast<int>(node[k]));
-  }
-  std::vector<int> rowOf(largest + 1, -1);
-  for (int k = 0; k < nNodes; k++) {
-    rowOf[node[k]] = k;
-  }
 
   state.node.assign(node.begin(), node.end());
-  state.kept.assign(nNodes, true);
-  state.isLeaf.assign(nNodes, false);
-  state.leftRow.assign(nNodes, -1);
-  state.rightRow.assign(nNodes, -1);
+  state.kept.assign(state.nNodes, true);
+  state.isLeaf.assign(leaf.begin(), leaf.end());
 
-  for (int k = 0; k < nNodes; k++) {
-    state.isLeaf[k] = leaf[k];
-    if (!state.isLeaf[k]) {
-      const bool known = left[k] >= 1 && left[k] <= largest && right[k] >= 1 && right[k] <= largest;
-      if (!known || rowOf[left[k]] < 0 || rowOf[right[k]] < 0) {
-        Rcpp::stop("The node table refers to a child that it does not hold.");
-      }
-      state.leftRow[k] = rowOf[left[k]];
-      state.rightRow[k] = rowOf[right[k]];
-    }
-  }
+  ChildRows children = readChildren(nodes, nodeRows);
+  state.leftRow.swap(children.left);
+  state.rightRow.swap(children.right);
 
-  // The order on the current leaves, as pairs of rows
-  const Rcpp::IntegerVector lower = order["lower"];
-  const Rcpp::IntegerVector upper = order["upper"];
-
-  state.pairs.reserve(lower.length());
-  for (R_xlen_t p = 0; p < lower.length(); p++) {
-    const bool known = lower[p] >= 1 && lower[p] <= largest && upper[p] >= 1 && upper[p] <= largest;
-    if (!known || rowOf[lower[p]] < 0 || rowOf[upper[p]] < 0) {
-      Rcpp::stop("The leaf order refers to a node that the node table does not hold.");
-    }
-    state.pairs.emplace_back(rowOf[lower[p]], rowOf[upper[p]]);
-  }
+  state.pairs = readOrder(tree, nodeRows);
   sortPairs(state.pairs);
 
   return state;
@@ -161,21 +121,11 @@ static void runRounds(
 
     // Relabel the current leaves
     std::vector<int> leafRows;
-    std::vector<int> positionOf(nNodes, -1);
     for (int k = 0; k < nNodes; k++) {
-      if (state.kept[k] && state.isLeaf[k]) {
-        positionOf[k] = static_cast<int>(leafRows.size());
-        leafRows.push_back(k);
-      }
+      if (state.kept[k] && state.isLeaf[k]) leafRows.push_back(k);
     }
 
-    std::vector<std::pair<size_t, size_t>> leafPairs;
-    leafPairs.reserve(state.pairs.size());
-    for (const std::pair<int, int> &pair : state.pairs) {
-      leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
-    }
-
-    relabel(leafRows, leafPairs);
+    relabel(leafRows, LeafPositions(leafRows, nNodes).pairsOf(state.pairs));
 
     // Prune every node whose two children are leaves with the same label,
     // until no such node is left. The order is needed again only in the next

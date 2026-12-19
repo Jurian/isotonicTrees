@@ -20,6 +20,7 @@
 // in this file guard against a tree object that was changed by hand.
 
 #include "prediction.h"
+#include "node_table.h"
 #include "oblique_split.h"
 
 // The data of one feature. Exactly one of the two pointers is set: `real` for
@@ -81,40 +82,23 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
     columnOf[Rcpp::as<std::string>(featureNames[i])] = i;
   }
 
-  const Rcpp::IntegerVector node = nodes["node"];
-  const Rcpp::IntegerVector parent = nodes["parent"];
-  const Rcpp::IntegerVector left = nodes["left"];
-  const Rcpp::IntegerVector right = nodes["right"];
   const Rcpp::LogicalVector leaf = nodes["leaf"];
   const Rcpp::CharacterVector splitVar = nodes["splitVar"];
   const Rcpp::NumericVector splitValue = nodes["splitValue"];
   const Rcpp::List splitCodes = nodes["splitCodes"];
-  const int nNodes = node.length();
+  const int nNodes = leaf.length();
 
   // Only a tree with oblique splits has this column
   const bool anyOblique = nodes.containsElementNamed("splitWeights");
   const Rcpp::List splitWeights = anyOblique ? Rcpp::List(nodes["splitWeights"]) : Rcpp::List(nNodes);
 
-  // The row of the node table that holds each node number, and the root
-  int largest = 0;
-  for (int k = 0; k < nNodes; k++) {
-    if (node[k] < 1) Rcpp::stop("The node table holds an invalid node number.");
-    largest = std::max(largest, static_cast<int>(node[k]));
-  }
+  const NodeRows nodeRows(nodes);
+  const int root = readRoot(nodes);
 
-  std::vector<int> rowOf(largest + 1, -1);
-  int root = -1;
-  for (int k = 0; k < nNodes; k++) {
-    rowOf[node[k]] = k;
-    if (parent[k] == NA_INTEGER) root = k;
-  }
-
-  if (root < 0) {
-    Rcpp::stop("The node table has no root.");
-  }
-
-  // What the walk needs of every node. A leaf keeps -1 as its children.
-  std::vector<int> leftRow(nNodes, -1), rightRow(nNodes, -1);
+  // What the walk needs of every node. A leaf has -1 as its children.
+  const ChildRows children = readChildren(nodes, nodeRows);
+  const std::vector<int> &leftRow = children.left;
+  const std::vector<int> &rightRow = children.right;
   std::vector<size_t> splitCol(nNodes, 0);
   std::vector<std::vector<bool>> leftCodes(nNodes);
   std::vector<std::vector<size_t>> obliqueCols(nNodes);
@@ -122,13 +106,6 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
 
   for (int k = 0; k < nNodes; k++) {
     if (leaf[k]) continue;
-
-    const bool known = left[k] >= 1 && left[k] <= largest && right[k] >= 1 && right[k] <= largest;
-    if (!known || rowOf[left[k]] < 0 || rowOf[right[k]] < 0) {
-      Rcpp::stop("The node table refers to a child that it does not hold.");
-    }
-    leftRow[k] = rowOf[left[k]];
-    rightRow[k] = rowOf[right[k]];
 
     if (!Rf_isNull(splitWeights[k])) {
       const Rcpp::NumericVector weights(splitWeights[k]);

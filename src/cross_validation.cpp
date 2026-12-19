@@ -41,6 +41,7 @@
 #include <utility>
 #include <vector>
 #include "cross_validation.h"
+#include "node_table.h"
 #include "classification_tree.h"
 #include "regression_tree.h"
 #include "prediction.h"
@@ -261,21 +262,13 @@ std::vector<double> SequenceTree::fitRows(
 
   // The leaves and the pairs reach the solver as the rounds of ICT pass them:
   // the leaves in the sequence of the node table, the pairs sorted
-  std::vector<int> positionOf(this->nNodes, -1);
   std::vector<double> leafMeans(rows.size()), leafSizes(rows.size());
   for (size_t l = 0; l < rows.size(); l++) {
-    positionOf[rows[l]] = static_cast<int>(l);
     leafMeans[l] = this->mean[rows[l]];
     leafSizes[l] = this->size[rows[l]];
   }
 
-  std::vector<std::pair<size_t, size_t>> leafPairs;
-  leafPairs.reserve(pairs.size());
-  for (const std::pair<int, int> &pair : pairs) {
-    leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
-  }
-
-  return monotoneValues(leafMeans, leafSizes, leafPairs, this->solver);
+  return monotoneValues(leafMeans, leafSizes, LeafPositions(rows, this->nNodes).pairsOf(pairs), this->solver);
 }
 
 void SequenceTree::updateFit(const IctState &state, const bool incremental) {
@@ -311,18 +304,12 @@ void SequenceTree::updateQuantileFit(const IctState &state, const bool increment
       [this, j](const int k) { return this->grownQuantiles[j][k]; },
       [this, percent, &observations](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
         // The responses are lent to the solver and taken back
-        std::vector<int> positionOf(this->nNodes, -1);
         std::vector<std::vector<double>> groups(rows.size());
         for (size_t l = 0; l < rows.size(); l++) {
-          positionOf[rows[l]] = static_cast<int>(l);
           groups[l].swap(observations[rows[l]]);
         }
-        std::vector<std::pair<size_t, size_t>> leafPairs;
-        leafPairs.reserve(pairs.size());
-        for (const std::pair<int, int> &pair : pairs) {
-          leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
-        }
-        const std::vector<double> solved = solveIsotonicQuantiles(groups, leafPairs, percent);
+        const std::vector<double> solved =
+          solveIsotonicQuantiles(groups, LeafPositions(rows, this->nNodes).pairsOf(pairs), percent);
         for (size_t l = 0; l < rows.size(); l++) {
           groups[l].swap(observations[rows[l]]);
         }
@@ -454,12 +441,8 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
 
   std::vector<int> leaves;
-  std::vector<int> positionOf(this->nNodes, -1);
   for (int k = 0; k < this->nNodes; k++) {
-    if (state.kept[k] && state.isLeaf[k]) {
-      positionOf[k] = static_cast<int>(leaves.size());
-      leaves.push_back(k);
-    }
+    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
   }
 
   // Every leaf takes the earlier answer of the leaves that it holds. A
@@ -495,13 +478,8 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
       }
     }
 
-    std::vector<std::pair<size_t, size_t>> leafPairs;
-    leafPairs.reserve(state.pairs.size());
-    for (const std::pair<int, int> &pair : state.pairs) {
-      leafPairs.emplace_back(positionOf[pair.first], positionOf[pair.second]);
-    }
-
-    const std::vector<std::vector<bool>> computed = monotoneThresholds(leafCounts, leafPairs, needed);
+    const std::vector<std::vector<bool>> computed =
+      monotoneThresholds(leafCounts, LeafPositions(leaves, this->nNodes).pairsOf(state.pairs), needed);
     for (size_t c = 0; c < nThresholds; c++) {
       if (!needed[c]) continue;
       for (size_t l = 0; l < leaves.size(); l++) {
