@@ -348,3 +348,23 @@ test_that("the printed cross-validated error keeps its digits for a small respon
   expect_false(grepl("CV error 0 ", line, fixed = TRUE))
   expect_match(line, "CV error [0-9.]+e-0[89] \\(SE [0-9.]+e-[01][0-9]\\)")
 })
+
+test_that("one extreme response does not hide the steps of the pruning sequence", {
+  set.seed(1)
+  X <- data.frame(a = runif(200), b = runif(200))
+  y <- X$a + X$b + rnorm(200, sd = 0.1)
+  sequenceWith <- function(extreme, quantiles) {
+    y[1] <- extreme
+    pruneSequence(regressionTree(X, y, c(TRUE, TRUE), 7, quantiles = quantiles))$steps
+  }
+  for (quantiles in list(NULL, 0.5)) {
+    expected <- sequenceWith(1e3, quantiles)
+    expect_gt(nrow(expected), 15)
+    for (extreme in c(1e6, 1e8, 1e10)) {
+      steps <- sequenceWith(extreme, quantiles)
+      expect_gte(nrow(steps), nrow(expected) - 2)
+      expect_false(is.unsorted(steps$alpha, strictly = TRUE))
+      expect_equal(steps$leaves[nrow(steps)], 1)
+    }
+  }
+})

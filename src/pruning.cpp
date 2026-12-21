@@ -17,11 +17,13 @@
 // exactly when it is reached from the root through internal nodes and its
 // pruneAlpha exceeds alpha.
 //
-// Two ratios are compared by cross-multiplication, within a tolerance. The
+// Two ratios are compared by cross-multiplication, within a margin. The
 // absolute errors of a classification tree are whole numbers, which a double
-// holds exactly, so pruningSequence() passes a tolerance of 0 and ties are
-// exact. The squared errors of a regression tree carry rounding, so
-// pruningSequenceRegression() passes a small share of the error of the root.
+// holds exactly, so pruningSequence() passes a margin of 0 and ties are
+// exact. The errors of a regression tree carry rounding, which grows with
+// their size, so pruningSequenceRegression() passes a small share of the error
+// of the node itself. With a share of the error of the root, one extreme
+// response would hide the differences between all other nodes.
 //
 // prunedRows() serves pruneTree() on the R side, which cuts a tree back to a
 // tree of the sequence. Cross-validation does that for every step of the
@@ -38,7 +40,7 @@
 #include "relabel.h"
 
 /**
- * @brief A ratio of two numbers, compared within a tolerance.
+ * @brief A ratio of two numbers, of which the numerator is known within a margin.
  */
 struct Ratio {
 
@@ -53,26 +55,28 @@ struct Ratio {
   double denominator;
 
   /**
-   * @brief Whether this ratio is smaller than another one by more than the tolerance.
+   * @brief The size of the rounding that the numerator can carry, 0 for an exact number.
+   */
+  double margin;
+
+  /**
+   * @brief Whether this ratio is smaller than another one by more than the margins of both.
    *
    * @param other The ratio to compare with.
-   * @param tolerance The difference between two ratios that counts as none.
    * @return True when this ratio is smaller.
    */
-  bool lessThan(const Ratio &other, const double tolerance) const {
-    return this->numerator * other.denominator <
-      other.numerator * this->denominator - tolerance * this->denominator * other.denominator;
+  bool lessThan(const Ratio &other) const {
+    return (this->numerator + this->margin) * other.denominator < (other.numerator - other.margin) * this->denominator;
   }
 
   /**
-   * @brief Whether this ratio equals another one within the tolerance.
+   * @brief Whether this ratio equals another one within the margins of both.
    *
    * @param other The ratio to compare with.
-   * @param tolerance The difference between two ratios that counts as none.
    * @return True when neither ratio is smaller than the other.
    */
-  bool equals(const Ratio &other, const double tolerance) const {
-    return !this->lessThan(other, tolerance) && !other.lessThan(*this, tolerance);
+  bool equals(const Ratio &other) const {
+    return !this->lessThan(other) && !other.lessThan(*this);
   }
 };
 
@@ -85,8 +89,8 @@ struct Ratio {
  *   the node table.
  * @param observations The number of observations in the tree, which turns
  *   errors into risks.
- * @param tolerance The difference between two ratios g(t) that counts as
- *   none, in the unit of the errors. 0 compares exactly.
+ * @param roundingShare The rounding that the error of a node can carry, as a
+ *   share of that error. 0 compares two ratios g(t) exactly.
  * @return A list with `pruneAlpha`, `alpha`, `leaves` and `error`, as
  *   described for pruningSequence().
  */
@@ -94,7 +98,7 @@ static Rcpp::List weakestLink(
     const Rcpp::List &tree,
     const std::vector<double> &nodeError,
     const double observations,
-    const double tolerance) {
+    const double roundingShare) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::LogicalVector leaf = nodes["leaf"];
@@ -148,7 +152,7 @@ static Rcpp::List weakestLink(
   // a higher error than its root, so a negative difference is rounding.
   auto ratioOf = [&](const int k) {
     const double gain = nodeError[k] - branchError[k];
-    return Ratio{gain > 0.0 ? gain : 0.0, branchLeaves[k] - 1.0};
+    return Ratio{gain > 0.0 ? gain : 0.0, branchLeaves[k] - 1.0, roundingShare * nodeError[k]};
   };
 
   // Makes a node a leaf of the current tree at complexity alpha, together
@@ -185,7 +189,7 @@ static Rcpp::List weakestLink(
     internalNodes(root, candidates);
 
     // The smallest ratio among the internal nodes of the current tree
-    Ratio smallest = {0.0, 1.0};
+    Ratio smallest = {0.0, 1.0, 0.0};
     bool found = false;
     for (const int k : candidates) {
       const Ratio ratio = ratioOf(k);
@@ -195,8 +199,8 @@ static Rcpp::List weakestLink(
       }
     }
 
-    const Ratio zero = {0.0, 1.0};
-    if (!found || (first && !smallest.equals(zero, tolerance))) {
+    const Ratio zero = {0.0, 1.0, 0.0};
+    if (!found || (first && !smallest.equals(zero))) {
       // Nothing to prune at this complexity: record the current tree
       if (first) {
         measure(root);
@@ -217,7 +221,7 @@ static Rcpp::List weakestLink(
       bool pruned = false;
       for (const int k : candidates) {
         if (!internal[k]) continue;
-        if (ratioOf(k).equals(smallest, tolerance)) {
+        if (ratioOf(k).equals(smallest)) {
           collapse(k, alpha);
           pruned = true;
         }
@@ -289,22 +293,18 @@ Rcpp::List pruningSequenceRegression(const Rcpp::List &tree) {
   const int nNodes = sse.length();
 
   // The sum of squared errors of every node around its own mean. The root
-  // holds all observations, and its error sets the scale of the tolerance.
+  // holds all observations.
   std::vector<double> nodeError(nNodes, 0.0);
   double observations = 0.0;
-  double rootError = 0.0;
   for (int k = 0; k < nNodes; k++) {
     if (!R_FINITE(sse[k]) || sse[k] < 0.0) {
       Rcpp::stop("The node table holds an error that is missing or negative.");
     }
     nodeError[k] = sse[k];
-    if (parent[k] == NA_INTEGER) {
-      observations = size[k];
-      rootError = sse[k];
-    }
+    if (parent[k] == NA_INTEGER) observations = size[k];
   }
 
-  return weakestLink(tree, nodeError, observations, 1e-10 * rootError);
+  return weakestLink(tree, nodeError, observations, 1e-12);
 }
 
 // [[Rcpp::export]]

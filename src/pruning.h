@@ -49,8 +49,8 @@ Rcpp::List pruningSequence(const Rcpp::List &tree);
  * The same sequence as pruningSequence(), with the squared error as risk: the
  * risk of a node is the sum of squared deviations of its observations from
  * their mean, divided by the number of observations in the tree. The squared
- * errors carry rounding, so two ratios g(t) count as equal when they differ
- * by at most 1e-10 times the squared error of the root. The first step, at
+ * errors carry rounding, so two ratios g(t) count as equal when they differ by
+ * no more than 1e-12 times the errors of their own nodes. The first step, at
  * complexity 0, prunes the branches whose ratio is 0 within that margin.
  *
  * @param tree A tree object of class `isotonicTree` and type regression. The
