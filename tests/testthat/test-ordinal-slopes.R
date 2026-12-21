@@ -24,7 +24,7 @@ test_that("two classes give logistic regression", {
     slopes <- unname(coef(fitted)[-1])
     if (any(slopes <= 0)) next
     compared <- compared + 1
-    checks$equal(ordinalFit(case$X, case$y, 0) * spreads(case$X), slopes * spreads(case$X), tolerance = 1e-5)
+    checks$equal(ordinalFit(case$X, case$y, 0, 1e-10) * spreads(case$X), slopes * spreads(case$X), tolerance = 1e-5)
   }
   checks$true(compared > 30)
   expectChecks(checks)
@@ -42,7 +42,7 @@ test_that("more classes give the proportional odds model of MASS", {
     slopes <- unname(coef(MASS::polr(factor(case$y) ~ Z, control = list(reltol = 1e-14, maxit = 1000))))
     if (any(slopes <= 0)) next
     compared <- compared + 1
-    checks$equal(ordinalFit(case$X, case$y, 0) * spreads(case$X), slopes, tolerance = 1e-5)
+    checks$equal(ordinalFit(case$X, case$y, 0, 1e-10) * spreads(case$X), slopes, tolerance = 1e-5)
   }
   checks$true(compared > 20)
   expectChecks(checks)
@@ -66,7 +66,7 @@ test_that("slopes that would be negative are held at zero, and the others are th
     }
     best <- optim(c(-1, rep(0, classes - 2), rep(0.1, p)), loss, method = "L-BFGS-B",
                   lower = c(rep(-Inf, classes - 1), rep(0, p)), control = list(factr = 10, maxit = 5000))
-    slopes <- ordinalFit(Z, case$y, 0)
+    slopes <- ordinalFit(Z, case$y, 0, 1e-10)
     held <- held + any(slopes == 0)
     checks$true(all(slopes >= 0))
     checks$true(max(abs(slopes - best$par[classes - 1 + seq_len(p)])) < 2e-3)
@@ -75,13 +75,26 @@ test_that("slopes that would be negative are held at zero, and the others are th
   expectChecks(checks)
 })
 
+test_that("the rule that ends the fit for a split leaves the slopes close to the exact ones", {
+  set.seed(45)
+  checks <- newChecks()
+  for (i in 1:60) {
+    checks$case("case ", i)
+    case <- ordinalCase(sample(c(30, 100, 500), 1), sample(2:4, 1), runif(4, -0.5, 1.5))
+    exact <- ordinalFit(case$X, case$y, 1e-4, 1e-12) * spreads(case$X)
+    checks$true(max(abs(ordinalFit(case$X, case$y) * spreads(case$X) - exact)) <= 0.02 * max(exact))
+  }
+  expectChecks(checks)
+})
+
 test_that("only the order of the class numbers matters, and the units of the features do not", {
   set.seed(44)
   case <- ordinalCase(200, 4, c(1, 0.5, 0.2))
-  slopes <- ordinalFit(case$X, case$y, 1e-4)
-  expect_identical(ordinalFit(case$X, c(1, 2, 7, 100)[case$y], 1e-4), slopes)
+  slopes <- ordinalFit(case$X, case$y, 1e-4, 1e-10)
+  # The start depends on the numbers, the fit does not
+  expect_equal(ordinalFit(case$X, c(1, 2, 7, 100)[case$y], 1e-4, 1e-10), slopes, tolerance = 1e-6)
   units <- c(1e-6, 1, 1e6)
-  expect_equal(ordinalFit(sweep(case$X, 2, units, "*"), case$y, 1e-4) * units, slopes, tolerance = 1e-6)
+  expect_equal(ordinalFit(sweep(case$X, 2, units, "*"), case$y, 1e-4, 1e-10) * units, slopes, tolerance = 1e-6)
 })
 
 test_that("special input gives finite slopes", {

@@ -203,8 +203,8 @@ reducedPairs <- function(nElements, pairs) {
     .Call(`_isotonicTrees_reducedPairs`, nElements, pairs)
 }
 
-ordinalFit <- function(X, y, ridge) {
-    .Call(`_isotonicTrees_ordinalFit`, X, y, ridge)
+ordinalFit <- function(X, y, ridge = 1e-4, smallDescent = 1e-4) {
+    .Call(`_isotonicTrees_ordinalFit`, X, y, ridge, smallDescent)
 }
 
 predictLeaves <- function(tree, newdata, nRows) {

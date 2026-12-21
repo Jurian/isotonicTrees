@@ -45,6 +45,11 @@ std::vector<double> nonNegativeSlopes(const std::vector<std::vector<double>> &co
 double standardize(std::vector<double> &values);
 
 /**
+ * @brief The sum of the products of two vectors of the same length.
+ */
+double sumOfProducts(const std::vector<double> &a, const std::vector<double> &b);
+
+/**
  * @brief The columns of a matrix.
  *
  * @param X The matrix.

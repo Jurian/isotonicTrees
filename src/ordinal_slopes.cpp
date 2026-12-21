@@ -23,10 +23,6 @@
 #include "ordinal_slopes.h"
 #include "nonnegative_least_squares.h"
 
-// The fit ends after a step along which the loss falls by less than this per
-// row. The step itself is still taken, and near the minimum it squares the
-// error, so the slopes are far more exact than this number.
-static const double SMALL_DESCENT = 1e-6;
 
 static const int MAX_STEPS = 25;
 
@@ -49,6 +45,7 @@ ProportionalOdds::ProportionalOdds(
   classes.erase(std::unique(classes.begin(), classes.end()), classes.end());
   if (!classes.empty()) this->nThresholds = classes.size() - 1;
 
+  this->classNumber = classes;
   this->classSize.assign(classes.size(), 0.0);
   for (size_t row = 0; row < this->nRows; row++) {
     this->rowClass[row] = std::lower_bound(classes.begin(), classes.end(), response[row]) - classes.begin();
@@ -60,6 +57,7 @@ void ProportionalOdds::evaluate(State &state) const {
 
   state.upper.assign(this->nRows, 0.0);
   state.lower.assign(this->nRows, 0.0);
+  state.fromBelow.assign(this->nRows, 0.0);
   state.gradient.assign(this->nRows, 0.0);
 
   // The part of the loss that depends on the distances between the thresholds
@@ -93,8 +91,9 @@ void ProportionalOdds::evaluate(State &state) const {
       const double odds = boundedExp(state.thresholds[k - 1] - state.scores[row]);
       const double above = 1.0 / (1.0 + odds);
       product *= above;
-      state.lower[row] = above * above * odds;
-      state.gradient[row] -= above * odds;
+      state.fromBelow[row] = above * odds;
+      state.lower[row] = above * state.fromBelow[row];
+      state.gradient[row] -= state.fromBelow[row];
     }
     if (product < 1e-150) {
       state.loss -= std::log(product);
@@ -124,9 +123,8 @@ bool ProportionalOdds::newtonStep(const State &state, Step &step) const {
     } else if (k == m) {
       gradient[m - 1] -= state.gradient[row];
     } else {
-      const double fromBelow = 1.0 / (1.0 + boundedExp(state.scores[row] - state.thresholds[k - 1]));
-      gradient[k - 1] += fromBelow;
-      gradient[k] -= state.gradient[row] + fromBelow;
+      gradient[k - 1] += state.fromBelow[row];
+      gradient[k] -= state.gradient[row] + state.fromBelow[row];
     }
   }
   for (size_t k = 1; k < m; k++) {
@@ -167,8 +165,7 @@ bool ProportionalOdds::newtonStep(const State &state, Step &step) const {
       if (k > 0) mixed[j][k - 1] -= state.lower[row] * values[row];
     }
     for (size_t i = 0; i <= j; i++) {
-      double sum = 0.0;
-      for (size_t row = 0; row < this->nRows; row++) sum += weighted[row] * this->x[i][row];
+      const double sum = sumOfProducts(weighted, this->x[i]);
       curvature[j * p + i] = sum;
       curvature[i * p + j] = sum;
     }
@@ -249,26 +246,59 @@ bool ProportionalOdds::advance(State &state, const Step &step) const {
   return false;
 }
 
-std::vector<double> ProportionalOdds::fit() {
+ProportionalOdds::State ProportionalOdds::startFrom(const std::vector<double> &leastSquares) const {
+
+  const size_t m = this->nThresholds;
+  const double n = static_cast<double>(this->nRows);
+  State state;
+  state.slopes.assign(this->nFeatures, 0.0);
+  state.scores.assign(this->nRows, 0.0);
+
+  // Without slopes all rows of a class have the same derivatives. `pull` is the
+  // fall of the loss when the score of a row of the class rises.
+  std::vector<double> pull(m + 1);
+  double curvature = 0.0, meanNumber = 0.0, meanPull = 0.0;
+  double before = 0.0;
+  for (size_t k = 0; k <= m; k++) {
+    const double after = before + this->classSize[k];
+    if (k < m) state.thresholds.push_back(std::log(after / (n - after)));
+    pull[k] = (before + after) / n - 1.0;
+    curvature += this->classSize[k] / n * (after * (n - after) + before * (n - before)) / (n * n);
+    meanNumber += this->classSize[k] / n * this->classNumber[k];
+    meanPull += this->classSize[k] / n * pull[k];
+    before = after;
+  }
+
+  // A Newton step from zero fits the pull divided by the curvature. Least
+  // squares has fitted the number of the class, so its slopes are multiplied
+  // by the slope of the one on the other.
+  double together = 0.0, spread = 0.0;
+  for (size_t k = 0; k <= m; k++) {
+    const double distance = this->classNumber[k] - meanNumber;
+    together += this->classSize[k] * distance * (pull[k] - meanPull);
+    spread += this->classSize[k] * distance * distance;
+  }
+  const double factor = together / spread / curvature;
+
+  for (size_t j = 0; j < this->nFeatures; j++) {
+    state.slopes[j] = factor * leastSquares[j] * this->scale[j];
+    if (state.slopes[j] == 0.0) continue;
+    for (size_t row = 0; row < this->nRows; row++) state.scores[row] += state.slopes[j] * this->x[j][row];
+  }
+  this->evaluate(state);
+  return state;
+}
+
+std::vector<double> ProportionalOdds::fit(const std::vector<double> &leastSquares, const double smallDescent) {
 
   std::vector<double> slopes(this->nFeatures, 0.0);
   if (this->nThresholds == 0) return slopes;
 
-  // Without slopes the thresholds follow from the sizes of the classes
-  State state;
-  state.slopes = slopes;
-  state.scores.assign(this->nRows, 0.0);
-  double below = 0.0;
-  for (size_t k = 0; k < this->nThresholds; k++) {
-    below += this->classSize[k];
-    state.thresholds.push_back(std::log(below / (static_cast<double>(this->nRows) - below)));
-  }
-  this->evaluate(state);
-
+  State state = this->startFrom(leastSquares);
   Step step;
   for (int i = 0; i < MAX_STEPS; i++) {
     if (!this->newtonStep(state, step) || !(step.descent > 0.0) || !this->advance(state, step)) break;
-    if (step.descent < SMALL_DESCENT * static_cast<double>(this->nRows)) break;
+    if (step.descent < smallDescent * static_cast<double>(this->nRows)) break;
   }
 
   for (size_t j = 0; j < this->nFeatures; j++) {
@@ -278,10 +308,12 @@ std::vector<double> ProportionalOdds::fit() {
 }
 
 // [[Rcpp::export]]
-Rcpp::NumericVector ordinalFit(const Rcpp::NumericMatrix &X, const Rcpp::NumericVector &y, const double ridge) {
+Rcpp::NumericVector ordinalFit(const Rcpp::NumericMatrix &X, const Rcpp::NumericVector &y, const double ridge = 1e-4, const double smallDescent = 1e-4) {
 
   if (X.nrow() != y.length()) {
     Rcpp::stop("y must have one element per row of X.");
   }
-  return Rcpp::wrap(ProportionalOdds(columnsOf(X), std::vector<double>(y.begin(), y.end()), ridge).fit());
+  const std::vector<std::vector<double>> columns = columnsOf(X);
+  const std::vector<double> response(y.begin(), y.end());
+  return Rcpp::wrap(ProportionalOdds(columns, response, ridge).fit(nonNegativeSlopes(columns, response), smallDescent));
 }

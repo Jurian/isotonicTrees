@@ -213,8 +213,7 @@ std::vector<double> nonNegativeSlopes(const std::vector<std::vector<double>> &co
   for (size_t j = 0; j < p; j++) {
     for (size_t row = 0; row < n; row++) cross[j] += x[j][row] * y[row];
     for (size_t k = 0; k <= j; k++) {
-      double product = 0.0;
-      for (size_t row = 0; row < n; row++) product += x[j][row] * x[k][row];
+      const double product = sumOfProducts(x[j], x[k]);
       gram[j * p + k] = product;
       gram[k * p + j] = product;
     }
@@ -225,6 +224,21 @@ std::vector<double> nonNegativeSlopes(const std::vector<std::vector<double>> &co
     slopes[j] = scale[j] > 0.0 ? slopes[j] * (scaleY / scale[j]) : 0.0;
   }
   return slopes;
+}
+
+double sumOfProducts(const std::vector<double> &a, const std::vector<double> &b) {
+  // Eight sums side by side, which the processor can work on at the same time
+  const size_t n = a.size();
+  const size_t width = 8;
+  double sums[width] = {0.0};
+  size_t i = 0;
+  for (; i + width <= n; i += width) {
+    for (size_t k = 0; k < width; k++) sums[k] += a[i + k] * b[i + k];
+  }
+  double total = 0.0;
+  for (const double sum : sums) total += sum;
+  for (; i < n; i++) total += a[i] * b[i];
+  return total;
 }
 
 std::vector<std::vector<double>> columnsOf(const Rcpp::NumericMatrix &X) {

@@ -222,15 +222,16 @@ BEGIN_RCPP
 END_RCPP
 }
 // ordinalFit
-Rcpp::NumericVector ordinalFit(const Rcpp::NumericMatrix& X, const Rcpp::NumericVector& y, const double ridge);
-RcppExport SEXP _isotonicTrees_ordinalFit(SEXP XSEXP, SEXP ySEXP, SEXP ridgeSEXP) {
+Rcpp::NumericVector ordinalFit(const Rcpp::NumericMatrix& X, const Rcpp::NumericVector& y, const double ridge, const double smallDescent);
+RcppExport SEXP _isotonicTrees_ordinalFit(SEXP XSEXP, SEXP ySEXP, SEXP ridgeSEXP, SEXP smallDescentSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
     Rcpp::traits::input_parameter< const double >::type ridge(ridgeSEXP);
-    rcpp_result_gen = Rcpp::wrap(ordinalFit(X, y, ridge));
+    Rcpp::traits::input_parameter< const double >::type smallDescent(smallDescentSEXP);
+    rcpp_result_gen = Rcpp::wrap(ordinalFit(X, y, ridge, smallDescent));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -351,7 +352,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_nodeViolations", (DL_FUNC) &_isotonicTrees_nodeViolations, 2},
     {"_isotonicTrees_nonNegativeFit", (DL_FUNC) &_isotonicTrees_nonNegativeFit, 2},
     {"_isotonicTrees_reducedPairs", (DL_FUNC) &_isotonicTrees_reducedPairs, 2},
-    {"_isotonicTrees_ordinalFit", (DL_FUNC) &_isotonicTrees_ordinalFit, 3},
+    {"_isotonicTrees_ordinalFit", (DL_FUNC) &_isotonicTrees_ordinalFit, 4},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},
     {"_isotonicTrees_pruningSequenceRegression", (DL_FUNC) &_isotonicTrees_pruningSequenceRegression, 1},

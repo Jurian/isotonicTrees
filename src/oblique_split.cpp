@@ -75,11 +75,13 @@ std::vector<std::vector<double>> obliqueDirections(
     const ObliqueMethod method) {
 
   std::vector<std::vector<double>> directions;
+  // Logistic regression starts from the least squares fit, so that is always made
+  const std::vector<double> leastSquares = nonNegativeSlopes(columns, response);
   if (method != ObliqueMethod::LOGISTIC) {
-    directions.push_back(scaledWeights(columns, nonNegativeSlopes(columns, response)));
+    directions.push_back(scaledWeights(columns, leastSquares));
   }
   if (method != ObliqueMethod::LEAST_SQUARES) {
-    directions.push_back(scaledWeights(columns, ProportionalOdds(columns, response, ORDINAL_RIDGE).fit()));
+    directions.push_back(scaledWeights(columns, ProportionalOdds(columns, response, ORDINAL_RIDGE).fit(leastSquares, ORDINAL_DESCENT)));
   }
   return directions;
 }
