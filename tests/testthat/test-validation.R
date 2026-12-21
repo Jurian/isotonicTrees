@@ -156,3 +156,10 @@ test_that("the order on the leaves of pruned and ICT trees follows from their bo
   # Some tree of the sequence needs several merges, so the renaming is exercised
   expect_true(mergedSomewhere)
 })
+
+test_that("responses whose squared differences are rounded to zero are refused", {
+  X <- data.frame(a = 1:40)
+  expect_error(regressionTree(X, 1:40 * 1e-170, TRUE, 5), "too close together")
+  expect_equal(sum(regressionTree(X, 1:40 * 1e-140, TRUE, 5)$nodes$leaf), sum(regressionTree(X, 1:40, TRUE, 5)$nodes$leaf))
+  expect_equal(nrow(regressionTree(X, rep(1e-170, 40), TRUE, 5)$nodes), 1)
+})

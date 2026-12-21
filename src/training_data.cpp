@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <set>
 #include "training_data.h"
@@ -216,6 +217,14 @@ TrainingData::TrainingData(const Rcpp::DataFrame &X, const Rcpp::RObject &y, con
     }
     if (affected > 0) {
       Rcpp::stop("y must not contain missing or infinite values. It has them in " + affectedRows(affected, X.nrow(), affected == missing));
+    }
+
+    // The square of a very small number is rounded to zero, and the tree would
+    // take the responses for equal
+    const auto range = std::minmax_element(this->response.begin(), this->response.end());
+    const double widest = *range.second - *range.first;
+    if (widest > 0.0 && widest * widest < std::numeric_limits<double>::min()) {
+      Rcpp::stop("The values of y lie too close together to compute their squared error. Multiply y by a large number first.");
     }
   } else {
     this->labels = Rcpp::IntegerVector(y);

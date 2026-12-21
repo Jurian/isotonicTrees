@@ -164,6 +164,8 @@ public:
    * Stops with a clear message unless
    * - the response is a factor or a numeric or integer vector, without
    *   missing or infinite values and with one element per row,
+   * - the square of the range of a numeric response can be told from zero,
+   *   unless the response is constant,
    * - there is at least one row,
    * - `monotoneCols` holds one value without missing values per column,
    * - every feature has a name of its own and is a numeric, integer or
