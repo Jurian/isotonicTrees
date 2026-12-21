@@ -164,13 +164,7 @@ std::vector<double> solveNonNegative(const std::vector<double> &gram, const std:
   return slopes;
 }
 
-/**
- * @brief Centre a vector and scale it to a sum of squares of one.
- *
- * @param values The vector, which is changed in place. A constant vector becomes zero.
- * @return The factor that the centred values were divided by, or 0 for a constant vector.
- */
-static double standardize(std::vector<double> &values) {
+double standardize(std::vector<double> &values) {
 
   const double n = static_cast<double>(values.size());
   double largest = 0.0;
@@ -233,16 +227,20 @@ std::vector<double> nonNegativeSlopes(const std::vector<std::vector<double>> &co
   return slopes;
 }
 
+std::vector<std::vector<double>> columnsOf(const Rcpp::NumericMatrix &X) {
+  std::vector<std::vector<double>> columns;
+  for (int j = 0; j < X.ncol(); j++) {
+    const Rcpp::NumericMatrix::ConstColumn column = X(Rcpp::_, j);
+    columns.push_back(std::vector<double>(column.begin(), column.end()));
+  }
+  return columns;
+}
+
 // [[Rcpp::export]]
 Rcpp::NumericVector nonNegativeFit(const Rcpp::NumericMatrix &X, const Rcpp::NumericVector &y) {
 
   if (X.nrow() != y.length()) {
     Rcpp::stop("y must have one element per row of X.");
   }
-  std::vector<std::vector<double>> columns;
-  for (int j = 0; j < X.ncol(); j++) {
-    const Rcpp::NumericMatrix::ConstColumn column = X(Rcpp::_, j);
-    columns.push_back(std::vector<double>(column.begin(), column.end()));
-  }
-  return Rcpp::wrap(nonNegativeSlopes(columns, std::vector<double>(y.begin(), y.end())));
+  return Rcpp::wrap(nonNegativeSlopes(columnsOf(X), std::vector<double>(y.begin(), y.end())));
 }

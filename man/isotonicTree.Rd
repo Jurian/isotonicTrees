@@ -310,11 +310,15 @@ features, and also logical and ordered ones, get ordinary splits only. The
 weights are the slopes of a least squares fit of the response on these
 features over the rows of the node, held at zero or more, and divided by
 the largest of them. For a classification tree the response in this fit is
-the number of the class. The best split value of the sum is then searched
+the number of the class, and the slopes of a proportional odds model, which
+is logistic regression when there are two classes, are tried as a second
+set of weights. The better of the two splits is used. The second set is
+less sensitive to outlying values of the features. The best split value of the sum is searched
 with the split criterion of the tree, and the oblique split is made only
 when it is better than every ordinary split. A node needs 5 rows for each
-feature that can take part, or the number that \code{oblique} states. This follows
-the monotone oblique trees of Al Sadawi and Feelders (2024).
+feature that can take part, or the number that \code{oblique} states. The least
+squares weights follow the monotone oblique trees of Al Sadawi and Feelders
+(2024), and the second set of weights is an addition of this package.
 
 The weights are never negative, so the sum cannot decrease when a monotone
 feature increases, and the tree can be made monotone like any other. The

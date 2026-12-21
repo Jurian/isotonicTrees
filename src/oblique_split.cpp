@@ -4,12 +4,14 @@
 //
 // The direction of the split follows Al Sadawi and Feelders (2024): least
 // squares with weights of zero or more on the rows of the node, after which
-// the search over the weighted sum finds the split value.
+// the search over the weighted sum finds the split value. For classes a
+// proportional odds model gives a second direction.
 
 #include <algorithm>
 #include <cmath>
 #include "oblique_split.h"
 #include "nonnegative_least_squares.h"
+#include "ordinal_slopes.h"
 
 std::vector<size_t> obliqueColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols) {
   std::vector<size_t> cols;
@@ -33,9 +35,18 @@ std::vector<double> numbersOf(const SEXP column, const std::vector<size_t> &rows
   return values;
 }
 
-std::vector<double> obliqueDirection(const std::vector<std::vector<double>> &columns, const std::vector<double> &response) {
-
-  std::vector<double> weights = nonNegativeSlopes(columns, response);
+/**
+ * @brief Turns slopes into the weights of an oblique split.
+ *
+ * The slopes are divided by the largest of them. A weight whose part of the
+ * sum is negligible, less than one part in a hundred million of the largest
+ * part, is set to zero.
+ *
+ * @param columns The features, one vector per feature.
+ * @param weights One slope of zero or more per feature.
+ * @return One weight per feature.
+ */
+static std::vector<double> scaledWeights(const std::vector<std::vector<double>> &columns, std::vector<double> weights) {
 
   // The part of a feature in the sum: its weight times the range of its values
   std::vector<double> part(weights.size(), 0.0);
@@ -56,6 +67,19 @@ std::vector<double> obliqueDirection(const std::vector<std::vector<double>> &col
     for (double &weight : weights) weight /= largest;
   }
   return weights;
+}
+
+std::vector<std::vector<double>> obliqueDirections(
+    const std::vector<std::vector<double>> &columns,
+    const std::vector<double> &response,
+    const bool classes) {
+
+  std::vector<std::vector<double>> directions;
+  directions.push_back(scaledWeights(columns, nonNegativeSlopes(columns, response)));
+  if (classes) {
+    directions.push_back(scaledWeights(columns, ProportionalOdds(columns, response, ORDINAL_RIDGE).fit()));
+  }
+  return directions;
 }
 
 double obliqueScore(const std::vector<double> &weights, const std::vector<double> &values) {

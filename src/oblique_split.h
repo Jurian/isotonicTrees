@@ -36,18 +36,25 @@ std::vector<size_t> obliqueColumns(const Rcpp::DataFrame &X, const Rcpp::Logical
 std::vector<double> numbersOf(const SEXP column, const std::vector<size_t> &rows);
 
 /**
- * @brief The weights of an oblique split.
+ * @brief The weights that an oblique split can have, one set per direction.
  *
- * The weights are the slopes of the least squares fit with slopes of zero or
- * more (nonNegativeSlopes()), divided by the largest of them. A weight whose
- * part of the sum is negligible, less than one part in a hundred million of
- * the largest part, is set to zero.
+ * The first direction holds the slopes of the least squares fit with slopes of
+ * zero or more (nonNegativeSlopes()). For classes the response of this fit is
+ * the number of the class, and the slopes of the proportional odds model
+ * (ProportionalOdds) are a second direction. That model takes only the order
+ * of the classes, and a row far on the right side of a boundary hardly
+ * counts in it. The slopes are divided by the largest of them. A weight
+ * whose part of the sum is negligible is set to zero.
  *
  * @param columns The features, one vector per feature with one finite value per row.
  * @param response The response, one finite value per row.
- * @return One weight per feature. All are zero when no feature increases with the response.
+ * @param classes Whether the response holds the numbers of ordered classes.
+ * @return One or two sets of one weight per feature. All weights of a set are zero when no feature increases with the response.
  */
-std::vector<double> obliqueDirection(const std::vector<std::vector<double>> &columns, const std::vector<double> &response);
+std::vector<std::vector<double>> obliqueDirections(
+    const std::vector<std::vector<double>> &columns,
+    const std::vector<double> &response,
+    const bool classes);
 
 /**
  * @brief The weighted sum of the features of one row.

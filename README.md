@@ -122,7 +122,8 @@ monotone numeric features, such as `Girth + 0.05 * Height < 17`. This works
 for classification trees, for trees that predict the mean and for trees that
 predict quantiles, and the result is monotone like any other tree of the
 package. The method follows the monotone oblique decision trees of Al Sadawi
-and Feelders (2024). In our comparisons on ten data sets these trees had a
+and Feelders (2024). A classification tree also tries the weights of a
+proportional odds model, which is logistic regression for two classes. In our comparisons on ten data sets these trees had a
 lower error on new rows on average, with no gain on the two data sets that
 have only two monotone numeric features. The help page of `isotonicTree()`
 describes the details.

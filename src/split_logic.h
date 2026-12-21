@@ -32,7 +32,8 @@
 //
 // When the Env asks for it, splitOblique() adds one candidate per node: a split
 // on a weighted sum of the monotone numeric columns, with weights of zero or
-// more (oblique_split.h). The sum is searched like a numeric column. The split
+// more (oblique_split.h). The sum is searched like a numeric column. For
+// ordered classes there are two sets of weights, and the better split counts. The split
 // replaces the best split on a single column only when its cost is lower by
 // more than rounding can explain.
 //
@@ -434,42 +435,24 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<s
 }
 
 /**
- * @brief Finds the best split on a weighted sum of the monotone numeric columns.
- *
- * The weights are the slopes of a least squares fit of the response on the
- * rows of the node, held at zero or more (obliqueDirection()). With such
- * weights the sum never decreases when one of the features increases. For a
- * classification tree the response is the number of the class. Only the
- * columns of Env::obliqueCols that vary and are finite over the node take
- * part, and the node needs GrowSettings::obliqueRowsPerFeature rows for each of them.
+ * @brief Finds the best split on one weighted sum of columns.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex The row indices that belong to the node.
- * @return The best split, or an empty optional when the node is too small, fewer than two columns get a weight above zero, or no split leaves enough rows on both sides.
+ * @param cols The columns that can take part.
+ * @param values The values of these columns on the rows of the node, one vector per column.
+ * @param direction One weight of zero or more per column.
+ * @return The best split, or an empty optional when fewer than two columns have a weight above zero or no split leaves enough rows on both sides.
  */
 template<int RTYPE>
-std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<size_t> &subIndex) {
+std::optional<SplitPoint> splitAlong(
+    const Env<RTYPE>* env,
+    const std::vector<size_t> &subIndex,
+    const std::vector<size_t> &cols,
+    const std::vector<std::vector<double>> &values,
+    const std::vector<double> &direction) {
 
   const size_t n = subIndex.size();
-
-  // The columns that vary over the node and have no infinite value there
-  std::vector<size_t> cols;
-  std::vector<std::vector<double>> values;
-  for (const size_t i : env->obliqueCols) {
-    std::vector<double> column = numbersOf(env->data.X[i], subIndex);
-    const auto range = std::minmax_element(column.begin(), column.end());
-    if (*range.first < *range.second && std::isfinite(*range.first) && std::isfinite(*range.second)) {
-      cols.push_back(i);
-      values.push_back(std::move(column));
-    }
-  }
-  if (cols.size() < 2 || static_cast<double>(n) < env->settings.obliqueRowsPerFeature * static_cast<double>(cols.size())) {
-    return std::nullopt;
-  }
-
-  std::vector<double> response(n);
-  for (size_t k = 0; k < n; k++) response[k] = static_cast<double>(env->y[subIndex[k]]);
-  const std::vector<double> direction = obliqueDirection(values, response);
 
   // A sum of one column is an ordinary split, which is searched already
   std::vector<size_t> used;
@@ -513,6 +496,53 @@ std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<
     splitPoint->obliqueWeights = std::move(weights);
   }
   return splitPoint;
+}
+
+/**
+ * @brief Finds the best split on a weighted sum of the monotone numeric columns.
+ *
+ * The weights come from a fit of the response on the rows of the node, held at
+ * zero or more (obliqueDirections()). With such weights the sum never
+ * decreases when one of the features increases. For a classification tree
+ * there are two such fits, and the split with the lower cost is taken. Only the
+ * columns of Env::obliqueCols that vary and are finite over the node take
+ * part, and the node needs GrowSettings::obliqueRowsPerFeature rows for each of them.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex The row indices that belong to the node.
+ * @return The best split, or an empty optional when the node is too small, fewer than two columns get a weight above zero, or no split leaves enough rows on both sides.
+ */
+template<int RTYPE>
+std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<size_t> &subIndex) {
+
+  const size_t n = subIndex.size();
+
+  // The columns that vary over the node and have no infinite value there
+  std::vector<size_t> cols;
+  std::vector<std::vector<double>> values;
+  for (const size_t i : env->obliqueCols) {
+    std::vector<double> column = numbersOf(env->data.X[i], subIndex);
+    const auto range = std::minmax_element(column.begin(), column.end());
+    if (*range.first < *range.second && std::isfinite(*range.first) && std::isfinite(*range.second)) {
+      cols.push_back(i);
+      values.push_back(std::move(column));
+    }
+  }
+  if (cols.size() < 2 || static_cast<double>(n) < env->settings.obliqueRowsPerFeature * static_cast<double>(cols.size())) {
+    return std::nullopt;
+  }
+
+  std::vector<double> response(n);
+  for (size_t k = 0; k < n; k++) response[k] = static_cast<double>(env->y[subIndex[k]]);
+  std::optional<SplitPoint> best;
+  for (const std::vector<double> &direction : obliqueDirections(values, response, RTYPE == INTSXP)) {
+    std::optional<SplitPoint> splitPoint = splitAlong(env, subIndex, cols, values, direction);
+    // A later direction must be better by more than rounding can explain
+    if (splitPoint.has_value() && (!best.has_value() || splitPoint->cost < best->cost * (1.0 - 1e-9))) {
+      best = std::move(splitPoint);
+    }
+  }
+  return best;
 }
 
 /**

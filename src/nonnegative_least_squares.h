@@ -37,6 +37,22 @@ std::vector<double> solveNonNegative(const std::vector<double> &gram, const std:
 std::vector<double> nonNegativeSlopes(const std::vector<std::vector<double>> &columns, const std::vector<double> &response);
 
 /**
+ * @brief Centre a vector and scale it to a sum of squares of one.
+ *
+ * @param values The vector, which is changed in place. A constant vector becomes zero.
+ * @return The factor that the centred values were divided by, or 0 for a constant vector.
+ */
+double standardize(std::vector<double> &values);
+
+/**
+ * @brief The columns of a matrix.
+ *
+ * @param X The matrix.
+ * @return One vector per column.
+ */
+std::vector<std::vector<double>> columnsOf(const Rcpp::NumericMatrix &X);
+
+/**
  * @brief Gives the R side access to nonNegativeSlopes(), for the tests.
  *
  * @param X A matrix with one column per feature.

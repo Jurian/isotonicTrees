@@ -67,9 +67,10 @@ test_that("classes that a tilted line separates need one oblique split", {
   expect_length(step$nodes$splitWeights[[1]], 2)
 })
 
-test_that("the weights are the slopes of the rows of the node, and the split is the best one on their sum", {
+test_that("the weights are fitted slopes of the rows of the node, and the split is the best one on their sums", {
   checks <- newChecks()
   found <- 0
+  ordinal <- 0
   for (seed in 1:5) {
     case <- obliqueData(seed)
     levels <- c(0.1, 0.5, 0.9)
@@ -105,24 +106,34 @@ test_that("the weights are the slopes of the rows of the node, and the split is 
         # Only monotone numeric features take part, the largest weight is one
         checks$true(all(names(weights) %in% c("a", "b", "k")) && length(weights) >= 2)
         checks$true(all(weights > 0) && max(weights) == 1)
-        slopes <- nonNegativeFit(as.matrix(own[c("a", "b", "k")]), values)
-        names(slopes) <- c("a", "b", "k")
-        checks$equal(weights, (slopes / max(slopes))[slopes > 0])
+        # Least squares gives one direction, and for classes the proportional odds model a second one
+        features <- as.matrix(own[c("a", "b", "k")])
+        fits <- list(nonNegativeFit(features, values))
+        if (is.factor(y)) fits[[2]] <- ordinalFit(features, values, 1e-4)
+        directions <- lapply(fits, function(slopes) stats::setNames(slopes / max(slopes), colnames(features))[slopes > 0])
+        directions <- directions[lengths(directions) >= 2]
+        chosen <- which(vapply(directions, function(direction) isTRUE(all.equal(unname(weights), unname(direction))), logical(1)))
+        checks$true(length(chosen) >= 1)
+        if (identical(chosen, 2L)) ordinal <- ordinal + 1
 
-        # The node has five rows for every feature that varies in it, and no other cut of the sum is better
+        # The node has five rows for every feature that varies in it, and no other cut of a sum is better
         varies <- vapply(own[c("a", "b", "k")], function(x) min(x) < max(x), logical(1))
         checks$true(length(values) >= 5 * sum(varies))
         sums <- drop(as.matrix(own[names(weights)]) %*% weights)
         left <- sums < tree$nodes$splitValue[k]
-        cuts <- sort(unique(sums))[-1]
-        costs <- vapply(cuts, function(cut) {
-          if (min(sum(sums < cut), sum(sums >= cut)) < 5) Inf else costOf(values[sums < cut]) + costOf(values[sums >= cut])
+        lowest <- vapply(directions, function(direction) {
+          sums <- drop(as.matrix(own[names(direction)]) %*% direction)
+          cuts <- sort(unique(sums))[-1]
+          min(vapply(cuts, function(cut) {
+            if (min(sum(sums < cut), sum(sums >= cut)) < 5) Inf else costOf(values[sums < cut]) + costOf(values[sums >= cut])
+          }, numeric(1)))
         }, numeric(1))
-        checks$equal(costOf(values[left]) + costOf(values[!left]), min(costs))
+        checks$equal(costOf(values[left]) + costOf(values[!left]), min(lowest))
       }
     }
   }
   checks$true(found > 20)
+  checks$true(ordinal > 5)
   expectChecks(checks)
 })
 
