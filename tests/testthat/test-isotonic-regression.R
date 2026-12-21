@@ -43,3 +43,20 @@ test_that("the exact solver agrees with quadratic programming on random partial 
   }
   expect_lt(largestDifference, 1e-8)
 })
+
+test_that("groups that no pair links do not influence each other", {
+  expect_equal(isotonicRegression(c(1e12, -1e12, 5, -5), NULL, cbind(1, 2)), c(0, 0, 5, -5))
+  expect_equal(isotonicRegression(c(3, 1, 2, 1), c(1e14, 1e14, 1, 1), cbind(c(1, 3), c(2, 4))), c(2, 2, 1.5, 1.5))
+
+  # Several groups in one call give the result of every group on its own
+  set.seed(13)
+  equal <- vapply(1:50, function(repetition) {
+    groups <- lapply(sample(2:15, 3), function(n) list(values = rnorm(n) * 10^sample(-9:9, 1), pairs = randomOrder(n)))
+    start <- cumsum(c(0, lengths(lapply(groups, `[[`, "values"))))
+    pairs <- do.call(rbind, lapply(1:3, function(g) groups[[g]]$pairs + start[g]))
+    apart <- lapply(groups, function(group) isotonicRegression(group$values, NULL, group$pairs))
+    together <- isotonicRegression(unlist(lapply(groups, `[[`, "values")), NULL, pairs)
+    all(vapply(1:3, function(g) isTRUE(all.equal(together[(start[g] + 1):start[g + 1]], apart[[g]], tolerance = 1e-12)), TRUE))
+  }, TRUE)
+  expect_true(all(equal))
+})

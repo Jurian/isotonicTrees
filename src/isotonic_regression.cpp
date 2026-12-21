@@ -14,11 +14,13 @@
 //
 // solveIsotonicRegression() is the C++ entry point. It starts with all
 // elements in one block and repeatedly takes a pending block. A block whose
-// values respect the constraints within it keeps its values. Otherwise the block gets
-// the weighted mean of its values when no part of it can rise above that mean
-// without breaking a constraint. Otherwise the part with the largest surplus
-// over the mean is found as a minimum cut, the block is split into a lower
-// and an upper part, and both parts are solved in turn.
+// values respect the constraints within it keeps its values. A block with
+// elements that no chain of constraints links is divided into its linked
+// groups, which are solved in turn. Any other block gets the weighted mean of
+// its values when no part of it can rise above that mean without breaking a
+// constraint. Otherwise the part with the largest surplus over the mean is
+// found as a minimum cut, the block is split into a lower and an upper part,
+// and both parts are solved in turn.
 //
 // isotonicRegression() is the function exported to R. It validates the
 // values and weights, reads the pairs from a matrix or data frame, converts
@@ -240,6 +242,52 @@ private:
     return amount;
   }
 };
+
+/**
+ * Divides a block into groups of elements that are linked by constraints.
+ *
+ * @param block The elements of the block.
+ * @param blockOf The block of every element.
+ * @param position The position of every element of the block within it.
+ * @param successors For every element the elements that must get a fitted value at least as large.
+ * @return The group of every element of the block, counted from 0 in the order of their first elements.
+ */
+std::vector<size_t> linkedGroups(
+    const std::vector<size_t> &block,
+    const std::vector<size_t> &blockOf,
+    const std::vector<size_t> &position,
+    const std::vector<std::vector<size_t>> &successors) {
+
+  // Every element refers to an earlier one of its group, and the first
+  // element of a group to itself
+  std::vector<size_t> linkedTo(block.size());
+  for (size_t j = 0; j < block.size(); j++) linkedTo[j] = j;
+  auto firstOf = [&](size_t j) {
+    while (linkedTo[j] != j) {
+      linkedTo[j] = linkedTo[linkedTo[j]];
+      j = linkedTo[j];
+    }
+    return j;
+  };
+
+  for (size_t j = 0; j < block.size(); j++) {
+    for (size_t successor : successors[block[j]]) {
+      if (blockOf[successor] != blockOf[block[j]]) continue;
+      const size_t a = firstOf(j);
+      const size_t b = firstOf(position[successor]);
+      linkedTo[std::max(a, b)] = std::min(a, b);
+    }
+  }
+
+  std::vector<size_t> group(block.size());
+  size_t nGroups = 0;
+  for (size_t j = 0; j < block.size(); j++) {
+    const size_t first = firstOf(j);
+    group[j] = first == j ? nGroups++ : group[first];
+  }
+  return group;
+}
+
 } // namespace
 
 std::vector<double> solveIsotonicRegression(
@@ -311,6 +359,30 @@ std::vector<double> solveIsotonicRegression(
       continue;
     }
 
+    // Elements that no chain of constraints links have nothing to do with each
+    // other, so a block that falls apart into groups is solved group by group.
+    // A group with large differences then leaves the others as they are.
+    for (size_t j = 0; j < size; j++) {
+      position[block[j]] = j;
+    }
+    const std::vector<size_t> group = linkedGroups(block, blockOf, position, successors);
+    const size_t nGroups = 1 + *std::max_element(group.begin(), group.end());
+    if (nGroups > 1) {
+      std::vector<std::vector<size_t>> parts(nGroups);
+      for (size_t j = 0; j < size; j++) {
+        parts[group[j]].push_back(block[j]);
+      }
+      // The first group keeps the number of the block
+      for (size_t g = 0; g < nGroups; g++) {
+        if (g > 0) {
+          for (size_t i : parts[g]) blockOf[i] = nBlocks;
+          nBlocks++;
+        }
+        pending.push_back(std::move(parts[g]));
+      }
+      continue;
+    }
+
     const double mean = valueSum / weightSum;
 
     // The surplus of an element is its weighted distance above the mean. The
@@ -324,8 +396,6 @@ std::vector<double> solveIsotonicRegression(
 
     for (size_t j = 0; j < size; j++) {
       const size_t i = block[j];
-      position[i] = j;
-
       const double surplus = weights[i] * (values[i] - mean);
       if (surplus > 0.0) {
         network.addEdge(source, j, surplus);
@@ -458,6 +528,13 @@ static std::vector<std::pair<size_t, size_t>> readPairs(const Rcpp::RObject &pai
 //' group of elements gets the weighted mean of its values, unless a part of
 //' the group can be split off that lies above that mean without breaking a
 //' constraint. That part is found as a minimum cut in a flow network.
+//'
+//' The calculation is subject to rounding. Within a group of elements that
+//' the pairs link to each other, a part is split off only when it lies above
+//' the mean by more than one part in \eqn{10^{10}} of the total weighted
+//' distance of the higher elements to the mean. Smaller differences are
+//' pooled, which matters only when the values or the weights of one group
+//' differ by about ten orders of magnitude or more.
 //'
 //' The antitonic regression, in which the fitted values decrease along the
 //' order, is obtained by passing the two columns of `pairs` in reverse.

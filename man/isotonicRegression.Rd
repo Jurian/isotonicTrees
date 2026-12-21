@@ -34,6 +34,13 @@ group of elements gets the weighted mean of its values, unless a part of
 the group can be split off that lies above that mean without breaking a
 constraint. That part is found as a minimum cut in a flow network.
 
+The calculation is subject to rounding. Within a group of elements that
+the pairs link to each other, a part is split off only when it lies above
+the mean by more than one part in \eqn{10^{10}} of the total weighted
+distance of the higher elements to the mean. Smaller differences are
+pooled, which matters only when the values or the weights of one group
+differ by about ten orders of magnitude or more.
+
 The antitonic regression, in which the fitted values decrease along the
 order, is obtained by passing the two columns of \code{pairs} in reverse.
 
