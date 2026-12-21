@@ -126,13 +126,6 @@ checkTree <- function(tree) {
   invisible(tree)
 }
 
-# Stops for a tree with oblique splits, which the plots cannot draw yet.
-checkNoObliqueSplits <- function(tree) {
-  if (hasObliqueSplits(tree)) {
-    stop("This function does not support a tree with oblique splits yet.", call. = FALSE)
-  }
-  invisible(tree)
-}
 
 # Whether a tree has a split on a weighted sum of features. Only such a tree
 # has the column splitWeights in its node table.
@@ -462,10 +455,11 @@ violationCounts <- function(tree) {
 
 #' Draw a tree on two features as a partition of the scatterplot
 #'
-#' Every leaf of a tree on two features is a rectangle. This function draws the
-#' observations and the rectangles of the leaves. Every rectangle is tinted
-#' with the colour of the label of its leaf and carries the node number of the
-#' leaf. The same plot is drawn by `plot(tree, type = "partition", X = X, y = y)`,
+#' Every leaf of a tree on two features is a rectangle, and a split on a
+#' weighted sum of the two features cuts off a part of it along a slanted line.
+#' This function draws the observations and the areas of the leaves. Every area
+#' is tinted with the colour of the label of its leaf and carries the node
+#' number of the leaf. The same plot is drawn by `plot(tree, type = "partition", X = X, y = y)`,
 #' see [plot.isotonicTree()].
 #'
 #' For a regression tree the observations and the leaves share one scale, from
@@ -484,7 +478,9 @@ violationCounts <- function(tree) {
 #'   numeric response, one element per row of `X`.
 #' @param corners Whether to mark the corner elements of every leaf: a filled
 #'   circle for the minimal element and an open circle for the maximal element.
-#'   Corners that lie at infinity are drawn on the edge of the plot.
+#'   Corners that lie at infinity are drawn on the edge of the plot. A leaf
+#'   that a slanted line cuts can lack one of the two, and then it is not
+#'   marked.
 #' @param violations Whether to mark the leaves that take part in a pair that
 #'   violates monotonicity. Such a leaf is hatched in red, and the number of
 #'   violating pairs it takes part in follows its node number in brackets. See
@@ -492,7 +488,7 @@ violationCounts <- function(tree) {
 #' @param main The title of the plot. By default it says what kind of tree
 #'   this is, for example "Leaves of the isotonic classification tree".
 #' @return The tree, invisibly.
-#' @importFrom graphics legend par plot points rect strheight strwidth text
+#' @importFrom graphics legend par plot points polygon strheight strwidth text
 #' @importFrom grDevices recordGraphics
 #' @examples
 #' # The volume of a tree increases with its girth and its height
@@ -504,7 +500,6 @@ violationCounts <- function(tree) {
 plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main = NULL) {
 
   checkTree(tree)
-  checkNoObliqueSplits(tree)
   regression <- treeType(tree) == "regression"
   features <- names(tree$features)
   isNumber <- vapply(tree$features, function(info) info$type %in% c("numeric", "integer"), logical(1))
@@ -566,12 +561,10 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
        xlab = features[1], ylab = features[2], main = main, las = 1, bty = "n",
        col.axis = "#666666", col.lab = "#666666")
 
-  # The leaves, with bounds at infinity clipped to the plot limits
-  clip <- function(values, limit) pmin(pmax(values, limit[1]), limit[2])
-  x0 <- clip(leaves[[paste0(features[1], "_min")]], limits[[1]])
-  x1 <- clip(leaves[[paste0(features[1], "_max")]], limits[[1]])
-  y0 <- clip(leaves[[paste0(features[2], "_min")]], limits[[2]])
-  y1 <- clip(leaves[[paste0(features[2], "_max")]], limits[[2]])
+  # The areas of the leaves within the plot limits, and the corners of some of
+  # them in one table, as polygon() takes them
+  areas <- leafAreas(tree, limits)
+  outlines <- function(chosen) do.call(rbind, lapply(areas[chosen], rbind, NA))
 
   # The number of violating pairs that every leaf takes part in
   pairCount <- integer(nrow(leaves))
@@ -584,18 +577,19 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   # Every leaf is tinted with the colour of its label, and a leaf in a
   # violating pair is hatched on top of its tint. The observations are drawn
   # over both and the borders of the leaves over everything.
-  rect(x0, y0, x1, y1, col = leafFill, border = NA)
-  if (anyViolation) {
-    rect(x0[marked], y0[marked], x1[marked], y1[marked], density = 14, angle = 45, col = "#dc3c3d", border = NA)
+  drawn <- vapply(areas, nrow, integer(1)) > 0
+  polygon(outlines(drawn), col = leafFill[drawn], border = NA)
+  if (any(marked & drawn)) {
+    polygon(outlines(marked & drawn), density = 14, angle = 45, col = "#dc3c3d", border = NA)
   }
   points(X[[1]], X[[2]], pch = pointPch, col = pointCol, bg = pointBg, cex = 0.9, lwd = if (regression) 0.6 else 1)
 
   par(xpd = NA)
-  rect(x0, y0, x1, y1, border = "#191919", lwd = 1.5)
+  polygon(outlines(drawn), border = "#191919", lwd = 1.5)
 
   if (corners) {
-    points(x0, y0, pch = 21, bg = "#191919", col = "#ffffff", cex = 1.5)
-    points(x1, y1, pch = 21, bg = "#ffffff", col = "#191919", cex = 1.5, lwd = 1.5)
+    points(extremeCorners(areas, min), pch = 21, bg = "#191919", col = "#ffffff", cex = 1.5)
+    points(extremeCorners(areas, max), pch = 21, bg = "#ffffff", col = "#191919", cex = 1.5, lwd = 1.5)
   }
 
   # The node number in the centre of every leaf, on a thin white halo. The
@@ -614,10 +608,9 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
     labels <- paste0(labels, "\n", formatValues(leaves[[levelColumns[1]]]), " to ",
                      formatValues(leaves[[levelColumns[length(levelColumns)]]]))
   }
+  centres <- t(vapply(areas, areaCentre, numeric(2)))
   recordGraphics(
     {
-      cx <- (x0 + x1) / 2
-      cy <- (y0 + y1) / 2
       dx <- strwidth("o", cex = 0.85) * 0.18
       dy <- strheight("o", cex = 0.85) * 0.18
       for (angle in seq(0, 2 * pi, length.out = 9)[-9]) {
@@ -625,7 +618,7 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
       }
       text(cx, cy, labels, cex = 0.85, col = "#191919", font = 2)
     },
-    list(x0 = x0, x1 = x1, y0 = y0, y1 = y1, labels = labels),
+    list(cx = centres[, 1], cy = centres[, 2], labels = labels),
     getNamespace("graphics")
   )
 
@@ -665,4 +658,81 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
   )
 
   invisible(tree)
+}
+
+# The areas of the leaves of a tree on two numeric features, in the order of
+# the node table: per leaf a matrix with one row per corner, going round. An
+# area is the box of the leaf within the limits, a list with the range of each
+# feature, cut along every weighted sum that is split on above the leaf. A
+# leaf that lies outside the limits has a flat area on their edge, or an area
+# without corners.
+leafAreas <- function(tree, limits) {
+  nodes <- tree$nodes
+  features <- names(tree$features)
+  bound <- function(row, i, side) min(max(nodes[[paste0(features[i], side)]][row], limits[[i]][1]), limits[[i]][2])
+
+  lapply(which(nodes$leaf), function(row) {
+    x <- c(bound(row, 1, "_min"), bound(row, 1, "_max"))
+    y <- c(bound(row, 2, "_min"), bound(row, 2, "_max"))
+    area <- cbind(x[c(1, 2, 2, 1)], y[c(1, 1, 2, 2)])
+    child <- row
+    while (!is.na(nodes$parent[child])) {
+      parent <- match(nodes$parent[child], nodes$node)
+      weights <- nodes$splitWeights[[parent]]
+      if (!is.null(weights)) {
+        beyond <- drop(area %*% weights[features]) - nodes$splitValue[parent]
+        # Rows below the split value go to the left
+        area <- cutArea(area, if (nodes$left[parent] == nodes$node[child]) beyond else -beyond)
+      }
+      child <- parent
+    }
+    area
+  })
+}
+
+# The part of a convex area where a linear function is at most zero. `value`
+# holds the function at every corner. A side of the area that crosses zero
+# gets a new corner there.
+cutArea <- function(area, value) {
+  n <- nrow(area)
+  kept <- matrix(numeric(0), 0, 2)
+  for (i in seq_len(n)) {
+    j <- if (i == n) 1 else i + 1
+    if (value[i] <= 0) kept <- rbind(kept, area[i, ])
+    if (value[i] * value[j] < 0) {
+      share <- value[i] / (value[i] - value[j])
+      kept <- rbind(kept, area[i, ] + share * (area[j, ] - area[i, ]))
+    }
+  }
+  kept
+}
+
+# The centre of gravity of a convex area, or the mean of its corners when it
+# is flat
+areaCentre <- function(area) {
+  if (nrow(area) == 0) {
+    return(c(NA_real_, NA_real_))
+  }
+  # Relative to the first corner, which keeps large coordinates accurate
+  x <- area[, 1] - area[1, 1]
+  y <- area[, 2] - area[1, 2]
+  following <- c(seq_len(nrow(area))[-1], 1)
+  cross <- x * y[following] - x[following] * y
+  if (abs(sum(cross)) <= 1e-12 * diff(range(x)) * diff(range(y))) {
+    return(colMeans(area))
+  }
+  area[1, ] + c(sum((x + x[following]) * cross), sum((y + y[following]) * cross)) / (3 * sum(cross))
+}
+
+# The minimal or the maximal corners of areas, with `extreme` the function min
+# or max: the corner that has the extreme value in both features. An area
+# without such a corner is left out.
+extremeCorners <- function(areas, extreme) {
+  found <- lapply(areas, function(area) {
+    if (nrow(area) == 0) return(NULL)
+    corner <- c(extreme(area[, 1]), extreme(area[, 2]))
+    if (any(area[, 1] == corner[1] & area[, 2] == corner[2])) corner
+  })
+  found <- do.call(rbind, found)
+  if (is.null(found)) matrix(numeric(0), 0, 2) else found
 }

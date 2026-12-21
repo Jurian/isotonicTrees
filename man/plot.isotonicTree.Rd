@@ -50,7 +50,11 @@ the colour of its label. A leaf whose label was changed by \code{\link[=relabel]
 \code{\link[=ict]{ict()}} also shows the label it had after growing. An internal node is a
 grey box with its node number, its number of observations and its split.
 It shows no label, since only the leaves predict. The observations for
-which the split condition holds go to the left child.
+which the split condition holds go to the left child. A split on a weighted
+sum of two features shows the sum. A sum of more features is too long for
+its box, which then gives their number, and
+\link[=print.isotonicTree]{print()} shows the sum itself next to the number of
+the node.
 }
 \details{
 The size of the text follows the size of the plot, so a large tree becomes

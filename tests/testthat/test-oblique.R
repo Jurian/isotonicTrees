@@ -173,13 +173,82 @@ test_that("print() shows the weighted sums", {
   expect_output(print(tree), "Violating leaf pairs: [0-9]+ of [0-9]+ \\(with oblique splits the order can hold more pairs than needed\\)")
 })
 
-test_that("the plots refuse a tree with oblique splits", {
+test_that("the plots draw trees with oblique splits of every type", {
+  pdf(NULL)
+  on.exit(dev.off())
   case <- obliqueData(1)
-  tree <- obliqueTree(case$X, case$two, case$monotone, 5)
-  expect_error(plot(tree), "does not support a tree with oblique splits yet")
   X <- case$X[c("a", "b")]
-  two <- obliqueTree(X, case$score, c(TRUE, TRUE), 5)
-  expect_error(plotPartition(two, X, case$score), "does not support a tree with oblique splits yet")
+  for (tree in list(
+    obliqueTree(X, case$class, c(TRUE, TRUE), 10),
+    ict(obliqueTree(X, case$score, c(TRUE, TRUE), 10)),
+    ict(obliqueTree(X, case$score, c(TRUE, TRUE), 10, quantiles = c(0.1, 0.5, 0.9)))
+  )) {
+    expect_gt(length(obliqueNodes(tree)), 0)
+    y <- if (tree$type == "classification") case$class else case$score
+    expect_identical(plot(tree), tree)
+    expect_identical(plotPartition(tree, X, y, corners = TRUE, violations = TRUE), tree)
+    # Data that covers a small part of the tree leaves some leaves out of the picture
+    few <- X$a < 0.3 & X$b < 40
+    expect_no_error(plotPartition(tree, X[few, ], y[few], corners = TRUE, violations = TRUE))
+  }
+  set.seed(1)
+  selected <- isotonicTree(case$X, case$score, oblique = TRUE)
+  expect_identical(plot(selected), selected)
+  expect_identical(plot(selected, type = "pruning"), selected)
+})
+
+test_that("the text of an oblique split fits its box", {
+  tree <- obliqueTree(trees[c("Girth", "Height")], trees$Volume, c(TRUE, TRUE), 5)
+  at <- obliqueNodes(tree)
+  expect_match(splitText(tree)[at], "^Girth \\+ [0-9.e-]+\\*Height < [0-9.]+$")
+  case <- obliqueData(1)
+  tree <- obliqueTree(case$X, case$score, case$monotone, 5)
+  at <- obliqueNodes(tree)
+  many <- lengths(tree$nodes$splitWeights[at]) == 3
+  expect_true(any(many))
+  expect_match(splitText(tree)[at][many], "^sum of 3 features < ")
+})
+
+test_that("the areas of the leaves cover the plot, and every point lies in the area of its leaf", {
+  checks <- newChecks()
+  # Whether points lie in a convex area whose corners go round counterclockwise
+  within <- function(area, x, y) {
+    inside <- rep(nrow(area) > 0, length(x))
+    for (i in seq_len(nrow(area))) {
+      from <- area[i, ]
+      to <- area[if (i == nrow(area)) 1 else i + 1, ]
+      inside <- inside & (to[1] - from[1]) * (y - from[2]) - (to[2] - from[2]) * (x - from[1]) >= 0
+    }
+    inside
+  }
+  sizeOf <- function(area) {
+    following <- c(seq_len(nrow(area))[-1], 1)
+    sum(area[, 1] * area[following, 2] - area[following, 1] * area[, 2]) / 2
+  }
+  for (seed in 1:5) for (oblique in c(TRUE, FALSE)) {
+    checks$case("seed ", seed, ", oblique ", oblique)
+    case <- obliqueData(seed)
+    X <- case$X[c("a", "b")]
+    tree <- obliqueTree(X, case$score, c(TRUE, TRUE), 8, oblique)
+    checks$same(length(obliqueNodes(tree)) > 0, oblique)
+    limits <- list(c(-0.1, 1.1), c(-5, 105))
+    areas <- leafAreas(tree, limits)
+    checks$equal(sum(vapply(areas, sizeOf, numeric(1))), 1.2 * 110, 1e-9)
+
+    points <- data.frame(a = runif(2000, -0.1, 1.1), b = runif(2000, -5, 105))
+    leaf <- match(predict(tree, points, type = "node"), tree$nodes$node[tree$nodes$leaf])
+    inside <- vapply(areas, within, logical(2000), x = points$a, y = points$b)
+    checks$same(rowSums(inside), rep(1, 2000))
+    checks$same(max.col(inside), leaf)
+    # The number of a leaf is written inside its area
+    centres <- t(vapply(areas, areaCentre, numeric(2)))
+    checks$true(all(vapply(seq_along(areas), function(l) within(areas[[l]], centres[l, 1], centres[l, 2]), logical(1))))
+  }
+  expectChecks(checks)
+  box <- cbind(c(0, 2, 2, 0), c(0, 0, 4, 4))
+  expect_equal(areaCentre(box), c(1, 2))
+  expect_equal(extremeCorners(list(box, cutArea(box, box[, 1] + box[, 2] - 3)), max), rbind(c(2, 4)))
+  expect_equal(extremeCorners(list(box, cutArea(box, 3 - box[, 1] - box[, 2])), min), rbind(c(0, 0)))
 })
 
 test_that("wrong arguments are refused", {

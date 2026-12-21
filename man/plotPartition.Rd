@@ -19,7 +19,9 @@ numeric response, one element per row of \code{X}.}
 
 \item{corners}{Whether to mark the corner elements of every leaf: a filled
 circle for the minimal element and an open circle for the maximal element.
-Corners that lie at infinity are drawn on the edge of the plot.}
+Corners that lie at infinity are drawn on the edge of the plot. A leaf
+that a slanted line cuts can lack one of the two, and then it is not
+marked.}
 
 \item{violations}{Whether to mark the leaves that take part in a pair that
 violates monotonicity. Such a leaf is hatched in red, and the number of
@@ -33,10 +35,11 @@ this is, for example "Leaves of the isotonic classification tree".}
 The tree, invisibly.
 }
 \description{
-Every leaf of a tree on two features is a rectangle. This function draws the
-observations and the rectangles of the leaves. Every rectangle is tinted
-with the colour of the label of its leaf and carries the node number of the
-leaf. The same plot is drawn by \code{plot(tree, type = "partition", X = X, y = y)},
+Every leaf of a tree on two features is a rectangle, and a split on a
+weighted sum of the two features cuts off a part of it along a slanted line.
+This function draws the observations and the areas of the leaves. Every area
+is tinted with the colour of the label of its leaf and carries the node
+number of the leaf. The same plot is drawn by \code{plot(tree, type = "partition", X = X, y = y)},
 see \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}.
 }
 \details{

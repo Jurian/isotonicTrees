@@ -6,7 +6,11 @@
 #' [ict()] also shows the label it had after growing. An internal node is a
 #' grey box with its node number, its number of observations and its split.
 #' It shows no label, since only the leaves predict. The observations for
-#' which the split condition holds go to the left child.
+#' which the split condition holds go to the left child. A split on a weighted
+#' sum of two features shows the sum. A sum of more features is too long for
+#' its box, which then gives their number, and
+#' [print()][print.isotonicTree] shows the sum itself next to the number of
+#' the node.
 #'
 #' The size of the text follows the size of the plot, so a large tree becomes
 #' readable when the plot is enlarged.
@@ -55,7 +59,7 @@
 #' @param ... Further arguments for [plotPartition()] when
 #'   `type = "partition"`, such as `corners`. Not used for the diagram.
 #' @return The tree, invisibly.
-#' @importFrom graphics abline axis lines mtext points segments text title
+#' @importFrom graphics abline axis lines mtext points rect segments text title
 #' @importFrom grDevices col2rgb colorRamp rgb
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
@@ -75,7 +79,6 @@ plot.isotonicTree <- function(x, type = c("tree", "partition", "pruning"), X = N
 
   type <- match.arg(type)
   checkTree(x)
-  checkNoObliqueSplits(x)
   regression <- treeType(x) == "regression"
 
   if (type == "partition") {
@@ -360,6 +363,13 @@ splitText <- function(tree) {
   rule <- rep(NA_character_, nrow(nodes))
 
   for (row in which(!nodes$leaf)) {
+    weights <- nodes$splitWeights[[row]]
+    if (!is.null(weights)) {
+      # A sum of many features does not fit in the box of a node
+      sum <- if (length(weights) <= 2) weightedSum(weights) else paste("sum of", length(weights), "features")
+      rule[row] <- paste(sum, "<", format(nodes$splitValue[row], digits = 4))
+      next
+    }
     feature <- nodes$splitVar[row]
     info <- tree$features[[feature]]
     value <- nodes$splitValue[row]
