@@ -22,7 +22,7 @@ foldErrorsInOneCall <- function(grown, at, X, y, method) {
   regression <- identical(grown$type, "regression")
   leafRow <- match(predict(grown, X, type = "node"), grown$nodes$node)
   cvFoldErrors(grown, sequence$pruneAlpha, sequence$steps$alpha, at, leafRow,
-               if (regression) y else as.integer(y), NULL, method == "direct")
+               if (regression) y else as.integer(y), method == "direct")
 }
 
 # Complexities at, between and beyond the steps of a sequence
@@ -78,13 +78,13 @@ test_that("wrong input to cvFoldErrors() is refused", {
   leafRow <- match(predict(rooms.tree, rooms.X[1:5, ], type = "node"), rooms.tree$nodes$node)
   y <- as.integer(boston.y[1:5])
   alpha <- sequence$steps$alpha
-  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha[-1], alpha, 0, leafRow, y, NULL, TRUE), "one element per row")
-  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, 0, leafRow, y[-1], NULL, TRUE), "left-out row")
-  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, 0, c(0L, leafRow[-1]), y, NULL, TRUE),
+  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha[-1], alpha, 0, leafRow, y, TRUE), "one element per row")
+  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, 0, leafRow, y[-1], TRUE), "left-out row")
+  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, 0, c(0L, leafRow[-1]), y, TRUE),
                "rows of the node table")
-  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, 0, c(1L, leafRow[-1]), y, NULL, TRUE),
+  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, 0, c(1L, leafRow[-1]), y, TRUE),
                "leaves of the grown tree")
-  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, -1, leafRow, y, NULL, TRUE), "below the first step")
+  expect_error(cvFoldErrors(rooms.tree, sequence$pruneAlpha, alpha, -1, leafRow, y, TRUE), "below the first step")
 })
 
 # cvErrors() runs all folds in one call and keeps sums in place of the errors
@@ -141,7 +141,7 @@ test_that("all folds in one call give the error sums of one tree per fold for a 
     fold <- sample(rep_len(1:5, n))
     for (method in c("direct", "original")) {
       errors <- errorsPerFold(case$X, case$y, fold, monotone, minLeafSize, at, method)
-      cv <- cvErrors(case$X, case$y, fold, monotone, minLeafSize, at, NULL, method == "direct")
+      cv <- cvErrors(case$X, case$y, fold, monotone, minLeafSize, at, method == "direct")
       # Sums of whole numbers are exact
       expect_identical(cv$total, colSums(errors))
       expect_equal(cv$se, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-12)
@@ -159,7 +159,7 @@ test_that("all folds in one call give the error sums of one tree per fold for a 
   for (monotone in list(c(TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE))) {
     at <- cutPoints(pruneSequence(regressionTree(X, y, monotone, 6)), TRUE)
     errors <- errorsPerFold(X, y, fold, monotone, 6, at, "direct")
-    cv <- cvErrors(X, y, fold, monotone, 6, at, NULL, TRUE)
+    cv <- cvErrors(X, y, fold, monotone, 6, at, TRUE)
     expect_identical(cv$scale, diff(range(y)))
     expect_equal(cv$total * cv$scale^2, colSums(errors), tolerance = 1e-12)
     expect_equal(cv$se * cv$scale^2, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-10)
@@ -206,12 +206,12 @@ test_that("selectTree() selects the step of the loop over the folds and reports 
 test_that("wrong input to cvErrors() is refused", {
   X <- data.frame(a = c(1, 2, 3, 4, 5, 6))
   y <- factor(c("lo", "lo", "hi", "lo", "hi", "hi"), levels = c("lo", "hi"))
-  expect_error(cvErrors(X, y, c(1L, 2L), TRUE, 1, 0, NULL, TRUE), "one element per row")
-  expect_error(cvErrors(X, y, c(1L, 2L, 1L, 2L, 0L, 1L), TRUE, 1, 0, NULL, TRUE), "at least 1")
-  expect_error(cvErrors(X, y, c(1L, 2L, 1L, 2L, NA, 1L), TRUE, 1, 0, NULL, TRUE), "at least 1")
-  expect_error(cvErrors(X, y, rep(1L, 6), TRUE, 1, 0, NULL, TRUE), "leave rows to grow")
-  expect_error(cvErrors(X, as.character(y), rep(1:2, 3), TRUE, 1, 0, NULL, TRUE), "factor or a numeric")
-  expect_error(cvErrors(X, c(1, 2, NA, 4, 5, 6), rep(1:2, 3), TRUE, 1, 0, NULL, TRUE), "missing or infinite")
+  expect_error(cvErrors(X, y, c(1L, 2L), TRUE, 1, 0, TRUE), "one element per row")
+  expect_error(cvErrors(X, y, c(1L, 2L, 1L, 2L, 0L, 1L), TRUE, 1, 0, TRUE), "at least 1")
+  expect_error(cvErrors(X, y, c(1L, 2L, 1L, 2L, NA, 1L), TRUE, 1, 0, TRUE), "at least 1")
+  expect_error(cvErrors(X, y, rep(1L, 6), TRUE, 1, 0, TRUE), "leave rows to grow")
+  expect_error(cvErrors(X, as.character(y), rep(1:2, 3), TRUE, 1, 0, TRUE), "factor or a numeric")
+  expect_error(cvErrors(X, c(1, 2, NA, 4, 5, 6), rep(1:2, 3), TRUE, 1, 0, TRUE), "missing or infinite")
 })
 
 # sequenceTable() describes the monotone tree of every step of a sequence in
@@ -244,7 +244,7 @@ tableInR <- function(sequence, method) {
 }
 
 tableInOneCall <- function(sequence, method) {
-  sequenceTable(sequence$tree, sequence$pruneAlpha, sequence$steps$alpha, NULL, method == "direct")
+  sequenceTable(sequence$tree, sequence$pruneAlpha, sequence$steps$alpha, method == "direct")
 }
 
 test_that("one call describes the monotone tree of every step of a classification tree", {
@@ -305,17 +305,17 @@ test_that("carrying the isotonic regression from step to step gives the result o
     alpha <- sequence$steps$alpha
     leafRow <- match(predict(grown, X[out, ], type = "node"), grown$nodes$node)
 
-    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, y[out], NULL, TRUE)
-    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, y[out], NULL, TRUE)
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, y[out], TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, y[out], TRUE)
     expect_equal(carried, alone[, rev(seq_along(alpha))], tolerance = 1e-12)
 
     # Steps that are skipped merge many leaves at once
     some <- alpha[unique(round(seq(1, length(alpha), length.out = 7)))]
-    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, y[out], NULL, TRUE)
-    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, y[out], NULL, TRUE)
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, y[out], TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, y[out], TRUE)
     expect_equal(carried, alone[, rev(seq_along(some))], tolerance = 1e-12)
 
-    expect_equal(sequenceTable(grown, sequence$pruneAlpha, alpha, NULL, TRUE),
+    expect_equal(sequenceTable(grown, sequence$pruneAlpha, alpha, TRUE),
                  tableInR(sequence, "direct"), tolerance = 1e-12)
   }
 })
@@ -338,13 +338,13 @@ test_that("carrying the leaves that reach one half from step to step gives the l
 
     for (method in c("direct", "original")) {
       direct <- method == "direct"
-      carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, as.integer(y[out]), NULL, direct)
-      alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, as.integer(y[out]), NULL, direct)
+      carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, as.integer(y[out]), direct)
+      alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, as.integer(y[out]), direct)
       expect_identical(carried, alone[, rev(seq_along(alpha)), drop = FALSE])
 
       # Steps that are skipped merge many leaves at once
-      carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, as.integer(y[out]), NULL, direct)
-      alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, as.integer(y[out]), NULL, direct)
+      carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, as.integer(y[out]), direct)
+      alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, as.integer(y[out]), direct)
       expect_identical(carried, alone[, rev(seq_along(some)), drop = FALSE])
 
       expect_identical(tableInOneCall(sequence, method), tableInR(sequence, method))
@@ -371,18 +371,18 @@ test_that("carrying the monotone quantiles from step to step gives the result of
     alpha <- sequence$steps$alpha
     leafRow <- match(predict(grown, X[out, ], type = "node"), grown$nodes$node)
 
-    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, y[out], NULL, TRUE)
-    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, y[out], NULL, TRUE)
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, alpha, leafRow, y[out], TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(alpha), leafRow, y[out], TRUE)
     expect_identical(carried, alone[, rev(seq_along(alpha)), drop = FALSE])
 
     # Steps that are skipped merge many leaves at once
     some <- alpha[unique(round(seq(1, length(alpha), length.out = 7)))]
-    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, y[out], NULL, TRUE)
-    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, y[out], NULL, TRUE)
+    carried <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, some, leafRow, y[out], TRUE)
+    alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, y[out], TRUE)
     expect_identical(carried, alone[, rev(seq_along(some)), drop = FALSE])
 
     # The table of the sequence against trees that are built one by one
-    described <- sequenceTable(grown, sequence$pruneAlpha, alpha, NULL, TRUE)
+    described <- sequenceTable(grown, sequence$pruneAlpha, alpha, TRUE)
     for (s in unique(round(seq(1, length(alpha), length.out = 6)))) {
       made <- ict(pruneTree(sequence, alpha[s]))
       expect_identical(described$leaves[s], sum(made$nodes$leaf))

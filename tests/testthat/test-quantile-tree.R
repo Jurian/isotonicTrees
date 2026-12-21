@@ -151,7 +151,7 @@ test_that("the cross-validation of a tree for a quantile gives the pinball loss 
     at <- sequence$steps$alpha[unique(round(seq(1, nrow(sequence$steps), length.out = 15)))]
     set.seed(7)
     fold <- sample(rep_len(1:5, length(data$y)))
-    cv <- cvErrors(data$X, data$y, fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, level)
+    cv <- cvErrors(data$X, data$y, fold, data$monotone, 5, at, TRUE, NULL, 0, level)
     expect_identical(cv$scale, diff(range(data$y)))
 
     total <- numeric(length(at))
@@ -167,7 +167,7 @@ test_that("the cross-validation of a tree for a quantile gives the pinball loss 
     expect_equal(cv$total * cv$scale, total, tolerance = 1e-10)
 
     # The table of the steps: leaves and training loss of the monotone trees
-    described <- sequenceTable(grown, sequence$pruneAlpha, sequence$steps$alpha, NULL, TRUE)
+    described <- sequenceTable(grown, sequence$pruneAlpha, sequence$steps$alpha, TRUE)
     for (s in unique(round(seq(1, nrow(sequence$steps), length.out = 10)))) {
       made <- ict(pruneTree(sequence, sequence$steps$alpha[s]))
       expect_identical(described$leaves[s], sum(made$nodes$leaf))
@@ -310,7 +310,7 @@ test_that("pruning and cross-validation of a tree for several levels use the mea
   at <- steps$alpha[unique(round(seq(1, nrow(steps), length.out = 12)))]
   set.seed(7)
   fold <- sample(rep_len(1:5, length(data$y)))
-  cv <- cvErrors(data$X, data$y, fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels)
+  cv <- cvErrors(data$X, data$y, fold, data$monotone, 5, at, TRUE, NULL, 0, levels)
   total <- numeric(length(at))
   for (v in 1:5) {
     out <- fold == v
@@ -321,7 +321,7 @@ test_that("pruning and cross-validation of a tree for several levels use the mea
   }
   expect_equal(cv$total * cv$scale, total, tolerance = 1e-10)
 
-  described <- sequenceTable(grown, sequence$pruneAlpha, steps$alpha, NULL, TRUE)
+  described <- sequenceTable(grown, sequence$pruneAlpha, steps$alpha, TRUE)
   for (s in unique(round(seq(1, nrow(steps), length.out = 8)))) {
     made <- ict(pruneTree(sequence, steps$alpha[s]))
     expect_identical(described$leaves[s], sum(made$nodes$leaf))
@@ -459,10 +459,10 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
     part <- pruneSequence(regressionTree(data$X[!out, ], data$y[!out], data$monotone, 5, quantiles = levels))
     left[out, ] <- predict(ict(pruneTree(part, at)), data$X[out, ], type = "quantile")
   }
-  kept <- cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels, "squaredError", TRUE)
+  kept <- cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, TRUE, NULL, 0, levels, "squaredError", TRUE)
   expect_length(kept$trees, prune$folds)
   expect_identical(cvLeftOutQuantiles(data$X, prune$fold, at, kept$trees), left)
-  expect_null(cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels)$trees)
+  expect_null(cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, TRUE, NULL, 0, levels)$trees)
   expect_error(cvLeftOutQuantiles(data$X, prune$fold, at, kept$trees[1:3]), "parts that the trees were kept for")
   expect_error(cvLeftOutQuantiles(data$X, prune$fold[-1], at, kept$trees), "one element per row")
   n <- length(data$y)
@@ -550,7 +550,7 @@ test_that("calibrate = \"spread\" moves every level by a factor of the standard 
     spreads <- tapply(data$y[!out], predict(part, data$X[!out, ], type = "node"), stats::sd)
     leftSpread[out] <- spreads[as.character(predict(part, data$X[out, ], type = "node"))]
   }
-  kept <- cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, NULL, TRUE, NULL, 0, levels, "squaredError", TRUE)
+  kept <- cvErrors(data$X, data$y, prune$fold, data$monotone, 5, at, TRUE, NULL, 0, levels, "squaredError", TRUE)
   expect_equal(cvLeftOutSpread(data$X, prune$fold, at, kept$trees), leftSpread)
 
   # One factor per level, from the left-out differences in units of the spread

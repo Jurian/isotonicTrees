@@ -216,7 +216,6 @@ std::vector<int> ictLabels(
     IctState &state,
     const std::vector<int> &label,
     const std::vector<Rcpp::NumericVector> &counts,
-    const Rcpp::RObject &solver,
     const bool direct,
     const std::vector<int>* relabelled) {
 
@@ -234,7 +233,7 @@ std::vector<int> ictLabels(
         return;
       }
 
-      const std::vector<int> newLabels = monotoneLabels(leafClassCounts(counts, leafRows), leafPairs, solver);
+      const std::vector<int> newLabels = monotoneLabels(leafClassCounts(counts, leafRows), leafPairs);
       for (size_t l = 0; l < leafRows.size(); l++) {
         labelOf[leafRows[l]] = newLabels[l];
       }
@@ -255,14 +254,12 @@ std::vector<double> ictValues(
     const std::vector<double> &value,
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
-    const Rcpp::RObject &solver,
     const std::vector<double>* relabelled) {
 
   std::vector<double> valueOf(value);
 
   // Two values count as the same within one millionth of the range of the
-  // means of the leaves. Pooled leaves have exactly the same value, and the
-  // margin gives the same tree for a solver that is accurate to it.
+  // means of the leaves. Pooled leaves have exactly the same value.
   double lowest = 0.0, highest = 0.0;
   bool first = true;
   for (int k = 0; k < state.nNodes; k++) {
@@ -288,7 +285,7 @@ std::vector<double> ictValues(
         return;
       }
 
-      const std::vector<double> newValues = leafMonotoneValues(mean, size, leafRows, leafPairs, solver);
+      const std::vector<double> newValues = leafMonotoneValues(mean, size, leafRows, leafPairs);
       for (size_t l = 0; l < leafRows.size(); l++) {
         valueOf[leafRows[l]] = newValues[l];
       }
@@ -379,7 +376,7 @@ std::vector<std::vector<double>> ictQuantiles(
 }
 
 // [[Rcpp::export]]
-Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
+Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const bool direct) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];
@@ -387,7 +384,7 @@ Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &
   const std::vector<Rcpp::NumericVector> counts = readClassCounts(nodes, classes);
 
   IctState state = readState(tree);
-  const std::vector<int> labelOf = ictLabels(state, std::vector<int>(label.begin(), label.end()), counts, solver, direct);
+  const std::vector<int> labelOf = ictLabels(state, std::vector<int>(label.begin(), label.end()), counts, direct);
 
   Rcpp::List result = stateResult(state);
   result["label"] = Rcpp::IntegerVector(labelOf.begin(), labelOf.end());
@@ -395,7 +392,7 @@ Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &
 }
 
 // [[Rcpp::export]]
-Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+Rcpp::List ictRoundsRegression(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::NumericVector value = nodes["value"];
@@ -410,7 +407,6 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
   // every level. Its value is the quantile of the main level.
   const std::vector<int> percents = treePercents(tree);
   if (!percents.empty()) {
-    checkQuantileSolver(solver);
     std::vector<std::vector<double>> observations = leafObservations(tree);
     const std::vector<std::vector<double>> quantileOf =
       ictQuantiles(state, readQuantileColumns(nodes, percents), observations, percents);
@@ -427,7 +423,7 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
     return result;
   }
 
-  const std::vector<double> valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size, solver);
+  const std::vector<double> valueOf = ictValues(state, std::vector<double>(value.begin(), value.end()), mean, size);
 
   Rcpp::List result = stateResult(state);
   result["value"] = Rcpp::NumericVector(valueOf.begin(), valueOf.end());

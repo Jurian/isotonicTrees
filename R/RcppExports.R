@@ -91,8 +91,8 @@ classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE,
     .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE, obliqueRowsPerFeature = 0.0) {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, solver, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, obliqueRowsPerFeature)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE, obliqueRowsPerFeature = 0.0) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, obliqueRowsPerFeature)
 }
 
 cvLeftOutQuantiles <- function(X, fold, at, trees) {
@@ -103,24 +103,24 @@ cvLeftOutSpread <- function(X, fold, at, trees) {
     .Call(`_isotonicTrees_cvLeftOutSpread`, X, fold, at, trees)
 }
 
-sequenceTable <- function(tree, pruneAlpha, stepAlpha, solver, direct) {
-    .Call(`_isotonicTrees_sequenceTable`, tree, pruneAlpha, stepAlpha, solver, direct)
+sequenceTable <- function(tree, pruneAlpha, stepAlpha, direct) {
+    .Call(`_isotonicTrees_sequenceTable`, tree, pruneAlpha, stepAlpha, direct)
 }
 
-cvFoldErrors <- function(tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct) {
-    .Call(`_isotonicTrees_cvFoldErrors`, tree, pruneAlpha, stepAlpha, at, leafRow, response, solver, direct)
+cvFoldErrors <- function(tree, pruneAlpha, stepAlpha, at, leafRow, response, direct) {
+    .Call(`_isotonicTrees_cvFoldErrors`, tree, pruneAlpha, stepAlpha, at, leafRow, response, direct)
 }
 
 growOnRows <- function(X, y, rows, monotoneCols, minLeafSize) {
     .Call(`_isotonicTrees_growOnRows`, X, y, rows, monotoneCols, minLeafSize)
 }
 
-ictRoundsClassification <- function(tree, solver, direct) {
-    .Call(`_isotonicTrees_ictRoundsClassification`, tree, solver, direct)
+ictRoundsClassification <- function(tree, direct) {
+    .Call(`_isotonicTrees_ictRoundsClassification`, tree, direct)
 }
 
-ictRoundsRegression <- function(tree, solver) {
-    .Call(`_isotonicTrees_ictRoundsRegression`, tree, solver)
+ictRoundsRegression <- function(tree) {
+    .Call(`_isotonicTrees_ictRoundsRegression`, tree)
 }
 
 isotonicQuantiles <- function(observations, pairs, level) {
@@ -153,11 +153,7 @@ isotonicQuantiles <- function(observations, pairs, level) {
 #' their number. A pair that follows from two other pairs, as the pair of `a`
 #' and `c` follows from the pairs of `a` and `b` and of `b` and `c`, can be
 #' left out without changing the solution. [relabel()], [ict()] and
-#' [isotonicTree()] leave such pairs out before they call a solver.
-#'
-#' A function with these three arguments and this return value can serve as
-#' the solver of [relabel()], [ict()] and [isotonicTree()]. The last example
-#' shows one written in R.
+#' [isotonicTree()] leave such pairs out.
 #'
 #' @param values A numeric vector with the value of every element.
 #' @param weights A numeric vector with a positive weight for every element,
@@ -179,23 +175,6 @@ isotonicQuantiles <- function(observations, pairs, level) {
 #' # The share must decrease along the order, so the pairs are reversed.
 #' # The second and third leaf are pooled to 1/4.
 #' isotonicRegression(share, size, order[, 2:1])
-#'
-#' # A solver written in R, which solves the regression as a quadratic program
-#' # with the quadprog package. Every column of the constraint matrix states
-#' # for one pair that fitted[upper] - fitted[lower] is at least 0.
-#' quadraticSolver <- function(values, weights, pairs) {
-#'   n <- length(values)
-#'   constraints <- matrix(0, nrow = n, ncol = nrow(pairs))
-#'   constraints[cbind(pairs[, 1], seq_len(nrow(pairs)))] <- -1
-#'   constraints[cbind(pairs[, 2], seq_len(nrow(pairs)))] <- 1
-#'   quadprog::solve.QP(
-#'     Dmat = diag(weights, nrow = n), dvec = weights * values,
-#'     Amat = constraints, bvec = rep(0, nrow(pairs))
-#'   )$solution
-#' }
-#' if (requireNamespace("quadprog", quietly = TRUE)) {
-#'   quadraticSolver(share, size, order[, 2:1])
-#' }
 #' @export
 isotonicRegression <- function(values, weights, pairs) {
     .Call(`_isotonicTrees_isotonicRegression`, values, weights, pairs)
@@ -349,12 +328,12 @@ regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, max
     .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion)
 }
 
-relabelLabels <- function(tree, solver) {
-    .Call(`_isotonicTrees_relabelLabels`, tree, solver)
+relabelLabels <- function(tree) {
+    .Call(`_isotonicTrees_relabelLabels`, tree)
 }
 
-relabelValues <- function(tree, solver) {
-    .Call(`_isotonicTrees_relabelValues`, tree, solver)
+relabelValues <- function(tree) {
+    .Call(`_isotonicTrees_relabelValues`, tree)
 }
 
 relabelQuantiles <- function(tree) {

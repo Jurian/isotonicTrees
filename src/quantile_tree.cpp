@@ -54,12 +54,6 @@ bool pinballCriterion(const std::string &criterion, const std::vector<int> &perc
   return true;
 }
 
-void checkQuantileSolver(const Rcpp::RObject &solver) {
-  if (!solver.isNULL()) {
-    Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
-  }
-}
-
 std::string quantileColumn(const int percent) {
   return "q" + std::to_string(percent);
 }

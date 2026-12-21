@@ -111,8 +111,6 @@ std::vector<int> currentLeaves(const IctState &state);
  *   from 1.
  * @param counts One vector per class, with the count of that class in the
  *   node of every row.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @param direct Whether a pruned node keeps the label that its two children
  *   share. Otherwise it gets the smallest median of its own class
  *   distribution, as in the paper.
@@ -122,7 +120,6 @@ std::vector<int> ictLabels(
     IctState &state,
     const std::vector<int> &label,
     const std::vector<Rcpp::NumericVector> &counts,
-    const Rcpp::RObject &solver,
     const bool direct,
     const std::vector<int>* relabelled = nullptr);
 
@@ -137,8 +134,6 @@ std::vector<int> ictLabels(
  * @param value The fitted value of the node in every row.
  * @param mean The mean of the observations of the node in every row.
  * @param size The number of observations of the node in every row.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @param relabelled A null pointer, or the fitted value of every current
  *   leaf after relabelling, per row, when the caller has computed the
  *   isotonic regression of the leaf means already. The first round then
@@ -150,7 +145,6 @@ std::vector<double> ictValues(
     const std::vector<double> &value,
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
-    const Rcpp::RObject &solver,
     const std::vector<double>* relabelled = nullptr);
 
 /**
@@ -210,8 +204,6 @@ std::vector<std::vector<double>> ictQuantiles(
  * @param tree A tree object of class `isotonicTree`. The function uses its
  *   elements `nodes` (the columns `node`, `left`, `right`, `leaf`, `label`
  *   and `n_<class>`), `leafOrder` and `classes`.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @param direct Whether a pruned node keeps the label that its two children
  *   share. Otherwise it gets the smallest median of its own class
  *   distribution, as in the paper.
@@ -221,7 +213,7 @@ std::vector<std::vector<double>> ictQuantiles(
  *   order on the leaves, `rounds`, the number of relabelling rounds, and
  *   `merged`, the number of pruned nodes.
  */
-Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct);
+Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const bool direct);
 
 /**
  * @brief Run the ICT algorithm on a regression tree.
@@ -232,27 +224,23 @@ Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &
  * from the mean of every current leaf. Then every internal node whose two
  * children are leaves with the same value is pruned: its children are removed
  * and it becomes a leaf with their common value. The isotonic regression
- * gives pooled leaves exactly the same value, so with the exact solver the
- * pruned tree predicts what the relabelled tree predicted and one round is
- * enough. Two values count as the same when they differ by at most one
- * millionth of the range of the means of the leaves, so that a solver that is
- * accurate to that margin gives the same tree as the exact one. Two such
- * values are replaced by their weighted mean, and a violation that this
- * leaves behind is repaired in a further round.
+ * gives pooled leaves exactly the same value, so the pruned tree predicts what
+ * the relabelled tree predicted and one round is enough. Two values count as
+ * the same when they differ by at most one millionth of the range of the means
+ * of the leaves. Two such values are replaced by their weighted mean, and a
+ * violation that this leaves behind is repaired in a further round.
  *
  * @param tree A tree object of class `isotonicTree` and type regression. The
  *   function uses its elements `nodes` (the columns `node`, `left`, `right`,
  *   `leaf`, `n`, `value` and, when present, `grownValue`) and `leafOrder`.
  *   The mean of a node is its `grownValue`, or its `value` in a tree that was
  *   not relabelled.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return A list with, per row of the node table, `kept` (whether the node is
  *   still part of the tree), `leaf` and `value`, and further `lower` and
  *   `upper`, the node numbers of the pairs of the new order on the leaves,
  *   `rounds`, the number of relabelling rounds, and `merged`, the number of
  *   pruned nodes.
  */
-Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solver);
+Rcpp::List ictRoundsRegression(const Rcpp::List &tree);
 
 #endif // ICT_H

@@ -5,9 +5,8 @@
 // itself, on plain vectors, so that the rounds of ICT in ict.h can use it as well.
 // relabelLabels() applies it to the tree object of the R side, like
 // predictLeaves() in prediction.h, so it needs no Tree or Node objects. The
-// isotonic regression is computed by the solver of isotonic_regression.h, or
-// by a solver written in R that the user supplies. The implementation is in
-// relabel.cpp.
+// isotonic regression is computed by the solver of isotonic_regression.h. The
+// implementation is in relabel.cpp.
 
 #ifndef RELABEL_H
 #define RELABEL_H
@@ -47,11 +46,11 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  * For a class threshold i the cumulative share F_i of a leaf is replaced by
  * its antitonic regression over the order on the leaves, as monotoneLabels()
  * describes. This function gives the leaves for which that adjusted share is
- * at least 0.5. The built-in solver finds them with one maximum flow per
- * threshold (isotonicLevelSet() of isotonic_regression.h) and does not compute
- * the adjusted shares. A solver written in R computes the shares. A leaf gets
- * the first class at whose threshold it is found, and the last class when it
- * is found at none, see firstReached().
+ * at least 0.5. They are found with one maximum flow per threshold
+ * (isotonicLevelSet() of isotonic_regression.h), and the adjusted shares
+ * themselves are not computed. A leaf gets the first class at whose threshold
+ * it is found, and the last class when it is found at none, see
+ * firstReached().
  *
  * @param counts The class counts of every leaf: counts[l][c] is the number of
  *   observations of class c + 1 in leaf l. Every leaf must hold at least one
@@ -60,16 +59,13 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  *   counted from 0, in which leaf a precedes leaf b.
  * @param needed Per class threshold, of which there is one less than there
  *   are classes, whether it is to be computed.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return Per class threshold, for every leaf whether its adjusted share
  *   reaches one half. A threshold that was not needed has an empty vector.
  */
 std::vector<std::vector<bool>> monotoneThresholds(
     const std::vector<std::vector<double>> &counts,
     const std::vector<std::pair<size_t, size_t>> &order,
-    const std::vector<bool> &needed,
-    const Rcpp::RObject &solver);
+    const std::vector<bool> &needed);
 
 /**
  * @brief The label of a leaf: the first class at whose threshold its adjusted share reaches one half.
@@ -100,38 +96,27 @@ std::vector<std::vector<double>> leafClassCounts(const std::vector<Rcpp::Numeric
  * F_i(t), the share of the observations in leaf t with a class of at most i,
  * is replaced by its antitonic regression over the order on the leaves, with
  * the leaf sizes as weights. Every leaf is then allocated to the smallest
- * class i whose adjusted share reaches 0.5 (equation 7 of the ICT paper),
- * with a margin of 1 / (4n) for n observations that absorbs rounding without
- * changing any exact result. The resulting labels respect the order on the
- * leaves, and among all labellings that do, they have the lowest absolute
- * error on the training data.
+ * class i whose adjusted share reaches 0.5 (equation 7 of the ICT paper). The
+ * comparison is made in whole numbers and is exact. The resulting labels
+ * respect the order on the leaves, and among all labellings that do, they have
+ * the lowest absolute error on the training data.
  *
- * With the built-in solver the adjusted shares are not computed: the leaves
- * whose adjusted share reaches 0.5 are found directly, with one maximum flow
- * per class threshold, by monotoneThresholds(). The
- * labels are the same. An R function that is given as solver computes the
- * regression itself. That function is called once per class
- * threshold with the arguments of isotonicRegression() in R: the shares, the
- * leaf sizes and a two-column matrix of leaf positions, counted from 1, in
- * which the fitted value of the first column must be at most that of the
- * second. It must return one finite fitted value per leaf.
- *
- * Either solver receives the pairs that reducePairs() of order_reduction.h
- * keeps, which have the same solution as all pairs of the order.
+ * The adjusted shares themselves are not computed: monotoneThresholds() finds
+ * the leaves whose adjusted share reaches 0.5 directly, with one maximum flow
+ * per class threshold. The solver receives the pairs that reducePairs() of
+ * order_reduction.h keeps, which have the same solution as all pairs of the
+ * order.
  *
  * @param counts The class counts of every leaf: counts[l][c] is the number of
  *   observations of class c + 1 in leaf l. Every leaf must hold at least one
  *   observation.
  * @param order The order on the leaves as pairs (a, b) of leaf positions,
  *   counted from 0, in which leaf a precedes leaf b.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return The label of every leaf as a class code counted from 1.
  */
 std::vector<int> monotoneLabels(
     const std::vector<std::vector<double>> &counts,
-    const std::vector<std::pair<size_t, size_t>> &order,
-    const Rcpp::RObject &solver);
+    const std::vector<std::pair<size_t, size_t>> &order);
 
 /**
  * @brief Compute the monotone fitted values of a set of leaves of a regression tree.
@@ -142,32 +127,26 @@ std::vector<int> monotoneLabels(
  * have the lowest squared error on the training data. Leaves that are pooled
  * get exactly the same value.
  *
- * The regression is computed by solveIsotonicRegression() unless an R
- * function is given as solver. That function is called once with the
- * arguments of isotonicRegression() in R: the values, the leaf sizes and a
- * two-column matrix of leaf positions, counted from 1, in which the fitted
- * value of the first column must be at most that of the second. Either
- * solver receives the pairs that reducePairs() of order_reduction.h keeps,
- * which have the same solution as all pairs of the order.
+ * The regression is computed by solveIsotonicRegression(), which receives the
+ * pairs that reducePairs() of order_reduction.h keeps. They have the same
+ * solution as all pairs of the order.
  *
- * A solver can break the order by a rounding error. Such a break is removed
- * by raising the later leaf of the pair to the value of the earlier leaf,
- * which makes the result exactly monotone. A break of more than one millionth
- * of the range of the values is an error of the solver and stops the call.
+ * The fitted values can break the order by a rounding error. Such a break is
+ * removed by raising the later leaf of the pair to the value of the earlier
+ * leaf, which makes the result exactly monotone. A break of more than one
+ * millionth of the range of the values is a fault in the solver and stops the
+ * call.
  *
  * @param values The fitted value of every leaf.
  * @param weights The size of every leaf, which must be positive.
  * @param order The order on the leaves as pairs (a, b) of leaf positions,
  *   counted from 0, in which leaf a precedes leaf b.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return The monotone fitted value of every leaf.
  */
 std::vector<double> monotoneValues(
     const std::vector<double> &values,
     const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &order,
-    const Rcpp::RObject &solver);
+    const std::vector<std::pair<size_t, size_t>> &order);
 
 /**
  * @brief Compute the monotone fitted values of some leaves of a node table with monotoneValues().
@@ -176,16 +155,13 @@ std::vector<double> monotoneValues(
  * @param size The number of observations of every node.
  * @param rows The rows of the leaves in the node table.
  * @param order The order on those leaves, as pairs of positions in `rows`.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return The monotone fitted value of every leaf, in the order of `rows`.
  */
 std::vector<double> leafMonotoneValues(
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
     const std::vector<int> &rows,
-    const std::vector<std::pair<size_t, size_t>> &order,
-    const Rcpp::RObject &solver);
+    const std::vector<std::pair<size_t, size_t>> &order);
 
 /**
  * @brief Compute the monotone quantiles of some leaves of a node table with solveIsotonicQuantiles().
@@ -212,11 +188,9 @@ std::vector<std::vector<double>> leafMonotoneQuantiles(
  * @param tree A tree object of class `isotonicTree` and type regression. The
  *   function uses its elements `nodes` (the columns `node`, `leaf`, `n` and
  *   `value`) and `leafOrder`.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return The fitted value of every node, in the order of the node table.
  */
-Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &solver);
+Rcpp::NumericVector relabelValues(const Rcpp::List &tree);
 
 /**
  * @brief Compute the monotone labels of the leaves of a tree.
@@ -227,12 +201,10 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
  * @param tree A tree object of class `isotonicTree`. The function uses its
  *   elements `nodes` (the columns `node`, `leaf`, `label` and `n_<class>`),
  *   `leafOrder` and `classes`.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @return The label of every node as a class code counted from 1, in the
  *   order of the node table.
  */
-Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree, const Rcpp::RObject &solver);
+Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree);
 
 /**
  * @brief Compute the monotone quantiles of the leaves of a regression tree for quantiles.

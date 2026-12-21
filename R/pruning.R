@@ -331,8 +331,7 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   criterion <- if (is.null(tree$control$criterion)) "squaredError" else tree$control$criterion
   # A tree with oblique splits says how many rows per feature a node needs for one
   oblique <- if (is.null(tree$control$obliqueRowsPerFeature)) 0 else tree$control$obliqueRowsPerFeature
-  cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
-                 NULL, ict == "direct",
+  cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at, ict == "direct",
                  tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate != "none", oblique)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
@@ -360,7 +359,7 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   }
   # The monotone tree of every step is described in one call, and only the
   # selected one is built as a tree object
-  described <- sequenceTable(tree, sequence$pruneAlpha, steps$alpha, NULL, ict == "direct")
+  described <- sequenceTable(tree, sequence$pruneAlpha, steps$alpha, ict == "direct")
   result <- ictWith(pruneTree(sequence, steps$alpha[selected]), ict)
   result$control$prune <- list(
     method = "cv",

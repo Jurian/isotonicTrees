@@ -125,7 +125,7 @@ test_that("a tree grown on the pinball loss differs from the tree grown on the s
   at <- sequence$steps$alpha[unique(round(seq(1, nrow(sequence$steps), length.out = 6)))]
   set.seed(3)
   fold <- sample(rep_len(1:4, length(data$y)))
-  cv <- cvErrors(data$X, data$y, fold, data$monotone, 6, at, NULL, TRUE, NULL, 0, levels, "pinball")
+  cv <- cvErrors(data$X, data$y, fold, data$monotone, 6, at, TRUE, NULL, 0, levels, "pinball")
   total <- numeric(length(at))
   for (v in 1:4) {
     out <- fold == v

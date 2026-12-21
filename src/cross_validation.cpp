@@ -85,9 +85,8 @@ SequenceTree::SequenceTree(
     const Rcpp::List &tree,
     const Rcpp::NumericVector &pruneAlpha,
     const Rcpp::NumericVector &stepAlpha,
-    const Rcpp::RObject &solver,
     const bool direct)
-  : pruneAlpha(pruneAlpha), stepAlpha(stepAlpha), solver(solver), direct(direct) {
+  : pruneAlpha(pruneAlpha), stepAlpha(stepAlpha), direct(direct) {
 
   const Rcpp::List nodes = tree["nodes"];
   this->regression = tree.containsElementNamed("type") &&
@@ -122,7 +121,6 @@ SequenceTree::SequenceTree(
     this->size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
     this->percents = treePercents(tree);
     if (!this->percents.empty()) {
-      checkQuantileSolver(solver);
       this->grownObservations = leafObservations(tree);
       this->grownQuantiles = readQuantileColumns(nodes, this->percents);
     }
@@ -195,19 +193,12 @@ void SequenceTree::cutBack(const double complexity) {
     }
     this->valueOf = this->quantileOf[mainLevel(this->percents)];
   } else if (this->regression) {
-    // The built-in solver is exact, so its solution can be carried from step
-    // to step. A solver written in R relabels every tree on its own.
-    if (this->solver.isNULL()) {
-      this->updateFit(state, incremental);
-      this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver, &this->fit);
-    } else {
-      this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver);
-    }
-  } else if (this->solver.isNULL()) {
-    this->updateReach(state, incremental);
-    this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct, &this->reachLabel);
+    // The solver is exact, so its solution can be carried from step to step
+    this->updateFit(state, incremental);
+    this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, &this->fit);
   } else {
-    this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct);
+    this->updateReach(state, incremental);
+    this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->direct, &this->reachLabel);
   }
 
   // The leaf of the final tree that every row is or falls in. ICT merged
@@ -300,7 +291,7 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
     state, leaves, incremental, this->fit,
     [this](const int k) { return static_cast<double>(this->mean[k]); },
     [this](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
-      return leafMonotoneValues(this->mean, this->size, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs), this->solver);
+      return leafMonotoneValues(this->mean, this->size, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs));
     });
 
   this->fit.swap(newFit);
@@ -469,7 +460,7 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   if (any) {
     // The leaves and the pairs reach the solver as the rounds of ICT pass them
     const std::vector<std::vector<bool>> computed = monotoneThresholds(
-      leafClassCounts(this->counts, leaves), LeafPositions(leaves, this->nNodes).pairsOf(state.pairs), needed, R_NilValue);
+      leafClassCounts(this->counts, leaves), LeafPositions(leaves, this->nNodes).pairsOf(state.pairs), needed);
     for (size_t c = 0; c < nThresholds; c++) {
       if (!needed[c]) continue;
       for (size_t l = 0; l < leaves.size(); l++) {
@@ -505,7 +496,6 @@ Rcpp::List cvErrors(
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
     const Rcpp::NumericVector &at,
-    const Rcpp::RObject &solver,
     const bool direct,
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0,
@@ -587,7 +577,7 @@ Rcpp::List cvErrors(
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 
-    SequenceTree steps(tree, sequence["pruneAlpha"], sequence["alpha"], solver, direct);
+    SequenceTree steps(tree, sequence["pruneAlpha"], sequence["alpha"], direct);
     if (keepTrees) {
       trees[v - 1] = Rcpp::List::create(Rcpp::Named("tree") = tree, Rcpp::Named("pruneAlpha") = sequence["pruneAlpha"],
                                         Rcpp::Named("alpha") = sequence["alpha"]);
@@ -652,7 +642,6 @@ Rcpp::NumericMatrix leftOutValues(
     }
   }
 
-  const Rcpp::RObject solver = R_NilValue;
   Rcpp::NumericMatrix result;
   R_xlen_t nLevels = 0;
   bool sized = false;
@@ -673,7 +662,7 @@ Rcpp::NumericMatrix leftOutValues(
 
     // As in cvErrors(), for a single complexity
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
-    SequenceTree steps(tree, part["pruneAlpha"], part["alpha"], solver, true);
+    SequenceTree steps(tree, part["pruneAlpha"], part["alpha"], true);
     if (steps.percents.empty()) Rcpp::stop("The trees of the parts must be trees for quantiles.");
     const R_xlen_t levels = steps.percents.size();
     if (!sized) {
@@ -740,10 +729,9 @@ Rcpp::List sequenceTable(
     const Rcpp::List &tree,
     const Rcpp::NumericVector &pruneAlpha,
     const Rcpp::NumericVector &stepAlpha,
-    const Rcpp::RObject &solver,
     const bool direct) {
 
-  SequenceTree steps(tree, pruneAlpha, stepAlpha, solver, direct);
+  SequenceTree steps(tree, pruneAlpha, stepAlpha, direct);
 
   // What the error of a leaf is computed from
   const Rcpp::List nodes = tree["nodes"];
@@ -820,10 +808,9 @@ Rcpp::NumericMatrix cvFoldErrors(
     const Rcpp::NumericVector &at,
     const Rcpp::IntegerVector &leafRow,
     const Rcpp::NumericVector &response,
-    const Rcpp::RObject &solver,
     const bool direct) {
 
-  SequenceTree steps(tree, pruneAlpha, stepAlpha, solver, direct);
+  SequenceTree steps(tree, pruneAlpha, stepAlpha, direct);
 
   if (response.length() != leafRow.length()) {
     Rcpp::stop("response and leafRow must have one element per left-out row.");

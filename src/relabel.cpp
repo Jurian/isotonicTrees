@@ -8,21 +8,14 @@
 // order, so the solver, which fits increasing values, receives every pair
 // reversed. The solver runs once per class threshold. A leaf is allocated to
 // the first threshold at which its adjusted share reaches one half. The
-// built-in solver does not compute the adjusted shares for this: the leaves
-// whose share reaches one half are one side of a minimum cut, so one maximum
-// flow per threshold is enough (isotonicLevelSet() of isotonic_regression.h).
-// A solver written in R returns the adjusted shares, which are then compared
-// with one half.
+// adjusted shares themselves are not computed for this: the leaves whose share
+// reaches one half are one side of a minimum cut, so one maximum flow per
+// threshold is enough (isotonicLevelSet() of isotonic_regression.h).
 //
 // Most pairs of the order follow from other pairs: when a precedes b and b
 // precedes c, the pair of a and c constrains nothing. reducePairs() of
 // order_reduction.h removes such pairs before the solver runs, which leaves
 // the solution as it is and saves most of the time on a large tree.
-//
-// The solver is the exact solver of isotonic_regression.h, unless the user
-// passes an R function. Such a function is called back through
-// Rcpp::Function with the pairs as a matrix counted from 1, and its result is
-// checked before it is used.
 //
 // relabelLabels() reads the leaves, their class counts and the order on them
 // from the tree object of the R side and calls monotoneLabels(). It is called
@@ -49,61 +42,6 @@
 #include "order_reduction.h"
 #include "isotonic_quantiles.h"
 #include "quantile_tree.h"
-
-/**
- * @brief Whether the solver is one written in R. Stops when it is neither that nor `NULL`.
- *
- * @param solver The solver that the caller gave.
- * @return True for an R function and false for `NULL`, the built-in solver.
- */
-static bool isCustom(const Rcpp::RObject &solver) {
-  if (!solver.isNULL() && !Rf_isFunction(solver)) {
-    Rcpp::stop("solver must be NULL or a function.");
-  }
-  return !solver.isNULL();
-}
-
-/**
- * @brief Run a solver written in R and check its result.
- *
- * @param solver The R function, with the signature of isotonicRegression().
- * @param values The values to fit, one per leaf.
- * @param weights The weight of every leaf.
- * @param pairs The constraints as pairs of positions counted from 0. The solver receives them as a two-column matrix counted from 1.
- * @return The fitted value of every leaf.
- */
-static std::vector<double> callSolver(
-    const Rcpp::RObject &solver,
-    const std::vector<double> &values,
-    const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &pairs) {
-
-  Rcpp::IntegerMatrix pairMatrix(pairs.size(), 2);
-  for (size_t p = 0; p < pairs.size(); p++) {
-    pairMatrix(p, 0) = static_cast<int>(pairs[p].first + 1);
-    pairMatrix(p, 1) = static_cast<int>(pairs[p].second + 1);
-  }
-
-  const Rcpp::Function call(solver);
-  const Rcpp::RObject result = call(
-    Rcpp::NumericVector(values.begin(), values.end()),
-    Rcpp::NumericVector(weights.begin(), weights.end()),
-    pairMatrix
-  );
-
-  if (!Rf_isNumeric(result) || Rf_xlength(result) != static_cast<R_xlen_t>(values.size())) {
-    Rcpp::stop("The solver must return a numeric vector with one value per leaf.");
-  }
-
-  const Rcpp::NumericVector fitted = Rcpp::as<Rcpp::NumericVector>(result);
-  for (const double value : fitted) {
-    if (!std::isfinite(value)) {
-      Rcpp::stop("The solver returned a value that is missing or not finite.");
-    }
-  }
-
-  return std::vector<double>(fitted.begin(), fitted.end());
-}
 
 int smallestMedian(const std::vector<double> &counts) {
   double total = 0.0;
@@ -134,10 +72,8 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
 std::vector<std::vector<bool>> monotoneThresholds(
     const std::vector<std::vector<double>> &counts,
     const std::vector<std::pair<size_t, size_t>> &order,
-    const std::vector<bool> &needed,
-    const Rcpp::RObject &solver) {
+    const std::vector<bool> &needed) {
 
-  const bool custom = isCustom(solver);
   const size_t nLeaves = counts.size();
   const size_t nClasses = nLeaves > 0 ? counts[0].size() : 0;
   const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
@@ -145,17 +81,15 @@ std::vector<std::vector<bool>> monotoneThresholds(
   std::vector<std::vector<bool>> reaches(nThresholds);
   if (std::find(needed.begin(), needed.end(), true) == needed.end()) return reaches;
 
-  // The size of every leaf, which is the weight of its cumulative shares
-  std::vector<double> weights(nLeaves, 0.0);
-  double observations = 0.0;
+  // The size of every leaf
+  std::vector<double> sizes(nLeaves, 0.0);
   for (size_t l = 0; l < nLeaves; l++) {
     for (size_t c = 0; c < nClasses; c++) {
-      weights[l] += counts[l][c];
+      sizes[l] += counts[l][c];
     }
-    if (!(weights[l] > 0)) {
+    if (!(sizes[l] > 0)) {
       Rcpp::stop("Every leaf must hold at least one observation.");
     }
-    observations += weights[l];
   }
 
   // The share of the later leaf is at most that of the earlier leaf, so
@@ -169,41 +103,22 @@ std::vector<std::vector<bool>> monotoneThresholds(
   pairs = reducePairs(nLeaves, pairs);
 
   // The allocation rule is equation (7) of the ICT paper: the smallest class
-  // whose adjusted share reaches one half. Every value of the exact
-  // regression is the mean share of a block of leaves, weighted by the leaf
-  // sizes, so it is a ratio a / b of whole numbers with b at most n, the number
-  // of observations in the leaves. A ratio below one half has 2a <= b - 1 and
-  // therefore lies at least 1 / (2n) below one half. No exact value lies in
-  // [0.5 - 1 / (4n), 0.5), so testing against 0.5 - 1 / (4n) gives the labels
-  // of the paper. The margin absorbs rounding, and it gives the same labels
-  // for any solver written in R that is accurate to within 1 / (4n), ties at
-  // exactly one half included. The argument needs whole-number leaf sizes as
-  // weights.
-  const double tolerance = 1.0 / (4.0 * observations);
-
-  // The built-in solver works on the surplus of a leaf over one half, which is
-  // its cumulative count minus half its size. Both are doubled, which makes
-  // every surplus a whole number and the comparison exact.
+  // whose adjusted share reaches one half. The solver works on the surplus of
+  // a leaf over one half, which is its cumulative count minus half its size.
+  // Both are doubled, which makes every surplus a whole number and the
+  // comparison exact, ties at one half included.
   std::vector<double> cumulative(nLeaves, 0.0);
-  std::vector<double> values(nLeaves, 0.0);
+  std::vector<double> surplus(nLeaves, 0.0);
   for (size_t c = 0; c < nThresholds; c++) {
     Rcpp::checkUserInterrupt();
 
     for (size_t l = 0; l < nLeaves; l++) {
       cumulative[l] += counts[l][c];
-      values[l] = custom ? cumulative[l] / weights[l] : 2.0 * cumulative[l] - weights[l];
+      surplus[l] = 2.0 * cumulative[l] - sizes[l];
     }
     if (!needed[c]) continue;
 
-    if (custom) {
-      const std::vector<double> fitted = callSolver(solver, values, weights, pairs);
-      reaches[c].resize(nLeaves);
-      for (size_t l = 0; l < nLeaves; l++) {
-        reaches[c][l] = fitted[l] >= 0.5 - tolerance;
-      }
-    } else {
-      reaches[c] = isotonicLevelSet(values, pairs);
-    }
+    reaches[c] = isotonicLevelSet(surplus, pairs);
   }
 
   return reaches;
@@ -211,13 +126,12 @@ std::vector<std::vector<bool>> monotoneThresholds(
 
 std::vector<int> monotoneLabels(
     const std::vector<std::vector<double>> &counts,
-    const std::vector<std::pair<size_t, size_t>> &order,
-    const Rcpp::RObject &solver) {
+    const std::vector<std::pair<size_t, size_t>> &order) {
 
   // The last threshold is not needed: its cumulative share is 1 in every leaf
   const size_t nClasses = counts.empty() ? 0 : counts[0].size();
   const std::vector<bool> needed(nClasses > 0 ? nClasses - 1 : 0, true);
-  const std::vector<std::vector<bool>> reaches = monotoneThresholds(counts, order, needed, solver);
+  const std::vector<std::vector<bool>> reaches = monotoneThresholds(counts, order, needed);
 
   std::vector<int> labels(counts.size());
   for (size_t l = 0; l < labels.size(); l++) {
@@ -241,15 +155,14 @@ std::vector<double> leafMonotoneValues(
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
     const std::vector<int> &rows,
-    const std::vector<std::pair<size_t, size_t>> &order,
-    const Rcpp::RObject &solver) {
+    const std::vector<std::pair<size_t, size_t>> &order) {
 
   std::vector<double> leafMeans(rows.size()), leafSizes(rows.size());
   for (size_t l = 0; l < rows.size(); l++) {
     leafMeans[l] = mean[rows[l]];
     leafSizes[l] = size[rows[l]];
   }
-  return monotoneValues(leafMeans, leafSizes, order, solver);
+  return monotoneValues(leafMeans, leafSizes, order);
 }
 
 std::vector<std::vector<double>> leafMonotoneQuantiles(
@@ -275,7 +188,7 @@ std::vector<std::vector<double>> leafMonotoneQuantiles(
   return fitted;
 }
 // [[Rcpp::export]]
-Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];
@@ -286,7 +199,7 @@ Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree, const Rcpp::RObject &s
   const std::vector<std::pair<size_t, size_t>> leafPairs =
     LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
 
-  const std::vector<int> newLabel = monotoneLabels(leafClassCounts(readClassCounts(nodes, classes), leafRows), leafPairs, solver);
+  const std::vector<int> newLabel = monotoneLabels(leafClassCounts(readClassCounts(nodes, classes), leafRows), leafPairs);
 
   // Internal nodes keep their label
   Rcpp::IntegerVector result(nNodes);
@@ -303,10 +216,7 @@ Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree, const Rcpp::RObject &s
 std::vector<double> monotoneValues(
     const std::vector<double> &values,
     const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &order,
-    const Rcpp::RObject &solver) {
-
-  const bool custom = isCustom(solver);
+    const std::vector<std::pair<size_t, size_t>> &order) {
 
   const size_t nLeaves = values.size();
   if (nLeaves == 0) return std::vector<double>();
@@ -322,10 +232,11 @@ std::vector<double> monotoneValues(
   // Pairs that follow from two other pairs are left out.
   const std::vector<std::pair<size_t, size_t>> pairs = reducePairs(nLeaves, order);
 
-  std::vector<double> fitted = custom ? callSolver(solver, values, weights, pairs) : solveIsotonicRegression(values, weights, pairs);
+  std::vector<double> fitted = solveIsotonicRegression(values, weights, pairs);
+
   // A break of the order by a rounding error is removed by raising the later
   // leaf. Values only rise, and never above the largest one, so the passes
-  // end. A larger break is an error of the solver.
+  // end. A larger break is a fault in the solver.
   double lowest = values[0], highest = values[0];
   for (const double value : values) {
     lowest = std::min(lowest, value);
@@ -342,7 +253,7 @@ std::vector<double> monotoneValues(
       const double excess = fitted[pair.first] - fitted[pair.second];
       if (excess > 0.0) {
         if (excess > allowed) {
-          Rcpp::stop("The solver returned values that break the order on the leaves.");
+          Rcpp::stop("The isotonic regression breaks the order on the leaves.");
         }
         fitted[pair.second] = fitted[pair.first];
         changed = true;
@@ -354,7 +265,7 @@ std::vector<double> monotoneValues(
 }
 
 // [[Rcpp::export]]
-Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+Rcpp::NumericVector relabelValues(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
@@ -371,7 +282,7 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
   const std::vector<std::pair<size_t, size_t>> leafPairs =
     LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
 
-  const std::vector<double> newValue = leafMonotoneValues(value, size, leafRows, leafPairs, solver);
+  const std::vector<double> newValue = leafMonotoneValues(value, size, leafRows, leafPairs);
 
   // Internal nodes keep their value
   Rcpp::NumericVector result = Rcpp::clone(value);

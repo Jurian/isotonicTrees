@@ -161,7 +161,7 @@ test_that("isotonicTree() grows the tree and the trees of the cross-validation w
     set.seed(3)
     fold <- sample(rep_len(1:5, 500))
     at <- sequence$steps$alpha
-    cv <- cvErrors(data$X, y, fold, data$monotone, 5, at, NULL, TRUE, 3, 0.002)
+    cv <- cvErrors(data$X, y, fold, data$monotone, 5, at, TRUE, 3, 0.002)
     total <- numeric(length(at))
     for (v in 1:5) {
       out <- fold == v
@@ -175,7 +175,7 @@ test_that("isotonicTree() grows the tree and the trees of the cross-validation w
       }
     }
     expect_equal(cv$total, total, tolerance = 1e-10)
-    plain <- cvErrors(data$X, y, fold, data$monotone, 5, at, NULL, TRUE)
+    plain <- cvErrors(data$X, y, fold, data$monotone, 5, at, TRUE)
     expect_false(isTRUE(all.equal(plain$total, cv$total)))
   }
 

@@ -30,9 +30,9 @@
  * The trees of a sequence are nested, and the isotonic regression of one
  * step is carried on to the next step, where only a part of it is computed
  * again. Of a classification tree the leaves that reach one half at every
- * class threshold are carried on in the same way. This holds for the
- * built-in solver and for complexities that are passed in increasing order.
- * In every other case a step is computed on its own.
+ * class threshold are carried on in the same way. This holds for complexities
+ * that are passed in increasing order. In every other case a step is computed
+ * on its own.
  */
 class SequenceTree {
 public:
@@ -117,8 +117,6 @@ public:
    *   pruningSequence() of pruning.h returns it.
    * @param stepAlpha The complexities of the steps of the pruning sequence,
    *   in increasing order, as the search for the step of a complexity relies on.
-   * @param solver `NULL` for the built-in solver, or an R function with the
-   *   signature of isotonicRegression().
    * @param direct The version of ICT for a classification tree, as in
    *   ictRoundsClassification(). Not used for a regression tree.
    */
@@ -126,7 +124,6 @@ public:
     const Rcpp::List &tree,
     const Rcpp::NumericVector &pruneAlpha,
     const Rcpp::NumericVector &stepAlpha,
-    const Rcpp::RObject &solver,
     const bool direct);
 
   /**
@@ -174,11 +171,6 @@ private:
    * @brief The complexities of the steps of the pruning sequence.
    */
   Rcpp::NumericVector stepAlpha;
-
-  /**
-   * @brief The solver of the isotonic regression.
-   */
-  Rcpp::RObject solver;
 
   /**
    * @brief The version of ICT for a classification tree.
@@ -233,8 +225,7 @@ private:
   /**
    * @brief The rows of the leaves of the tree that was cut back, in increasing order.
    *
-   * They are those that the members kept from step to step describe. With a
-   * solver written in R nothing is kept and there are none.
+   * They are those that the members kept from step to step describe.
    */
   std::vector<int> stepLeaves;
 
@@ -409,8 +400,6 @@ private:
  * @param minLeafSize The minimum number of samples required in a leaf node, a whole number of at least 1.
  * @param at The complexities at which the trees are cut back. Infinity
  *   selects the last step.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
  *   ictRoundsClassification(). Not used for a regression tree.
  * @param maxDepth The largest depth of a node of the trees, with the root at
@@ -446,7 +435,6 @@ Rcpp::List cvErrors(
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
     const Rcpp::NumericVector &at,
-    const Rcpp::RObject &solver,
     const bool direct,
     const Rcpp::RObject &maxDepth,
     const double minImprovement,
@@ -546,8 +534,6 @@ Rcpp::NumericMatrix leftOutValues(
  *   pruneSequence() returns it.
  * @param stepAlpha The complexities of the steps of the pruning sequence, in
  *   increasing order.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
  *   ictRoundsClassification(). Not used for a regression tree.
  * @return A list with, per step, `leaves`, the number of leaves of the
@@ -557,7 +543,6 @@ Rcpp::List sequenceTable(
     const Rcpp::List &tree,
     const Rcpp::NumericVector &pruneAlpha,
     const Rcpp::NumericVector &stepAlpha,
-    const Rcpp::RObject &solver,
     const bool direct);
 
 /**
@@ -590,8 +575,6 @@ Rcpp::List sequenceTable(
  *   of the leaf of the grown tree that it falls in.
  * @param response Per left-out row its response: the class code counted from
  *   1, or the numeric response of a regression tree.
- * @param solver `NULL` for the built-in solver, or an R function with the
- *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
  *   ictRoundsClassification(). Not used for a regression tree.
  * @return A matrix with one row per left-out row and one column per
@@ -604,7 +587,6 @@ Rcpp::NumericMatrix cvFoldErrors(
     const Rcpp::NumericVector &at,
     const Rcpp::IntegerVector &leafRow,
     const Rcpp::NumericVector &response,
-    const Rcpp::RObject &solver,
     const bool direct);
 
 /**

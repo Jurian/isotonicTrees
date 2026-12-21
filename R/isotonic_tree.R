@@ -528,7 +528,7 @@ ict <- function(tree, method = c("direct", "original")) {
                        "used. The method can be chosen for a classification tree."))
     }
     nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
-    result <- ictRoundsRegression(tree, NULL)
+    result <- ictRoundsRegression(tree)
     nodes$value <- result$value
     # A tree for quantiles has a column per level, kept like the value
     for (column in quantileColumns(tree)) {
@@ -537,7 +537,7 @@ ict <- function(tree, method = c("direct", "original")) {
     }
   } else {
     nodes <- withGrownLabel(tree$nodes)
-    result <- ictRoundsClassification(tree, NULL, method == "direct")
+    result <- ictRoundsClassification(tree, method == "direct")
     nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
   }
 
@@ -700,9 +700,9 @@ relabel <- function(tree) {
       }
       nodes$value <- fitted[[mainQuantileColumn(tree)]]
     } else if (regression) {
-      nodes$value <- relabelValues(tree, NULL)
+      nodes$value <- relabelValues(tree)
     } else {
-      codes <- relabelLabels(tree, NULL)
+      codes <- relabelLabels(tree)
       nodes$label <- factor(tree$classes[codes], levels = tree$classes)
     }
   }
