@@ -140,7 +140,7 @@ test_that("a hint names the one response that decides a tree for the mean", {
   X <- itr.X[c("a", "b")]
   y <- itr.y
   y[17] <- 1e6
-  expect_message(isotonicTree(X, y, prune = "none"), "Row 17 holds 99 percent .* value 1e\\+06.*quantiles = 0.5")
+  expect_message(isotonicTree(X, y, prune = "none"), "Row 17 holds 99 percent .* value 1e\\+06.*quantileOptions\\(0.5, calibrate = \"shift\"\\)")
   expect_no_message(isotonicTree(X, y, quantiles = 0.5, minLeafSize = 10))
   expect_no_message(isotonicTree(X, itr.y, prune = "none"))
 

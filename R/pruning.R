@@ -227,7 +227,10 @@ print.isotonicTreeSequence <- function(x, ...) {
 #' for all nodes: the quantile of the left-out differences at that level. One
 #' number per level keeps the tree monotone without a further step. Where the
 #' leaves differ in spread it widens those with a narrow spread too much and
-#' those with a wide spread too little. `control$prune$coverageByThird` and
+#' those with a wide spread too little. A response that lies very far from the
+#' others makes the standard deviation of its leaf very large, and `"spread"`
+#' can then move the quantiles of that leaf and of others much too far, while
+#' `"shift"` is hardly affected. `control$prune$coverageByThird` and
 #' the print of the tree show how evenly the quantiles hold after either way
 #' of calibrating.
 #'
