@@ -83,64 +83,6 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X);
 Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows);
 
 /**
- * @brief The end of a message about missing values: the number of rows and what to do.
- *
- * @param affected The number of rows with a value that cannot be used.
- * @param nRows The number of rows.
- * @param allMissing Whether all those values are missing. na.omit() keeps infinite values, so it is only advised when this holds.
- * @return Text such as "3 of 209 rows. Remove those rows first, ...".
- */
-std::string affectedRows(const R_xlen_t affected, const R_xlen_t nRows, const bool allMissing);
-
-/**
- * @brief Stop with a clear message when the features cannot be used to grow a tree.
- *
- * Every column must have a name of its own. It
- * must be a numeric, integer or logical vector or a factor, and
- * must be free of missing values. A column of another class, such as a date,
- * is refused, since the tree would treat it as a plain number while new data
- * of that class could not be predicted. The level codes of a factor must lie
- * within its levels. Every tree type calls this function before it reads the
- * data, so the split search can rely on these properties.
- *
- * @param X The feature data.
- */
-void checkFeatures(const Rcpp::DataFrame &X);
-
-/**
- * @brief Check the arguments that every tree type receives for growing a tree.
- *
- * Stops with a clear message unless there is one response per row, at least
- * one row, one value without missing values per column in `monotoneCols`, a
- * minimum leaf size that is a whole number of at least 1, and features that
- * pass checkFeatures(). The response itself is checked by the tree type.
- *
- * @param X The feature data.
- * @param nResponses The number of elements of the response.
- * @param monotoneCols Logical vector indicating which columns are monotone.
- * @param minLeafSize The minimum leaf size as it was passed from R.
- * @return The minimum leaf size as a whole number.
- */
-size_t checkGrowArguments(
-    const Rcpp::DataFrame &X,
-    const R_xlen_t nResponses,
-    const Rcpp::LogicalVector &monotoneCols,
-    const double minLeafSize);
-
-/**
- * @brief Check the rules that stop the growing of a tree early.
- *
- * Stops with a clear message unless the largest depth is `NULL`, a whole
- * number of at least 0 or infinite, and the smallest improvement is a number
- * from 0 to 1.
- *
- * @param maxDepth The largest depth of a node, with the root at depth 0, as it was passed from R. `NULL` and infinity set no limit.
- * @param minImprovement The smallest improvement of a split, as a share of the cost of the root.
- * @return The largest depth as a number, which is infinite when there is no limit.
- */
-double checkStoppingRules(const Rcpp::RObject &maxDepth, const double minImprovement);
-
-/**
  * @brief Describe the features a tree was grown on.
  *
  * The description travels with the tree to the R side, so that the tree knows
@@ -154,5 +96,18 @@ double checkStoppingRules(const Rcpp::RObject &maxDepth, const double minImprove
  *   carry a declared order.
  */
 Rcpp::List featureInfo(const Rcpp::DataFrame &X);
+
+/**
+ * @brief Assemble the object of class `isotonicTree` for a grown tree.
+ *
+ * @param tree The tree.
+ * @param columns The columns of its node table: those of nodeColumns(), followed by those of the tree type.
+ * @param data The data the tree was grown on.
+ * @param settings The settings it was grown with.
+ * @return A list with the type, the node table, the order on the leaves, the
+ *   monotone features, for a classification tree the classes, the features and
+ *   the settings.
+ */
+Rcpp::List treeObject(const Tree &tree, const Rcpp::List &columns, const TrainingData &data, const GrowSettings &settings);
 
 #endif // UTILS_H

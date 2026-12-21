@@ -9,11 +9,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 #include "oblique_split.h"
 #include "nonnegative_least_squares.h"
-#include "classification_tree.h"
-#include "regression_tree.h"
+#include "tree_growing.h"
 
 std::vector<size_t> obliqueColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols) {
   std::vector<size_t> cols;
@@ -80,31 +78,12 @@ Rcpp::List growOblique(
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0) {
 
-  const bool isNumber = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
-  if (!Rf_isFactor(y) && !isNumber) {
-    Rcpp::stop("y must be a factor or a numeric or integer vector.");
-  }
-  const size_t leafSize = checkGrowArguments(X, Rf_xlength(y), monotoneCols, minLeafSize);
-  const double depth = checkStoppingRules(maxDepth, minImprovement);
   if (!R_FINITE(rowsPerFeature) || rowsPerFeature <= 0.0) {
     Rcpp::stop("rowsPerFeature must be a number above 0.");
   }
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement);
+  settings.obliqueRowsPerFeature = rowsPerFeature;
+  const TrainingData data(X, y, monotoneCols);
 
-  std::vector<size_t> rows(X.nrow());
-  std::iota(rows.begin(), rows.end(), 0);
-  const SortedColumns sortedColumns(X, monotoneCols);
-
-  if (isNumber) {
-    return growRegressionTree(X, Rcpp::as<Rcpp::NumericVector>(y), rows, sortedColumns, monotoneCols, leafSize, false,
-                              depth, minImprovement, std::vector<int>(), false, rowsPerFeature);
-  }
-
-  const Rcpp::IntegerVector labels(y);
-  const R_xlen_t missing = Rcpp::sum(Rcpp::is_na(labels));
-  if (missing > 0) {
-    Rcpp::stop("y must not contain missing values. It has them in " + affectedRows(missing, labels.length(), true));
-  }
-  const Rcpp::CharacterVector classes = labels.attr("levels");
-  checkFactorLevels(X, monotoneCols, classes.length());
-  return growClassificationTree(X, labels, rows, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, rowsPerFeature);
+  return growTree(data, data.allRows(), settings);
 }

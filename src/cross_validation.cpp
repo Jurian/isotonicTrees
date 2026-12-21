@@ -25,9 +25,9 @@
 // of the values of the merged leaves are solved again.
 //
 // cvErrors() grows the tree of every fold on the rows of that fold, without a
-// copy of the data and with one sort of the columns for all folds, and passes the tree object from the grower to the pruning
-// sequence, to the walk of the left-out rows and to a SequenceTree, without
-// returning to R in between. It keeps running sums of the errors per step.
+// copy of the data and with one sort of the columns for all folds. It passes
+// the tree object from the grower to the pruning sequence, to the walk of the
+// left-out rows and to a SequenceTree, without returning to R in between. It keeps running sums of the errors per step.
 //
 // sequenceTable() describes the monotone tree of every step of the sequence
 // of the tree that was grown on all rows, for the table of selectTree().
@@ -42,8 +42,7 @@
 #include <vector>
 #include "cross_validation.h"
 #include "node_table.h"
-#include "classification_tree.h"
-#include "regression_tree.h"
+#include "tree_growing.h"
 #include "prediction.h"
 #include "pruning.h"
 #include "relabel.h"
@@ -522,25 +521,24 @@ Rcpp::List cvErrors(
     const bool keepTrees = false,
     const double obliqueRowsPerFeature = 0.0) {
 
-  const bool regression = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
-  if (!Rf_isFactor(y) && !regression) {
-    Rcpp::stop("y must be a factor or a numeric or integer vector.");
-  }
-  const size_t leafSize = checkGrowArguments(X, Rf_xlength(y), monotoneCols, minLeafSize);
-  const double depth = checkStoppingRules(maxDepth, minImprovement);
-  const std::vector<int> percents = quantilesPercents(quantiles);
-  if (!percents.empty() && !regression) {
-    Rcpp::stop("quantiles needs a numeric response.");
-  }
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion);
   if (!R_FINITE(obliqueRowsPerFeature) || obliqueRowsPerFeature < 0.0) {
     Rcpp::stop("obliqueRowsPerFeature must be a number of at least 0.");
   }
+  settings.obliqueRowsPerFeature = obliqueRowsPerFeature;
+  const std::vector<int> &percents = settings.percents;
   if (obliqueRowsPerFeature > 0.0 && !percents.empty()) {
     Rcpp::stop("Trees for quantiles have no oblique splits.");
   }
-  const bool pinballSplits = pinballCriterion(criterion, percents);
-  const R_xlen_t nRows = X.nrow();
 
+  // The columns are sorted once, for the trees of all folds
+  const TrainingData data(X, y, monotoneCols);
+  const bool regression = data.regression;
+  if (!percents.empty() && !regression) {
+    Rcpp::stop("quantiles needs a numeric response.");
+  }
+
+  const R_xlen_t nRows = X.nrow();
   if (fold.length() != nRows) {
     Rcpp::stop("fold must have one element per row of X.");
   }
@@ -550,33 +548,15 @@ Rcpp::List cvErrors(
     nFolds = std::max(nFolds, part);
   }
 
-  // The response: class codes, or numbers with the range that the squared
-  // errors are measured against
-  Rcpp::IntegerVector labels;
-  Rcpp::NumericVector response;
+  // The range of a numeric response, which its errors are measured against
+  const Rcpp::NumericVector &response = data.response;
+  const Rcpp::IntegerVector &labels = data.labels;
   double scale = 1.0;
   if (regression) {
-    response = Rcpp::as<Rcpp::NumericVector>(y);
-    double lowest = response[0];
-    double highest = lowest;
-    for (const double value : response) {
-      if (!R_FINITE(value)) Rcpp::stop("y must not contain missing or infinite values.");
-      lowest = std::min(lowest, value);
-      highest = std::max(highest, value);
-    }
-    if (highest > lowest) scale = highest - lowest;
+    const auto range = std::minmax_element(response.begin(), response.end());
+    if (*range.second > *range.first) scale = *range.second - *range.first;
     if (!R_FINITE(scale)) Rcpp::stop("The values of y lie too far apart to compute their squared error.");
-  } else {
-    labels = Rcpp::IntegerVector(y);
-    if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
-      Rcpp::stop("y must not contain missing values.");
-    }
-    const Rcpp::CharacterVector classes = labels.attr("levels");
-    checkFactorLevels(X, monotoneCols, classes.length());
   }
-
-  // The columns are sorted once, for the trees of all folds
-  const SortedColumns sortedColumns(X, monotoneCols);
 
   // Per step the sum of the errors, and their mean and sum of squared
   // deviations from the mean over the rows seen so far
@@ -612,10 +592,7 @@ Rcpp::List cvErrors(
 
     // The tree object goes from the grower to the pruning sequence and to
     // the walk of the left-out rows, which fall in one leaf of the grown tree
-    const Rcpp::List tree = regression
-      ? growRegressionTree(X, response, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, percents, pinballSplits,
-                           obliqueRowsPerFeature)
-      : growClassificationTree(X, labels, in, sortedColumns, monotoneCols, leafSize, false, depth, minImprovement, obliqueRowsPerFeature);
+    const Rcpp::List tree = growTree(data, in, settings);
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 
@@ -925,11 +902,8 @@ Rcpp::List growOnRows(
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize) {
 
-  const bool isNumber = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
-  if (!Rf_isFactor(y) && !isNumber) {
-    Rcpp::stop("y must be a factor or a numeric or integer vector.");
-  }
-  const size_t leafSize = checkGrowArguments(X, Rf_xlength(y), monotoneCols, minLeafSize);
+  const GrowSettings settings = readSettings(minLeafSize);
+  const TrainingData data(X, y, monotoneCols);
 
   if (rows.length() < 1) {
     Rcpp::stop("rows must hold at least one row.");
@@ -944,16 +918,5 @@ Rcpp::List growOnRows(
     previous = row;
   }
 
-  const SortedColumns sortedColumns(X, monotoneCols);
-
-  if (isNumber) {
-    return growRegressionTree(X, Rcpp::as<Rcpp::NumericVector>(y), index, sortedColumns, monotoneCols, leafSize, false);
-  }
-  const Rcpp::IntegerVector labels(y);
-  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(labels)))) {
-    Rcpp::stop("y must not contain missing values.");
-  }
-  const Rcpp::CharacterVector classes = labels.attr("levels");
-  checkFactorLevels(X, monotoneCols, classes.length());
-  return growClassificationTree(X, labels, index, sortedColumns, monotoneCols, leafSize, false);
+  return growTree(data, index, settings);
 }

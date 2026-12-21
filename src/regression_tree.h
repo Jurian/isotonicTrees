@@ -5,17 +5,11 @@
 // of squares of the response as the summary of a set of rows, RegressionNode,
 // which adds the mean and the sum of squared errors to a node, and the
 // functions that grow the tree. The implementation is in regression_tree.cpp.
-// The header builds on the shared structures in class_defs.h, the split
-// search in split_logic.h, the helpers in utils.h and the order on the leaves
-// in leaf_order.h.
 
 #ifndef REGRESSION_TREE_H
 #define REGRESSION_TREE_H
 
 #include "class_defs.h"
-#include "split_logic.h"
-#include "utils.h"
-#include "leaf_order.h"
 
 /**
  * @brief Environment for growing a regression tree.
@@ -30,43 +24,24 @@
  * the same meaning for every scale of the response, and it keeps the sums of
  * squares small, which limits rounding. The mean and the sum of squared
  * errors that a node reports are computed from the response as it was given.
+ *
+ * With GrowSettings::pinballSplits the cost of a set of rows is the pinball
+ * loss of the standardized response around its quantiles, per row and
+ * averaged over the levels. The summary of a set of rows then describes its
+ * histogram over the distinct responses of the node that is searched, which
+ * prepareNode() lists: per distinct response the number of rows and their sum.
+ * With K distinct responses it holds 2K + 2 numbers. The first K are a Fenwick
+ * tree of the numbers of rows, and the next K a Fenwick tree of the sums:
+ * element i, counted from 1, holds the total over the i & -i distinct
+ * responses that end at the i-th. The last two numbers are the number of rows
+ * and the sum of the whole set. Adding or removing a row touches about log K
+ * elements, and a quantile and the loss around it follow from one walk down
+ * the tree, in about log K steps. Every element is a sum over a fixed range of
+ * the histogram, so the summary of two disjoint sets is the element-wise sum
+ * of their summaries, as the split search requires.
  */
 class RegressionEnv : public Env<REALSXP> {
 public:
-  /**
-   * @brief The response as it was given, one value per row.
-   */
-  const Rcpp::NumericVector &response;
-
-  /**
-   * @brief The levels of the quantiles that the nodes report, in hundredths and in increasing order. Empty for the mean.
-   *
-   * The grower sets them.
-   */
-  std::vector<int> percents;
-
-  /**
-   * @brief Whether the split search works on the pinball loss. The grower sets it.
-   *
-   * The cost of a set of rows is then the pinball loss of the standardized
-   * response around its quantiles, per row and averaged over the levels of
-   * `percents`.
-   *
-   * The summary of a set of rows describes its histogram over the distinct
-   * responses of the node that is searched, which prepareNode() lists: per
-   * distinct response the number of rows and their sum. With K distinct
-   * responses it holds 2K + 2 numbers. The first K are a Fenwick tree of the
-   * numbers of rows, and the next K a Fenwick tree of the sums: element i,
-   * counted from 1, holds the total over the i & -i distinct responses that
-   * end at the i-th. The last two numbers are the number of rows and the sum
-   * of the whole set. Adding or removing a row touches about log K elements,
-   * and a quantile and the loss around it follow from one walk down the
-   * tree, in about log K steps. Every element is a sum over a fixed range of
-   * the histogram, so the summary of two disjoint sets is the element-wise
-   * sum of their summaries, as the split search requires.
-   */
-  bool pinballSplits = false;
-
   /**
    * @brief With the pinball loss: the largest power of two up to the number of distinct responses of the node, where the walk down a Fenwick tree starts.
    */
@@ -88,13 +63,12 @@ public:
    * @brief Prepares the split search of a node.
    *
    * With the pinball loss it lists the distinct responses of the node and the
-   * position of every row among them, which the summaries refer to. It must
-   * be called before the cost of rows of the node is asked for. With the
+   * position of every row among them, which the summaries refer to. With the
    * squared error it does nothing.
    *
    * @param bucket The row indices of the node.
    */
-  void prepareNode(const std::vector<size_t> &bucket);
+  void prepareNode(const std::vector<size_t> &bucket) override;
 
   /**
    * @brief With the pinball loss: the position in `distinct` of the lower sample quantile of a set of rows.
@@ -113,7 +87,7 @@ public:
    * @brief Calculates the quantiles of a given bucket and the pinball loss around them.
    *
    * @param bucket The row indices of the bucket.
-   * @param quantiles Receives the lower sample quantile of the response at every level of `percents` (lowerQuantile() of isotonic_quantiles.h).
+   * @param quantiles Receives the lower sample quantile of the response at every level of the settings (lowerQuantile() of isotonic_quantiles.h).
    * @return The total pinball loss around those quantiles, averaged over the levels.
    */
   double quantileStats(const std::vector<size_t> &bucket, std::vector<double> &quantiles) const;
@@ -121,22 +95,21 @@ public:
   /**
    * @brief Constructs the environment of a regression tree.
    *
-   * @param X The DataFrame representing the feature matrix.
+   * @param data The data that the tree is grown on, with a numeric response. The statistics of a node are computed from that response.
    * @param standardized The response with mean 0 and standard deviation 1, used by the split search.
-   * @param response The response as it was given, used for the statistics of a node.
-   * @param sortedColumns The sorted orderings of the columns of `X`.
-   * @param monotoneCols Logical vector indicating which columns are monotonic.
-   * @param minLeafSize The minimum number of samples required to form a leaf.
-   * @param verbose Whether progress is printed to the console.
+   * @param settings The settings that the tree is grown with.
    */
-  RegressionEnv(
-    const Rcpp::DataFrame &X,
-    const Rcpp::NumericVector &standardized,
-    const Rcpp::NumericVector &response,
-    const SortedColumns &sortedColumns,
-    const Rcpp::LogicalVector &monotoneCols,
-    const size_t minLeafSize,
-    const bool verbose);
+  RegressionEnv(const TrainingData &data, const Rcpp::NumericVector &standardized, const GrowSettings &settings);
+
+  /**
+   * @brief Creates a RegressionNode.
+   *
+   * @param parent Pointer to the parent node, or a null pointer for the root.
+   * @param featureSpaces The feature space of the node.
+   * @param bucket The row indices that belong to the node.
+   * @return The new node.
+   */
+  Node* createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const override;
 
   /**
    * @brief Returns the summary of an empty set of rows: three zeros.
@@ -144,7 +117,7 @@ public:
    * The summary of a set of rows in a regression tree holds the number of
    * rows, the sum and the sum of squares of the standardized response. With
    * the pinball loss it describes the histogram over `distinct`, see
-   * `pinballSplits`.
+   * the description of this class.
    *
    * @return A vector with three zeros, or with two zeros per distinct response and two more.
    */
@@ -217,17 +190,16 @@ public:
    */
   double levelKey(const std::vector<double> &summary) const override;
 
+private:
   /**
-   * @brief Calculates the mean and the sum of squared errors of a given bucket.
+   * @brief Adds a row to a summary or removes it.
    *
-   * Both are computed from the response as it was given.
-   *
-   * @param bucket A vector of size_t representing the indices of the samples in the bucket.
-   * @return A map with keys "value" and "sse" containing the mean of the response and the sum of squared deviations from that mean, respectively.
+   * @param summary The summary to update.
+   * @param row The index of the row.
+   * @param sign 1 to add the row and -1 to remove it.
    */
-  std::map<std::string, double> calculateNodeStats(const std::vector<size_t> &bucket) const override;
+  void updateSummary(std::vector<double> &summary, const size_t row, const double sign) const;
 };
-
 
 /**
  * @brief Represents a node in a regression tree.
@@ -256,7 +228,7 @@ public:
    * In a tree for quantiles it holds the total pinball loss around the
    * quantiles, averaged over the levels.
    */
-  double sse;
+  double error;
 
   /**
    * @brief Constructor for regression nodes.
@@ -266,23 +238,14 @@ public:
    * @param parent Pointer to the parent node, or a null pointer for the root.
    * @param featureSpaces The feature space of this node.
    * @param bucket The row indices that belong to this node.
+   * @param env The environment of the tree.
    */
-  RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket);
+  RegressionNode(
+    Node* parent,
+    std::vector<FeatureSpace> &featureSpaces,
+    const std::vector<size_t> &bucket,
+    const RegressionEnv &env);
 };
-
-/**
- * @brief Builds a regression tree recursively.
- *
- * This function searches for the best split of a node, creates the two children
- * and calls itself on each of them. A node without an improving split becomes a leaf.
- *
- * @param tree Pointer to the Tree object.
- * @param parent Pointer to the node to split.
- * @param subIndex The row indices that belong to the node.
- * @param depth The depth of the node, with the root at depth 0. A node at the largest depth of the environment becomes a leaf.
- */
-void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth);
-
 
 /**
  * @brief Grows a regression tree from the given data.
@@ -291,10 +254,6 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
  * object of class `isotonicTree`: a list with the type, the node table, the
  * order on the leaves, the monotone features, the features and the settings.
  * The R documentation lives above the definition in regression_tree.cpp.
- *
- * The arguments are validated before any node is created: the response must
- * be a numeric or integer vector of finite values, and the other arguments
- * must pass checkGrowArguments() (utils.h).
  *
  * @param X A DataFrame containing the feature data. Each column represents a feature.
  * @param y The response, a numeric or integer vector. The length of this vector should match the number of rows in `X`.
@@ -322,45 +281,18 @@ Rcpp::List regressionTree(
 /**
  * @brief Grows a regression tree on some of the rows of the data.
  *
- * The part of regressionTree() that follows the validation of its arguments.
- * The root of the tree holds the given rows, and the other rows of the data
- * take no part: the response is standardized over the given rows only. The
- * columns are sorted over all rows of the data, once for all trees that are
- * grown on rows of the same data, and a node orders its own
- * rows by their position in that order, in which rows with the same value
- * keep the sequence of the data. The tree is therefore the one that
- * regressionTree() grows on a data frame with only the given rows, in the
- * same sequence.
+ * The response is standardized over the given rows only, so the other rows
+ * take no part in any way.
  *
- * Stops when the response of one of the given rows is missing or infinite.
+ * A tree for quantiles has one column per level and the column `loss` in the
+ * place of `sse`, and the elements `quantiles` and `training`
+ * (quantile_tree.h). The rows that are not given have no leaf there.
  *
- * @param X A DataFrame containing the feature data, which has passed checkGrowArguments() (utils.h).
- * @param response The response, one value per row of `X`.
- * @param rows The rows of `X` to grow the tree on, counted from 0 and in increasing order. At least one row.
- * @param sortedColumns The sorted orderings of the columns of `X`, computed with the same `monotoneCols`.
- * @param monotoneCols A LogicalVector indicating monotone constraints for each column in `X`.
- * @param minLeafSize The minimum number of samples required in a leaf node.
- * @param verbose Whether the splits and leaves are printed while the tree is grown.
- * @param maxDepth The largest depth of a node, with the root at depth 0, which has passed checkStoppingRules() (utils.h). Infinite for no limit.
- * @param minImprovement The smallest improvement of a split as a share of the cost of the root, which has passed checkStoppingRules(). The root is the node of the given rows.
- * @param percents The levels of the quantiles that the nodes report, in hundredths and in increasing order, or no levels for the mean. A tree for quantiles has one column per level and the column `loss` in the place of `sse`, and the elements `quantiles` and `training` (quantile_tree.h); the rows that are not given have no leaf there.
- * @param pinballSplits Whether the splits are chosen on the pinball loss averaged over the levels, which needs at least one level. The settings of the tree then hold the element `criterion`.
- * @param obliqueRowsPerFeature The number of rows per feature that a node needs for an oblique split, or 0 for a tree without oblique splits.
+ * @param data The data, with a numeric response.
+ * @param rows The rows of the root, counted from 0 and in increasing order. At least one row.
+ * @param settings The settings of the tree.
  * @return A list of class `isotonicTree`.
  */
-Rcpp::List growRegressionTree(
-    const Rcpp::DataFrame &X,
-    const Rcpp::NumericVector &response,
-    const std::vector<size_t> &rows,
-    const SortedColumns &sortedColumns,
-    const Rcpp::LogicalVector &monotoneCols,
-    const size_t minLeafSize,
-    const bool verbose,
-    const double maxDepth = R_PosInf,
-    const double minImprovement = 0.0,
-    const std::vector<int> &percents = std::vector<int>(),
-    const bool pinballSplits = false,
-    const double obliqueRowsPerFeature = 0.0
-);
+Rcpp::List growRegressionTree(const TrainingData &data, const std::vector<size_t> &rows, const GrowSettings &settings);
 
 #endif // REGRESSION_TREE_H

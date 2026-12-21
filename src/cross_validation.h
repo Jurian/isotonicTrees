@@ -387,8 +387,8 @@ private:
  * @brief Compute the cross-validated errors of every step of a pruning sequence.
  *
  * The rows of the data are divided into parts by `fold`. For every part a
- * tree is grown on the rows of the other parts, with growClassificationTree()
- * or growRegressionTree(), and its pruning sequence is computed. The left-out
+ * tree is grown on the rows of the other parts, with growTree()
+ * (tree_growing.h), and its pruning sequence is computed. The left-out
  * rows go down that tree once. For every complexity in `at` the tree is cut
  * back and made monotone by a SequenceTree, and the error of every left-out
  * row is the error of the leaf that its leaf of the grown tree is or was
@@ -615,8 +615,7 @@ Rcpp::NumericMatrix cvFoldErrors(
 /**
  * @brief Grow a tree on some of the rows of the data.
  *
- * Gives the R side access to growClassificationTree() and
- * growRegressionTree(), which grow the tree of a fold from the rows of that
+ * Gives the R side access to growTree(), which grows the tree of a fold from the rows of that
  * fold. The tests use it to compare such a tree with the tree grown on a data
  * frame that holds only those rows.
  *

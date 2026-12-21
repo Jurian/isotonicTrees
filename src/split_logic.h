@@ -65,7 +65,7 @@
 template <int RTYPE>
 std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
-  const std::vector<size_t> &ordering = env->sortedColumns.columnOrderings[i];
+  const std::vector<size_t> &ordering = env->data.sortedColumns.columnOrderings[i];
   const size_t n = subIndex.size();
   const size_t total = ordering.size();
 
@@ -77,7 +77,7 @@ std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::vector<size_t
   // which takes one pass over all rows of the data. The ranks are distinct, so
   // both ways give the same order.
   if (static_cast<double>(n) * (std::log2(static_cast<double>(n) + 1.0) + 1.0) < static_cast<double>(total)) {
-    const std::vector<size_t> &ranks = env->sortedColumns.columnRanks[i];
+    const std::vector<size_t> &ranks = env->data.sortedColumns.columnRanks[i];
     ordered.assign(subIndex.begin(), subIndex.end());
     std::sort(ordered.begin(), ordered.end(), [&ranks](const size_t a, const size_t b) { return ranks[a] < ranks[b]; });
     return ordered;
@@ -145,7 +145,7 @@ std::optional<SplitPoint> splitSortedRows(
 
     // A split lies between two neighbouring rows with different values
     if (valueAt(j) < valueAt(j + 1) && (minGap == 0.0 || valueAt(j + 1) - valueAt(j) > minGap) &&
-        lowerSize >= env->minLeafSize && upperSize >= env->minLeafSize) {
+        lowerSize >= env->settings.minLeafSize && upperSize >= env->settings.minLeafSize) {
 
       const double c1 = env->costOfSummary(lower);
       const double c2 = env->costOfSummary(upper);
@@ -212,7 +212,7 @@ template <int RTYPE>
 std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
-  const Rcpp::LogicalVector &x = env->X[i];
+  const Rcpp::LogicalVector &x = env->data.X[i];
 
   // FALSE orders below TRUE, so the FALSE rows form the lower bucket
   std::vector<size_t> lower, upper;
@@ -226,7 +226,7 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::v
     }
   }
 
-  if (lower.size() < env->minLeafSize || upper.size() < env->minLeafSize) return std::nullopt;
+  if (lower.size() < env->settings.minLeafSize || upper.size() < env->settings.minLeafSize) return std::nullopt;
 
   const double c1 = env->computeCost(lower);
   const double c2 = env->computeCost(upper);
@@ -248,7 +248,7 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::v
  * order, each at the cost of an update of the summary. The left side of the
  * returned split holds at most half of the present levels, and a level that
  * is absent from the node goes to the right. Trying every subset needs fewer
- * than 64 present levels, which classificationTree() checks before the tree
+ * than 64 present levels, which TrainingData checks before the tree
  * is grown.
  *
  * @param env Pointer to the environment containing the data and configuration.
@@ -260,7 +260,7 @@ template <int RTYPE>
 std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
-  const Rcpp::IntegerVector &x = env->X[i];
+  const Rcpp::IntegerVector &x = env->data.X[i];
   const Rcpp::CharacterVector levels = x.attr("levels");
   const size_t nLevels = levels.length();
 
@@ -319,7 +319,7 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
       for (size_t c = 0; c < nSummary; c++) leftCounts[c] -= levelCounts[level][c];
     }
 
-    if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
+    if (leftSize >= env->settings.minLeafSize && n - leftSize >= env->settings.minLeafSize) {
       const double cost = splitCost(leftCounts, leftSize);
       if (bestLeft.empty() || cost < bestCost * (1.0 - env->tieMargin())) {
         bestCost = cost;
@@ -349,8 +349,8 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
     // level stays on the right, so that a subset and its complement are not
     // both tried. The subsets of the other levels are visited in Gray-code
     // order, in which each step moves one level from one side to the other.
-    // The subsets are counted with a 64-bit number, which classificationTree()
-    // guarantees by refusing a factor with 64 or more levels before growing.
+    // The subsets are counted with a 64-bit number, which TrainingData
+    // guarantees by refusing a factor with 64 or more levels.
     const uint64_t nSubsets = (static_cast<uint64_t>(1) << (m - 1)) - 1;
 
     for (uint64_t step = 1; step <= nSubsets; step++) {
@@ -407,17 +407,17 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
  */
 template<int RTYPE>
 std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
-  const SEXP column = env->X[i];
+  const SEXP column = env->data.X[i];
   switch (TYPEOF(column)) {
   case REALSXP:
     return splitColumnOrdered(env, subIndex, i, Rcpp::NumericVector(column), SplitPoint::Type::REAL);
   case INTSXP:
-    if (Rf_isFactor(column) && !env->monotoneCols[i]) return splitColumnFactor(env, subIndex, i);
+    if (Rf_isFactor(column) && !env->data.monotoneCols[i]) return splitColumnFactor(env, subIndex, i);
     return splitColumnOrdered(env, subIndex, i, Rcpp::IntegerVector(column), SplitPoint::Type::INTEGER);
   case LGLSXP:
     return splitColumnLogical(env, subIndex, i);
   default:
-    // checkFeatures() refuses such a column before the tree is grown
+    // TrainingData refuses such a column before the tree is grown
     Rcpp::stop("A feature must be numeric, integer, logical or a factor.");
   }
 }
@@ -430,7 +430,7 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<s
  * weights the sum never decreases when one of the features increases. For a
  * classification tree the response is the number of the class. Only the
  * columns of Env::obliqueCols that vary and are finite over the node take
- * part, and the node needs Env::obliqueRowsPerFeature rows for each of them.
+ * part, and the node needs GrowSettings::obliqueRowsPerFeature rows for each of them.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex The row indices that belong to the node.
@@ -445,14 +445,14 @@ std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<
   std::vector<size_t> cols;
   std::vector<std::vector<double>> values;
   for (const size_t i : env->obliqueCols) {
-    std::vector<double> column = numbersOf(env->X[i], subIndex);
+    std::vector<double> column = numbersOf(env->data.X[i], subIndex);
     const auto range = std::minmax_element(column.begin(), column.end());
     if (*range.first < *range.second && std::isfinite(*range.first) && std::isfinite(*range.second)) {
       cols.push_back(i);
       values.push_back(std::move(column));
     }
   }
-  if (cols.size() < 2 || static_cast<double>(n) < env->obliqueRowsPerFeature * static_cast<double>(cols.size())) {
+  if (cols.size() < 2 || static_cast<double>(n) < env->settings.obliqueRowsPerFeature * static_cast<double>(cols.size())) {
     return std::nullopt;
   }
 
@@ -508,7 +508,7 @@ std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<
  * @brief Finds the best split across all columns for a given subset of data.
  *
  * This function evaluates potential splits for each column and returns the best split point across all columns.
- * When Env::obliqueRowsPerFeature is above zero, an oblique split competes with them.
+ * When GrowSettings::obliqueRowsPerFeature is above zero, an oblique split competes with them.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex A vector of indices representing the subset of data to consider for splitting.
@@ -525,7 +525,7 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
   const double nodeCost = env->computeCost(subIndex);
 
   if (nodeCost > margin) {
-    for (int i = 0; i < env->X.ncol(); i++) {
+    for (int i = 0; i < env->data.X.ncol(); i++) {
       std::optional<SplitPoint> splitPoint = splitColumn(env, subIndex, i);
 
       if (splitPoint.has_value()) {
@@ -539,7 +539,7 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
 
     // An oblique split must be better by more than rounding can explain, so
     // that a split on one column is kept when the two divide the rows alike
-    if (env->obliqueRowsPerFeature > 0.0) {
+    if (env->settings.obliqueRowsPerFeature > 0.0) {
       std::optional<SplitPoint> oblique = splitOblique(env, subIndex);
       if (oblique.has_value() &&
           (!bestSplitPoint.has_value() || oblique->cost < bestSplitPoint->cost * (1.0 - 1e-9) - margin)) {
@@ -558,7 +558,7 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
     }
   }
 
-  if (env->verbose) {
+  if (env->settings.verbose) {
     if (bestSplitPoint.has_value()) {
       Rcpp::Rcout << "Best split for subset size " << subIndex.size();
       if (bestSplitPoint->type == SplitPoint::Type::OBLIQUE) {
@@ -570,7 +570,7 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
             << ", right size: " << bestSplitPoint->bucket2.size()
             << ", cost: " << bestSplitPoint->cost << std::endl;
     } else {
-      Rcpp::Rcout << "No improving split found with minimum leaf size " << env->minLeafSize << std::endl;
+      Rcpp::Rcout << "No improving split found with minimum leaf size " << env->settings.minLeafSize << std::endl;
     }
   }
 

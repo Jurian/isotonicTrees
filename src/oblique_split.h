@@ -64,8 +64,7 @@ double obliqueScore(const std::vector<double> &weights, const std::vector<double
 /**
  * @brief Grows a tree that may split on a weighted sum of features.
  *
- * Gives the R side access to growClassificationTree() and
- * growRegressionTree() with oblique splits. It is not exported from the
+ * Gives the R side access to growTree() with oblique splits. It is not exported from the
  * package: such a tree can be printed and can predict, and it cannot be made
  * monotone or pruned yet.
  *

@@ -8,15 +8,13 @@
 // and the bounds of every feature, with node numbers counted from 1 for the R
 // side. A tree type adds its own columns to that list and passes it to
 // asDataFrame(), which sets the data frame attributes. featureInfo() describes
-// the type and the factor levels of every feature, so that the tree object on
-// the R side carries them. printFeatureSpace() prints the bounds of a node for
-// the verbose output.
+// the type and the factor levels of every feature. treeObject() assembles the
+// tree object of the R side from all of these. printFeatureSpace() prints the
+// bounds of a node for the verbose output.
 
-#include <climits>
-#include <cmath>
-#include <set>
 #include <string>
 #include "utils.h"
+#include "leaf_order.h"
 
 void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames) {
   for (int i = 0; i < colNames.length(); i++) {
@@ -53,6 +51,7 @@ void childFeatureSpaces(
   left[split.colIndex].max = split.splitValue;
   right[split.colIndex].min = split.splitValue;
 }
+
 Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
 
   const size_t n = tree->nodes.size();
@@ -160,121 +159,6 @@ Rcpp::List asDataFrame(Rcpp::List columns, const size_t nRows) {
   return columns;
 }
 
-std::string affectedRows(const R_xlen_t affected, const R_xlen_t nRows, const bool allMissing) {
-  const std::string rows = std::to_string(affected) + " of " + std::to_string(nRows) + " rows. ";
-  if (!allMissing) return rows + "Remove or correct those rows first.";
-  return rows + "Remove those rows first, for example with na.omit() on a data frame that holds both the features and the response.";
-}
-
-void checkFeatures(const Rcpp::DataFrame &X) {
-
-  const R_xlen_t nFeatures = X.ncol();
-  if (nFeatures == 0) return;
-  const Rcpp::CharacterVector colNames = X.names();
-
-  // The node table and the prediction find a feature by its name
-  std::set<std::string> seen;
-  for (R_xlen_t i = 0; i < nFeatures; i++) {
-    const std::string name = Rcpp::as<std::string>(colNames[i]);
-    if (!seen.insert(name).second) {
-      Rcpp::stop("Every feature needs a name of its own, but '" + name + "' occurs more than once.");
-    }
-  }
-
-  for (R_xlen_t i = 0; i < nFeatures; i++) {
-    const SEXP column = X[i];
-    const std::string name = "Feature '" + Rcpp::as<std::string>(colNames[i]) + "'";
-    const int type = TYPEOF(column);
-    const bool isFactor = Rf_isFactor(column);
-
-    if (type != REALSXP && type != INTSXP && type != LGLSXP) {
-      Rcpp::stop(name + " must be numeric, integer, logical or a factor. Convert a character column with factor().");
-    }
-    if (!isFactor && Rf_isObject(column)) {
-      Rcpp::stop(name + " has a class that is not supported, such as a date. Convert it with as.numeric().");
-    }
-
-    const R_xlen_t n = Rf_xlength(column);
-    R_xlen_t missing = 0;
-
-    if (type == REALSXP) {
-      const double* values = REAL(column);
-      for (R_xlen_t row = 0; row < n; row++) {
-        if (ISNAN(values[row])) missing++;
-      }
-    } else if (type == INTSXP) {
-      const int* values = INTEGER(column);
-      const int nLevels = isFactor ? Rf_length(Rf_getAttrib(column, R_LevelsSymbol)) : 0;
-      for (R_xlen_t row = 0; row < n; row++) {
-        if (values[row] == NA_INTEGER) {
-          missing++;
-        } else if (isFactor && (values[row] < 1 || values[row] > nLevels)) {
-          Rcpp::stop(name + " is a factor with a level code outside its levels.");
-        }
-      }
-    } else {
-      const int* values = LOGICAL(column);
-      for (R_xlen_t row = 0; row < n; row++) {
-        if (values[row] == NA_LOGICAL) missing++;
-      }
-    }
-
-    if (missing > 0) {
-      Rcpp::stop(name + " has missing values, which are not supported, in " + affectedRows(missing, n, true));
-    }
-  }
-}
-
-size_t checkGrowArguments(
-    const Rcpp::DataFrame &X,
-    const R_xlen_t nResponses,
-    const Rcpp::LogicalVector &monotoneCols,
-    const double minLeafSize) {
-
-  if (nResponses != X.nrow()) {
-    Rcpp::stop("y must have one element per row of X.");
-  }
-  if (X.nrow() < 1) {
-    Rcpp::stop("X must have at least one row.");
-  }
-  if (monotoneCols.length() != X.ncol()) {
-    Rcpp::stop("monotoneCols must have one element per column of X.");
-  }
-  if (Rcpp::is_true(Rcpp::any(Rcpp::is_na(monotoneCols)))) {
-    Rcpp::stop("monotoneCols must not contain missing values.");
-  }
-  if (!R_FINITE(minLeafSize) || minLeafSize < 1 || minLeafSize > INT_MAX ||
-      minLeafSize != std::floor(minLeafSize)) {
-    Rcpp::stop("minLeafSize must be a whole number of at least 1.");
-  }
-
-  checkFeatures(X);
-
-  return static_cast<size_t>(minLeafSize);
-}
-
-double checkStoppingRules(const Rcpp::RObject &maxDepth, const double minImprovement) {
-
-  // NULL and infinity set no limit
-  double depth = R_PosInf;
-  if (!maxDepth.isNULL()) {
-    const bool isNumber = (TYPEOF(maxDepth) == REALSXP || TYPEOF(maxDepth) == INTSXP) &&
-      !Rf_isObject(maxDepth) && Rf_xlength(maxDepth) == 1;
-    depth = isNumber ? Rcpp::as<double>(maxDepth) : NA_REAL;
-
-    const bool whole = R_FINITE(depth) && depth == std::floor(depth);
-    if (ISNAN(depth) || depth < 0 || (!whole && depth != R_PosInf)) {
-      Rcpp::stop("maxDepth must be NULL, a whole number of at least 0, or Inf.");
-    }
-  }
-
-  if (!R_FINITE(minImprovement) || minImprovement < 0 || minImprovement > 1) {
-    Rcpp::stop("minImprovement must be a number from 0 to 1.");
-  }
-
-  return depth;
-}
-
 Rcpp::List featureInfo(const Rcpp::DataFrame &X) {
 
   const size_t nFeatures = X.ncol();
@@ -303,4 +187,33 @@ Rcpp::List featureInfo(const Rcpp::DataFrame &X) {
 
   features.names() = X.names();
   return features;
+}
+
+Rcpp::List treeObject(const Tree &tree, const Rcpp::List &columns, const TrainingData &data, const GrowSettings &settings) {
+
+  const Rcpp::List nodes = asDataFrame(columns, tree.nodes.size());
+  const Rcpp::List features = featureInfo(data.X);
+
+  Rcpp::LogicalVector monotone = Rcpp::clone(data.monotoneCols);
+  monotone.names() = data.X.names();
+
+  Rcpp::List control = Rcpp::List::create(
+    Rcpp::Named("minLeafSize") = static_cast<int>(settings.minLeafSize),
+    Rcpp::Named("maxDepth") = settings.maxDepth,
+    Rcpp::Named("minImprovement") = settings.minImprovement
+  );
+  // Kept so that the trees of a cross-validation are grown the same way
+  if (settings.obliqueRowsPerFeature > 0.0) control["obliqueRowsPerFeature"] = settings.obliqueRowsPerFeature;
+  if (settings.pinballSplits) control["criterion"] = "pinball";
+
+  Rcpp::List result;
+  result["type"] = data.regression ? "regression" : "classification";
+  result["nodes"] = nodes;
+  result["leafOrder"] = leafOrderFrame(nodes, features, data.monotoneCols);
+  result["monotone"] = monotone;
+  if (!data.regression) result["classes"] = data.classes;
+  result["features"] = features;
+  result["control"] = control;
+  result.attr("class") = "isotonicTree";
+  return result;
 }

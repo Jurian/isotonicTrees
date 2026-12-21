@@ -40,6 +40,7 @@
  *         precedes `upper`.
  */
 Rcpp::List leafOrderFrame(const Rcpp::List &nodes, const Rcpp::List &features, const Rcpp::LogicalVector &monotoneCols);
+
 /**
  * @brief Compute the order on the current leaves of a tree object.
  *

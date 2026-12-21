@@ -6,28 +6,15 @@
 // loss as well, for which RegressionEnv keeps the histogram of the response
 // of a set of rows in two Fenwick trees as its summary.
 //
-// The exported function regressionTree() validates its arguments and passes
-// all rows of the data to growRegressionTree(), which makes a standardized
-// copy of the response for the split search, wraps the data and parameters in
-// a RegressionEnv and creates the root node from the rows it is given. The
-// cross-validation (cross_validation.h) calls it with the rows of a fold.
-// buildRegressionTree() then splits nodes recursively: it asks
-// findBestSplit() (split_logic.h) for the best improving split, derives the
-// feature spaces of the two children and recurses into them. A node without
-// an improving split becomes a leaf. Every RegressionNode computes its fitted
-// value (the mean of the response over its rows) and its sum of squared
-// errors when it is created.
-//
-// After the tree is grown, the columns shared by all tree types (utils.h) are
-// extended with the fitted value and the sum of squared errors and turned
-// into the node table, a data frame with one row per node. The returned
-// object is a list that holds the node table together with the order on the
-// leaves (leaf_order.h), the monotone features, a description of the features
-// (utils.h) and the settings of the call.
-//
-// The file-static pointer `env` gives the node constructor and the recursion
-// access to the data of the current call. regressionTree() sets it at the
-// start of a call and clears it at the end.
+// The exported function regressionTree() reads its arguments into a
+// TrainingData and a GrowSettings (training_data.h) and passes all rows of the
+// data to growRegressionTree(). That function makes a standardized copy of
+// the response for the split search, wraps the data in a RegressionEnv and
+// grows the nodes with growNodes() (tree_growing.h). Every RegressionNode
+// computes its fitted value (the mean of the response over its rows) and its
+// sum of squared errors when it is created, or its quantiles and their pinball
+// loss. The columns shared by all tree types are then extended with these, and
+// treeObject() (utils.h) assembles the tree object.
 
 #include <algorithm>
 #include <cmath>
@@ -35,21 +22,64 @@
 #include "isotonic_quantiles.h"
 #include "prediction.h"
 #include "regression_tree.h"
+#include "tree_growing.h"
+#include "utils.h"
 
-static RegressionEnv* env;
+/**
+ * @brief The mean of a set of values and the sum of the squared deviations from it.
+ */
+struct MeanAndError {
+  double mean;
+  double sse;
+};
 
-RegressionEnv::RegressionEnv(
-    const Rcpp::DataFrame &X,
-    const Rcpp::NumericVector &standardized,
-    const Rcpp::NumericVector &response,
-    const SortedColumns &sortedColumns,
-    const Rcpp::LogicalVector &monotoneCols,
-    const size_t minLeafSize,
-    const bool verbose)
-  : Env<REALSXP>(X, standardized, sortedColumns, monotoneCols, minLeafSize, 0, verbose), response(response) {}
+// The mean and the squared error of the response over some rows
+static MeanAndError meanAndError(const Rcpp::NumericVector &response, const std::vector<size_t> &rows) {
+
+  const double n = static_cast<double>(rows.size());
+  double sum = 0.0;
+  double lowest = response[rows.front()];
+  double highest = lowest;
+  for (const size_t row : rows) {
+    const double value = response[row];
+    sum += value;
+    lowest = std::min(lowest, value);
+    highest = std::max(highest, value);
+  }
+
+  // Equal values have that value as their mean. Taking it directly keeps the
+  // rounding of the sum out of the deviations, which matters for very large
+  // values. The sum of very large values can also overflow while their mean
+  // is an ordinary number, and the mean is then added up from the shares of
+  // the rows.
+  MeanAndError result = {sum / n, 0.0};
+  if (lowest == highest) {
+    result.mean = lowest;
+  } else if (!R_FINITE(result.mean)) {
+    result.mean = 0.0;
+    for (const size_t row : rows) {
+      result.mean += response[row] / n;
+    }
+  }
+
+  // The deviations are taken from the mean itself, which loses less precision
+  // than subtracting two large sums
+  for (const size_t row : rows) {
+    const double deviation = response[row] - result.mean;
+    result.sse += deviation * deviation;
+  }
+  return result;
+}
+
+RegressionEnv::RegressionEnv(const TrainingData &data, const Rcpp::NumericVector &standardized, const GrowSettings &settings)
+  : Env<REALSXP>(data, standardized, settings) {}
+
+Node* RegressionEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
+  return new RegressionNode(parent, featureSpaces, bucket, *this);
+}
 
 void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
-  if (!this->pinballSplits) return;
+  if (!this->settings.pinballSplits) return;
 
   this->distinct.clear();
   this->distinct.reserve(bucket.size());
@@ -94,49 +124,40 @@ size_t RegressionEnv::quantilePosition(const std::vector<double> &summary, const
 }
 
 std::vector<double> RegressionEnv::emptySummary() const {
-  if (this->pinballSplits) return std::vector<double>(2 * this->distinct.size() + 2, 0.0);
+  if (this->settings.pinballSplits) return std::vector<double>(2 * this->distinct.size() + 2, 0.0);
   return std::vector<double>(3, 0.0);
 }
 
 void RegressionEnv::addRow(std::vector<double> &summary, const size_t row) const {
-  if (this->pinballSplits) {
-    const size_t nValues = this->distinct.size();
-    const double value = this->y[row];
-    for (size_t i = this->rankOf[row] + 1; i <= nValues; i += i & (~i + 1)) {
-      summary[i - 1] += 1.0;
-      summary[nValues + i - 1] += value;
-    }
-    summary[2 * nValues] += 1.0;
-    summary[2 * nValues + 1] += value;
-    return;
-  }
-  const double value = this->y[row];
-  summary[0] += 1.0;
-  summary[1] += value;
-  summary[2] += value * value;
+  this->updateSummary(summary, row, 1.0);
 }
 
 void RegressionEnv::removeRow(std::vector<double> &summary, const size_t row) const {
-  if (this->pinballSplits) {
+  this->updateSummary(summary, row, -1.0);
+}
+
+void RegressionEnv::updateSummary(std::vector<double> &summary, const size_t row, const double sign) const {
+  const double value = this->y[row];
+
+  if (this->settings.pinballSplits) {
     const size_t nValues = this->distinct.size();
-    const double value = this->y[row];
     for (size_t i = this->rankOf[row] + 1; i <= nValues; i += i & (~i + 1)) {
-      summary[i - 1] -= 1.0;
-      summary[nValues + i - 1] -= value;
+      summary[i - 1] += sign;
+      summary[nValues + i - 1] += sign * value;
     }
-    summary[2 * nValues] -= 1.0;
-    summary[2 * nValues + 1] -= value;
+    summary[2 * nValues] += sign;
+    summary[2 * nValues + 1] += sign * value;
     return;
   }
-  const double value = this->y[row];
-  summary[0] -= 1.0;
-  summary[1] -= value;
-  summary[2] -= value * value;
+
+  summary[0] += sign;
+  summary[1] += sign * value;
+  summary[2] += sign * (value * value);
 }
 
 double RegressionEnv::costOfSummary(const std::vector<double> &summary) const {
 
-  if (this->pinballSplits) {
+  if (this->settings.pinballSplits) {
     const size_t nValues = this->distinct.size();
     const double rows = summary[2 * nValues];
     if (rows == 0.0) return 0.0;
@@ -145,7 +166,7 @@ double RegressionEnv::costOfSummary(const std::vector<double> &summary) const {
     // The rows below the quantile lose their distance to it times one minus
     // the level, and the rows from the quantile up theirs times the level
     double loss = 0.0;
-    for (const int percent : this->percents) {
+    for (const int percent : this->settings.percents) {
       const double level = percent / 100.0;
       double rowsBelow, sumBelow;
       const double quantile = this->distinct[this->quantilePosition(summary, percent, rowsBelow, sumBelow)];
@@ -155,7 +176,7 @@ double RegressionEnv::costOfSummary(const std::vector<double> &summary) const {
       const double ofLevel = (1.0 - level) * below + level * above;
       if (ofLevel > 0.0) loss += ofLevel;
     }
-    return loss / (rows * static_cast<double>(this->percents.size()));
+    return loss / (rows * static_cast<double>(this->settings.percents.size()));
   }
 
   const double n = summary[0];
@@ -176,13 +197,13 @@ bool RegressionEnv::hasLevelOrder() const {
 }
 
 double RegressionEnv::tieMargin() const {
-  return this->pinballSplits ? 1e-9 : 0.0;
+  return this->settings.pinballSplits ? 1e-9 : 0.0;
 }
 
 double RegressionEnv::levelKey(const std::vector<double> &summary) const {
-  if (this->pinballSplits) {
+  if (this->settings.pinballSplits) {
     double rowsBelow, sumBelow;
-    return this->distinct[this->quantilePosition(summary, this->percents[mainLevel(this->percents)], rowsBelow, sumBelow)];
+    return this->distinct[this->quantilePosition(summary, this->settings.percents[mainLevel(this->settings.percents)], rowsBelow, sumBelow)];
   }
   return summary[1] / summary[0];
 }
@@ -191,111 +212,34 @@ double RegressionEnv::quantileStats(const std::vector<size_t> &bucket, std::vect
   std::vector<double> sorted;
   sorted.reserve(bucket.size());
   for (size_t row : bucket) {
-    sorted.push_back(this->response[row]);
+    sorted.push_back(this->data.response[row]);
   }
   std::sort(sorted.begin(), sorted.end());
 
   quantiles.clear();
-  for (const int percent : this->percents) {
+  for (const int percent : this->settings.percents) {
     quantiles.push_back(lowerQuantile(sorted, percent));
   }
-  return meanPinballLoss(sorted, quantiles, this->percents);
+  return meanPinballLoss(sorted, quantiles, this->settings.percents);
 }
 
-std::map<std::string, double> RegressionEnv::calculateNodeStats(const std::vector<size_t> &bucket) const {
-  const size_t n = bucket.size();
-
-
-  double sum = 0.0;
-  double lowest = this->response[bucket.front()];
-  double highest = lowest;
-  for (size_t row : bucket) {
-    const double value = this->response[row];
-    sum += value;
-    lowest = std::min(lowest, value);
-    highest = std::max(highest, value);
-  }
-  double mean = sum / static_cast<double>(n);
-
-  // Equal values have that value as their mean. Taking it directly keeps the
-  // rounding of the sum out of the deviations, which matters for very large
-  // values. The sum of very large values can also overflow while their mean
-  // is an ordinary number, and the mean is then added up from the shares of
-  // the rows.
-  if (lowest == highest) {
-    mean = lowest;
-  } else if (!R_FINITE(mean)) {
-    mean = 0.0;
-    for (size_t row : bucket) {
-      mean += this->response[row] / static_cast<double>(n);
-    }
-  }
-
-  // The deviations are taken from the mean itself, which loses less precision
-  // than subtracting two large sums
-  double sse = 0.0;
-  for (size_t row : bucket) {
-    const double deviation = this->response[row] - mean;
-    sse += deviation * deviation;
-  }
-
-  return {{"value", mean}, {"sse", sse}};
-}
-
-
-RegressionNode::RegressionNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket)
+RegressionNode::RegressionNode(
+    Node* parent,
+    std::vector<FeatureSpace> &featureSpaces,
+    const std::vector<size_t> &bucket,
+    const RegressionEnv &env)
   : Node(parent, featureSpaces, bucket) {
 
   // A tree for quantiles reports the quantiles and the pinball loss
-  if (!env->percents.empty()) {
-    this->sse = env->quantileStats(bucket, this->quantiles);
-    this->value = this->quantiles[mainLevel(env->percents)];
+  if (!env.settings.percents.empty()) {
+    this->error = env.quantileStats(bucket, this->quantiles);
+    this->value = this->quantiles[mainLevel(env.settings.percents)];
     return;
   }
 
-  std::map<std::string, double> stats = env->calculateNodeStats(bucket);
-  this->value = stats["value"];
-  this->sse = stats["sse"];
-}
-
-void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth) {
-
-  // Every node created so far is owned by the tree, so an interrupt here frees them all
-  Rcpp::checkUserInterrupt();
-
-  std::optional<SplitPoint> bestSplit;
-
-  // A node is split only when both children can reach the minimum leaf size
-  // and the node lies above the largest depth
-  if (subIndex.size() >= env->minLeafSize * 2 && static_cast<double>(depth) < env->maxDepth) {
-    env->prepareNode(subIndex);
-    bestSplit = findBestSplit(env, subIndex);
-  }
-
-  if (!bestSplit.has_value()) {
-    tree->setLeaf(parent);
-
-    if (env->verbose) {
-      Rcpp::Rcout << "Leaf of size " << parent->size << std::endl;
-      printFeatureSpace(parent, env->X.names());
-      Rcpp::Rcout << std::endl;
-    }
-    return;
-  }
-
-  parent->split = *bestSplit;
-
-  std::vector<FeatureSpace> leftDomains;
-  std::vector<FeatureSpace> rightDomains;
-  childFeatureSpaces(parent, *bestSplit, leftDomains, rightDomains);
-
-  Node* nodeLeft = tree->addNode(new RegressionNode(parent, leftDomains, bestSplit->bucket1));
-  parent->child1 = nodeLeft;
-  buildRegressionTree(tree, nodeLeft, bestSplit->bucket1, depth + 1);
-
-  Node* nodeRight = tree->addNode(new RegressionNode(parent, rightDomains, bestSplit->bucket2));
-  parent->child2 = nodeRight;
-  buildRegressionTree(tree, nodeRight, bestSplit->bucket2, depth + 1);
+  const MeanAndError stats = meanAndError(env.data.response, bucket);
+  this->value = stats.mean;
+  this->error = stats.sse;
 }
 
 //' Grow a regression tree
@@ -415,189 +359,80 @@ Rcpp::List regressionTree(
     const Rcpp::RObject &quantiles = R_NilValue,
     const std::string &criterion = "squaredError") {
 
-  // The response arrives as a general object, so that anything but a plain
-  // vector of numbers gets this message
-  const bool isNumber = (TYPEOF(y) == REALSXP || TYPEOF(y) == INTSXP) && !Rf_isObject(y);
-  if (!isNumber) {
+  if (!isPlainNumber(y)) {
     Rcpp::stop("y must be a numeric or integer vector. Use classificationTree() for a factor.");
   }
-  const Rcpp::NumericVector response = Rcpp::as<Rcpp::NumericVector>(y);
 
-  const size_t leafSize = checkGrowArguments(X, response.length(), monotoneCols, minLeafSize);
-  const double depth = checkStoppingRules(maxDepth, minImprovement);
-  const std::vector<int> percents = quantilesPercents(quantiles);
-  const bool pinballSplits = pinballCriterion(criterion, percents);
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion);
+  settings.verbose = verbose;
+  const TrainingData data(X, y, monotoneCols);
 
-  std::vector<size_t> rows(X.nrow());
-  std::iota(rows.begin(), rows.end(), 0);
-
-  const SortedColumns sortedColumns(X, monotoneCols);
-
-  return growRegressionTree(X, response, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement, percents, pinballSplits);
+  return growRegressionTree(data, data.allRows(), settings);
 }
 
-Rcpp::List growRegressionTree(
-    const Rcpp::DataFrame &X,
-    const Rcpp::NumericVector &response,
-    const std::vector<size_t> &rows,
-    const SortedColumns &sortedColumns,
-    const Rcpp::LogicalVector &monotoneCols,
-    const size_t minLeafSize,
-    const bool verbose,
-    const double maxDepth,
-    const double minImprovement,
-    const std::vector<int> &percents,
-    const bool pinballSplits,
-    const double obliqueRowsPerFeature) {
-
-  const size_t nRows = rows.size();
-  const size_t nFeatures = X.ncol();
-
-  double sum = 0.0;
-  double lowest = response[rows.front()];
-  double highest = lowest;
-  for (const size_t row : rows) {
-    const double value = response[row];
-    if (!R_FINITE(value)) {
-      R_xlen_t affected = 0;
-      R_xlen_t missing = 0;
-      for (const size_t other : rows) {
-        if (!R_FINITE(response[other])) affected++;
-        if (ISNAN(response[other])) missing++;
-      }
-      Rcpp::stop("y must not contain missing or infinite values. It has them in " + affectedRows(affected, nRows, affected == missing));
-    }
-    sum += value;
-    lowest = std::min(lowest, value);
-    highest = std::max(highest, value);
-  }
+Rcpp::List growRegressionTree(const TrainingData &data, const std::vector<size_t> &rows, const GrowSettings &settings) {
 
   // The standardized response of the split search: mean 0 and standard
   // deviation 1 over the rows of the tree. A constant response keeps its
-  // deviations of 0.
-  double mean = sum / static_cast<double>(nRows);
-
-  // Equal values have that value as their mean, as in calculateNodeStats().
-  // When the sum overflowed, the mean is added up from the shares of the rows.
-  if (lowest == highest) {
-    mean = lowest;
-  } else if (!R_FINITE(mean)) {
-    mean = 0.0;
-    for (const size_t row : rows) {
-      mean += response[row] / static_cast<double>(nRows);
-    }
-  }
-
-  double sumOfSquares = 0.0;
-  for (const size_t row : rows) {
-    const double deviation = response[row] - mean;
-    sumOfSquares += deviation * deviation;
-  }
-  const double deviationScale = std::sqrt(sumOfSquares / static_cast<double>(nRows));
-  if (!R_FINITE(deviationScale)) {
+  // deviations of 0. It has one element per row of the data, of which only the
+  // rows of the tree are read.
+  const MeanAndError stats = meanAndError(data.response, rows);
+  const double deviation = std::sqrt(stats.sse / static_cast<double>(rows.size()));
+  if (!R_FINITE(deviation)) {
     Rcpp::stop("The values of y lie too far apart to compute their squared error.");
   }
-
-  // One element per row of the data, of which only the rows of the tree are
-  // read
-  Rcpp::NumericVector standardized(X.nrow());
+  Rcpp::NumericVector standardized(data.X.nrow());
   for (const size_t row : rows) {
-    standardized[row] = deviationScale > 0.0 ? (response[row] - mean) / deviationScale : 0.0;
+    standardized[row] = deviation > 0.0 ? (data.response[row] - stats.mean) / deviation : 0.0;
   }
 
-  RegressionEnv localEnv(X, standardized, response, sortedColumns, monotoneCols, minLeafSize, verbose);
-  env = &localEnv;
+  RegressionEnv env(data, standardized, settings);
+  Tree tree;
+  growNodes(env, tree, rows);
 
-  // The stopping rules. The required gain of a split is a share of the cost
-  // of the root over all rows of the tree.
-  localEnv.percents = percents;
-  localEnv.pinballSplits = pinballSplits;
-  localEnv.prepareNode(rows);
-  localEnv.maxDepth = maxDepth;
-  localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
-
-  if (obliqueRowsPerFeature > 0.0) {
-    localEnv.obliqueRowsPerFeature = obliqueRowsPerFeature;
-    localEnv.obliqueCols = obliqueColumns(X, monotoneCols);
-  }
-
-  std::vector<FeatureSpace> featureSpaces(nFeatures);
-
-  // The tree owns its nodes and frees them when it goes out of scope
-  Tree tree(new RegressionNode(nullptr, featureSpaces, rows));
-
-  buildRegressionTree(&tree, tree.nodes[0], rows, 0);
-
-  // Columns shared by all tree types, followed by the regression columns
+  // Columns shared by all tree types, followed by the regression columns: one
+  // per quantile level, the value and the error
+  const std::vector<int> &percents = settings.percents;
   const size_t nNodes = tree.nodes.size();
-  Rcpp::List columns = nodeColumns(&tree, X);
+  Rcpp::List columns = nodeColumns(&tree, data.X);
 
-  Rcpp::NumericVector value(nNodes), sse(nNodes);
+  Rcpp::NumericVector value(nNodes), error(nNodes);
+  std::vector<Rcpp::NumericVector> quantiles;
+  for (size_t j = 0; j < percents.size(); j++) {
+    quantiles.push_back(Rcpp::NumericVector(nNodes));
+  }
   for (size_t k = 0; k < nNodes; k++) {
     const RegressionNode* node = static_cast<const RegressionNode*>(tree.nodes[k]);
     value[k] = node->value;
-    sse[k] = node->sse;
-  }
-
-  // One column per quantile level, before the value of the main level
-  for (size_t j = 0; j < percents.size(); j++) {
-    Rcpp::NumericVector quantile(nNodes);
-    for (size_t k = 0; k < nNodes; k++) {
-      quantile[k] = static_cast<const RegressionNode*>(tree.nodes[k])->quantiles[j];
+    error[k] = node->error;
+    for (size_t j = 0; j < percents.size(); j++) {
+      quantiles[j][k] = node->quantiles[j];
     }
-    columns[quantileColumn(percents[j])] = quantile;
+  }
+  for (size_t j = 0; j < percents.size(); j++) {
+    columns[quantileColumn(percents[j])] = quantiles[j];
   }
   columns["value"] = value;
-  columns[percents.empty() ? "sse" : "loss"] = sse;
+  columns[percents.empty() ? "sse" : "loss"] = error;
 
-  Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
-  monotone.names() = X.names();
+  Rcpp::List result = treeObject(tree, columns, data, settings);
+  if (percents.empty()) return result;
 
-  const Rcpp::List features = featureInfo(X);
-
-  // The tree object: the node table and everything needed to interpret it
-  Rcpp::List result;
-  result["type"] = "regression";
-  result["nodes"] = asDataFrame(columns, nNodes);
-  result["leafOrder"] = leafOrderFrame(result["nodes"], features, monotoneCols);
-  result["monotone"] = monotone;
-  result["features"] = features;
-  result["control"] = Rcpp::List::create(
-    Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize),
-    Rcpp::Named("maxDepth") = maxDepth,
-    Rcpp::Named("minImprovement") = minImprovement
-  );
-  // Kept so that the trees of a cross-validation are grown the same way
-  if (obliqueRowsPerFeature > 0.0) {
-    Rcpp::List control = result["control"];
-    control["obliqueRowsPerFeature"] = obliqueRowsPerFeature;
-    result["control"] = control;
+  // A tree for quantiles keeps the response and the leaf of every row that it
+  // was grown on, since a quantile cannot be computed from sums. The rows of
+  // the node table follow the node numbers, counted from 1.
+  const std::vector<int> leafRow = leafRowsOf(result, data.X, rows);
+  Rcpp::IntegerVector grownLeaf(data.X.nrow(), NA_INTEGER);
+  for (size_t i = 0; i < rows.size(); i++) {
+    grownLeaf[rows[i]] = leafRow[i] + 1;
   }
-
-  // A tree for a quantile keeps the response and the leaf of every row that
-  // it was grown on, since a quantile cannot be computed from sums. The rows
-  // of the node table follow the node numbers, counted from 1.
-  if (!percents.empty()) {
-    const std::vector<int> leafRow = leafRowsOf(result, X, rows);
-    Rcpp::IntegerVector grownLeaf(X.nrow(), NA_INTEGER);
-    for (size_t i = 0; i < rows.size(); i++) {
-      grownLeaf[rows[i]] = leafRow[i] + 1;
-    }
-    Rcpp::NumericVector levels(percents.size());
-    for (size_t j = 0; j < percents.size(); j++) {
-      levels[j] = percents[j] / 100.0;
-    }
-    result["quantiles"] = levels;
-    if (pinballSplits) {
-      Rcpp::List control = result["control"];
-      control["criterion"] = "pinball";
-      result["control"] = control;
-    }
-    result["training"] = Rcpp::List::create(Rcpp::Named("leaf") = grownLeaf, Rcpp::Named("y") = response);
+  Rcpp::NumericVector levels(percents.size());
+  for (size_t j = 0; j < percents.size(); j++) {
+    levels[j] = percents[j] / 100.0;
   }
+  result["quantiles"] = levels;
+  result["training"] = Rcpp::List::create(Rcpp::Named("leaf") = grownLeaf, Rcpp::Named("y") = data.response);
+  // Adding an element drops the class
   result.attr("class") = "isotonicTree";
-
-  env = nullptr;
-
   return result;
 }

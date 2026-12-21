@@ -4,41 +4,26 @@
 // absolute error as split criterion (section 4.1 of the ICT paper), and
 // returns it to R as an object of class `isotonicTree`.
 //
-// The exported function classificationTree() validates its arguments and
-// passes all rows of the data to growClassificationTree(), which wraps the
-// data and parameters in a ClassificationEnv and creates the root node from
-// the rows it is given. The cross-validation (cross_validation.h) calls it
-// with the rows of a fold.
-// buildClassificationTree() then splits nodes recursively: it asks
-// findBestSplit() (split_logic.h) for the best improving split, derives the
-// feature spaces of the two children and recurses into them. A node without
-// an improving split becomes a leaf. Every ClassificationNode computes its
-// class counts, its Gini index, its re-substitution error and its label (the
-// smallest median of its class distribution) when it is created.
-//
-// After the tree is grown, the columns shared by all tree types (utils.h) are
-// extended with the label, the class counts and the Gini index and turned
-// into the node table, a data frame with one row per node. The returned
-// object is a list that holds the node table together with the order on the
-// leaves (leaf_order.h), the monotone features, the classes, a description of
-// the features (utils.h) and the settings of the call.
-//
-// The file-static pointer `env` gives the node constructor and the recursion
-// access to the data of the current call. classificationTree() sets it at the
-// start of a call and clears it at the end.
+// The exported function classificationTree() reads its arguments into a
+// TrainingData and a GrowSettings (training_data.h) and passes all rows of the
+// data to growClassificationTree(). That function wraps the data in a
+// ClassificationEnv and grows the nodes with growNodes() (tree_growing.h).
+// Every ClassificationNode computes its class counts, its impurity and its
+// label (the smallest median of its class distribution) when it is created.
+// The columns shared by all tree types are then extended with the label, the
+// class counts and the impurity, and treeObject() (utils.h) assembles the tree
+// object.
 
 #include "classification_tree.h"
+#include "relabel.h"
+#include "tree_growing.h"
+#include "utils.h"
 
-static ClassificationEnv* env;
+ClassificationEnv::ClassificationEnv(const TrainingData &data, const GrowSettings &settings)
+  : Env<INTSXP>(data, data.labels, settings), nClasses(data.classes.length()) {}
 
-std::vector<size_t> ClassificationEnv::classCounts(const std::vector<size_t> &bucket) const {
-  std::vector<size_t> counts(this->nClasses, 0);
-
-  for (size_t row : bucket) {
-    counts[this->y[row] - 1]++;  // Subtract 1 because y is 1-indexed
-  }
-
-  return counts;
+Node* ClassificationEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
+  return new ClassificationNode(parent, featureSpaces, bucket, *this);
 }
 
 std::vector<double> ClassificationEnv::emptySummary() const {
@@ -89,68 +74,15 @@ double ClassificationEnv::levelKey(const std::vector<double> &counts) const {
   return counts[0] / n;
 }
 
-std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::vector<size_t> &bucket) const {
-  return {{"gini", this->computeCost(bucket)}};
-}
+ClassificationNode::ClassificationNode(
+    Node* parent,
+    std::vector<FeatureSpace> &featureSpaces,
+    const std::vector<size_t> &bucket,
+    const ClassificationEnv &env)
+  : Node(parent, featureSpaces, bucket), classCounts(env.summaryOf(bucket)) {
 
-
-ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket)
-  : Node(parent, featureSpaces, bucket) {
-
-  this->classCounts = env->classCounts(bucket);
-
-  std::map<std::string, double> stats = env->calculateNodeStats(bucket);
-  this->giniIndex = stats["gini"];
-
-  // Allocate to the smallest median: the first class whose cumulative count reaches half of the node
-  this->label = this->classCounts.size();
-  size_t cumulative = 0;
-  for (size_t i = 0; i < this->classCounts.size(); i++) {
-    cumulative += this->classCounts[i];
-    if (2 * cumulative >= this->size) {
-      this->label = i + 1;
-      break;
-    }
-  }
-}
-
-void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t> &subIndex, const size_t depth) {
-
-  // Every node created so far is owned by the tree, so an interrupt here frees them all
-  Rcpp::checkUserInterrupt();
-
-  std::optional<SplitPoint> bestSplit;
-
-  // A node is split only when both children can reach the minimum leaf size
-  // and the node lies above the largest depth
-  if (subIndex.size() >= env->minLeafSize * 2 && static_cast<double>(depth) < env->maxDepth) {
-    bestSplit = findBestSplit(env, subIndex);
-  }
-
-  if (!bestSplit.has_value()) {
-    tree->setLeaf(parent);
-
-    if (env->verbose) {
-      Rcpp::Rcout << "Leaf of size " << parent->size << std::endl;
-      printFeatureSpace(parent, env->X.names());
-      Rcpp::Rcout << std::endl;
-    }
-    return;
-  }
-
-  parent->split = *bestSplit;
-
-  std::vector<FeatureSpace> leftDomains;
-  std::vector<FeatureSpace> rightDomains;
-  childFeatureSpaces(parent, *bestSplit, leftDomains, rightDomains);
-
-  Node* nodeLeft = tree->addNode(new ClassificationNode(parent, leftDomains, bestSplit->bucket1));
-  parent->child1 = nodeLeft;
-  buildClassificationTree(tree, nodeLeft, bestSplit->bucket1, depth + 1);
-
-  Node* nodeRight = tree->addNode(new ClassificationNode(parent, rightDomains, bestSplit->bucket2));
-  parent->child2 = nodeRight;
-  buildClassificationTree(tree, nodeRight, bestSplit->bucket2, depth + 1);
+  this->label = smallestMedian(this->classCounts);
+  this->impurity = env.costOfSummary(this->classCounts);
 }
 
 //' Grow a classification tree
@@ -246,157 +178,51 @@ Rcpp::List classificationTree(
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0) {
 
-  // The labels arrive as a general object, so that anything but a factor
-  // gets this message
   if (!Rf_isFactor(y)) {
     Rcpp::stop("y must be a factor.");
   }
-  const Rcpp::IntegerVector labels(y);
 
-  const size_t leafSize = checkGrowArguments(X, labels.length(), monotoneCols, minLeafSize);
-  const double depth = checkStoppingRules(maxDepth, minImprovement);
-  const R_xlen_t missing = Rcpp::sum(Rcpp::is_na(labels));
-  if (missing > 0) {
-    Rcpp::stop("y must not contain missing values. It has them in " + affectedRows(missing, labels.length(), true));
-  }
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement);
+  settings.verbose = verbose;
+  const TrainingData data(X, y, monotoneCols);
 
-  const Rcpp::CharacterVector classes = labels.attr("levels");
-  checkFactorLevels(X, monotoneCols, classes.length());
-
-  std::vector<size_t> rows(X.nrow());
-  std::iota(rows.begin(), rows.end(), 0);
-
-  const SortedColumns sortedColumns(X, monotoneCols);
-
-  return growClassificationTree(X, labels, rows, sortedColumns, monotoneCols, leafSize, verbose, depth, minImprovement);
+  return growClassificationTree(data, data.allRows(), settings);
 }
 
-void checkFactorLevels(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols, const size_t nClasses) {
+Rcpp::List growClassificationTree(const TrainingData &data, const std::vector<size_t> &rows, const GrowSettings &settings) {
 
-  const size_t nFeatures = X.ncol();
-
-  // With more than two classes, a split on an unordered factor tries every
-  // subset of the levels in the node, counted with a 64-bit number. A node
-  // never holds more levels than the data, so a factor with 64 or more levels
-  // in the data is refused here, before any node is split. With one or two
-  // classes the subsets are never enumerated: a node of one class has no
-  // impurity and is not searched, and two classes take the sorted shortcut.
-  if (nClasses > 2) {
-    for (size_t j = 0; j < nFeatures; j++) {
-      if (!Rf_isFactor(X[j]) || monotoneCols[j]) continue;
-      const Rcpp::IntegerVector column = X[j];
-      const Rcpp::CharacterVector levels = column.attr("levels");
-      std::vector<bool> seen(levels.length(), false);
-      size_t present = 0;
-      for (const int code : column) {
-        if (code != NA_INTEGER && !seen[code - 1]) {
-          seen[code - 1] = true;
-          present++;
-        }
-      }
-      if (present >= 64) {
-        const Rcpp::CharacterVector names = X.names();
-        Rcpp::stop("The unordered factor '" + Rcpp::as<std::string>(names[j]) + "' has " + std::to_string(present) +
-                   " levels. With more than two classes a split on it tries every subset of its levels, which " +
-                   "cannot be done for 64 or more levels. Convert it with ordered() if its levels have an order, " +
-                   "or group its levels into fewer.");
-      }
-    }
-  }
-}
-
-Rcpp::List growClassificationTree(
-    const Rcpp::DataFrame &X,
-    const Rcpp::IntegerVector &labels,
-    const std::vector<size_t> &rows,
-    const SortedColumns &sortedColumns,
-    const Rcpp::LogicalVector &monotoneCols,
-    const size_t minLeafSize,
-    const bool verbose,
-    const double maxDepth,
-    const double minImprovement,
-    const double obliqueRowsPerFeature) {
-
-  const Rcpp::CharacterVector classes = labels.attr("levels");
-  const size_t nClasses = classes.length();
-  const size_t nFeatures = X.ncol();
-
-  ClassificationEnv localEnv(X, labels, sortedColumns, monotoneCols, minLeafSize, nClasses, verbose);
-  env = &localEnv;
-
-  // The stopping rules. The required gain of a split is a share of the cost
-  // of the root over all rows of the tree.
-  localEnv.maxDepth = maxDepth;
-  localEnv.requiredGain = minImprovement * localEnv.computeCost(rows) * static_cast<double>(rows.size());
-
-  if (obliqueRowsPerFeature > 0.0) {
-    localEnv.obliqueRowsPerFeature = obliqueRowsPerFeature;
-    localEnv.obliqueCols = obliqueColumns(X, monotoneCols);
-  }
-
-  std::vector<FeatureSpace> featureSpaces(nFeatures);
-
-  // The tree owns its nodes and frees them when it goes out of scope
-  Tree tree(new ClassificationNode(nullptr, featureSpaces, rows));
-
-  buildClassificationTree(&tree, tree.nodes[0], rows, 0);
+  ClassificationEnv env(data, settings);
+  Tree tree;
+  growNodes(env, tree, rows);
 
   // Columns shared by all tree types, followed by the classification columns
   const size_t nNodes = tree.nodes.size();
-  Rcpp::List columns = nodeColumns(&tree, X);
+  Rcpp::List columns = nodeColumns(&tree, data.X);
 
   Rcpp::IntegerVector label(nNodes);
   Rcpp::NumericVector gini(nNodes);
   std::vector<Rcpp::IntegerVector> counts;
-  for (size_t c = 0; c < nClasses; c++) {
+  for (size_t c = 0; c < env.nClasses; c++) {
     counts.push_back(Rcpp::IntegerVector(nNodes));
   }
 
   for (size_t k = 0; k < nNodes; k++) {
     const ClassificationNode* node = static_cast<const ClassificationNode*>(tree.nodes[k]);
     label[k] = node->label;
-    gini[k] = node->giniIndex;
-    for (size_t c = 0; c < nClasses; c++) {
-      counts[c][k] = node->classCounts[c];
+    gini[k] = node->impurity;
+    for (size_t c = 0; c < env.nClasses; c++) {
+      counts[c][k] = static_cast<int>(node->classCounts[c]);
     }
   }
 
-  label.attr("levels") = classes;
+  label.attr("levels") = data.classes;
   label.attr("class") = "factor";
 
   columns["label"] = label;
-  for (size_t c = 0; c < nClasses; c++) {
-    columns["n_" + Rcpp::as<std::string>(classes[c])] = counts[c];
+  for (size_t c = 0; c < env.nClasses; c++) {
+    columns["n_" + Rcpp::as<std::string>(data.classes[c])] = counts[c];
   }
   columns["gini"] = gini;
 
-  Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
-  monotone.names() = X.names();
-
-  const Rcpp::List features = featureInfo(X);
-
-  // The tree object: the node table and everything needed to interpret it
-  Rcpp::List result;
-  result["type"] = "classification";
-  result["nodes"] = asDataFrame(columns, nNodes);
-  result["leafOrder"] = leafOrderFrame(result["nodes"], features, monotoneCols);
-  result["monotone"] = monotone;
-  result["classes"] = classes;
-  result["features"] = features;
-  result["control"] = Rcpp::List::create(
-    Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize),
-    Rcpp::Named("maxDepth") = maxDepth,
-    Rcpp::Named("minImprovement") = minImprovement
-  );
-  // Kept so that the trees of a cross-validation are grown the same way
-  if (obliqueRowsPerFeature > 0.0) {
-    Rcpp::List control = result["control"];
-    control["obliqueRowsPerFeature"] = obliqueRowsPerFeature;
-    result["control"] = control;
-  }
-  result.attr("class") = "isotonicTree";
-
-  env = nullptr;
-
-  return result;
+  return treeObject(tree, columns, data, settings);
 }
