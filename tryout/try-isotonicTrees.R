@@ -19,11 +19,11 @@
 # op macOS de command line tools van Xcode (in een terminal:
 # xcode-select --install). Op Linux volstaat een gewone C++-compiler.
 #
-# MASS, rpart en quadprog zijn alleen nodig voor dit script en voor de tests.
+# MASS en rpart zijn alleen nodig voor dit script en voor de tests.
 
 if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
 remotes::install_github("Jurian/isotonicTrees")
-for (package in c("MASS", "rpart", "quadprog")) {
+for (package in c("MASS", "rpart")) {
   if (!requireNamespace(package, quietly = TRUE)) install.packages(package)
 }
 
@@ -172,22 +172,10 @@ factorTree
 many <- factor(sample(paste0("level", 1:22), n, replace = TRUE))
 system.time(isotonicTree(data.frame(size, many), grade, minLeafSize = 10, prune = "none"))
 
-# Een eigen solver voor de isotonic regression: een functie met de argumenten
-# values, weights en pairs, die per element een fitted value teruggeeft. Deze
-# solver gebruikt quadprog en geeft dezelfde labels als de ingebouwde max-flow
-# solver. Elke kolom van de constraint matrix zegt voor een pair dat
-# fitted[upper] - fitted[lower] minstens 0 is.
-quadraticSolver <- function(values, weights, pairs) {
-  n <- length(values)
-  constraints <- matrix(0, nrow = n, ncol = nrow(pairs))
-  constraints[cbind(pairs[, 1], seq_len(nrow(pairs)))] <- -1
-  constraints[cbind(pairs[, 2], seq_len(nrow(pairs)))] <- 1
-  quadprog::solve.QP(
-    Dmat = diag(weights, nrow = n), dvec = weights * values,
-    Amat = constraints, bvec = rep(0, nrow(pairs))
-  )$solution
-}
-ict(grown, solver = quadraticSolver)
+# De isotonic regression achter het relabelen is ook los te gebruiken. Elke
+# rij van pairs zegt dat de fitted value van het eerste element hoogstens die
+# van het tweede is. Hier worden het tweede en derde element samengevoegd.
+isotonicRegression(c(1, 3, 2, 4), weights = c(10, 20, 20, 10), pairs = cbind(1:3, 2:4))
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +184,7 @@ ict(grown, solver = quadraticSolver)
 
 # Elke functie heeft een helppagina met voorbeelden. Een goed begin:
 #   ?isotonicTree
-#   ?relabel        (relabelen en de eisen aan een eigen solver)
+#   ?relabel        (relabelen)
 #   ?selectTree     (cross-validation)
 #   ?plot.isotonicTree
 #
@@ -204,12 +192,8 @@ ict(grown, solver = quadraticSolver)
 #
 # Bij het relabelen krijgt elke leaf de kleinste mediaan van zijn gefitte
 # class distribution (vergelijking 7): de kleinste klasse j waarvoor de
-# gefitte cumulatieve proportie F_j minstens 1/2 is. In de code geldt
-# F_j >= 1/2 - 1/(4n). Een exact gefitte F_j is een breuk met een noemer van
-# hoogstens n, dus als hij onder 1/2 ligt, dan minstens 1/(2n) eronder. De
-# marge verandert dus geen enkel label ten opzichte van het artikel. Hij
-# vangt alleen afrondingsfouten van een solver op, zodat bijvoorbeeld
-# 0.4999999 voor een exacte 1/2 hetzelfde label geeft.
+# gefitte cumulatieve proportie F_j minstens 1/2 is. De code rekent hiervoor
+# met hele aantallen, dus de vergelijking met 1/2 is exact.
 #
 # De tree size wordt gekozen met cost-complexity pruning en cross-validation
 # (Breiman et al., 1984), met ICT toegepast op elke tree in de folds.
