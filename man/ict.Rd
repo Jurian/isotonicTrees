@@ -7,6 +7,8 @@
 ict(tree, method = c("direct", "original"))
 }
 \arguments{
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
+
 \item{method}{How a pruned node of a classification tree is labelled:
 \code{"direct"} for a single relabelling, where the node keeps the label of its
 children, or \code{"original"} for the algorithm as published, where the node gets

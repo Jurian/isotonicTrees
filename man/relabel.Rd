@@ -6,6 +6,9 @@
 \usage{
 relabel(tree)
 }
+\arguments{
+\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
+}
 \value{
 The tree with the new labels of the leaves in the column \code{label} of
 \code{nodes}. The column \code{grownLabel} holds the labels from growing. Internal
@@ -46,7 +49,6 @@ Both regressions are computed exactly, by the method of
 from two other pairs, which does not change the solution. For a regression
 tree for quantiles every level is fitted in the same way, with the lowest
 pinball loss in the place of the lowest squared error.
-#' @param tree A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.
 }
 \examples{
 set.seed(1)

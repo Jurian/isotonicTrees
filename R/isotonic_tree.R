@@ -661,8 +661,8 @@ monotoneColumns <- function(X, monotone) {
 #' from two other pairs, which does not change the solution. For a regression
 #' tree for quantiles every level is fitted in the same way, with the lowest
 #' pinball loss in the place of the lowest squared error.
-#'#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
-
+#'
+#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
 #' @return The tree with the new labels of the leaves in the column `label` of
 #'   `nodes`. The column `grownLabel` holds the labels from growing. Internal
 #'   nodes keep their labels. The element `control` records
