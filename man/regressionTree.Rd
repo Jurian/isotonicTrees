@@ -62,9 +62,8 @@ root. The settings of the tree hold the criterion in
 
 \item{oblique}{Whether a node may also be split on a weighted sum of the
 monotone numeric features. \code{FALSE} tries splits on one feature only.
-\code{TRUE} tries a weighted sum in every node with at least 5 rows for each
-of these features, and a number sets how many rows per feature a node
-needs. See the section on oblique splits of \code{\link[=isotonicTree]{isotonicTree()}}.}
+\code{TRUE} also tries weighted sums, and \code{\link[=obliqueOptions]{obliqueOptions()}} sets how. See the
+section on oblique splits of \code{\link[=isotonicTree]{isotonicTree()}}.}
 }
 \value{
 An object of class \code{isotonicTree}, a list with the following

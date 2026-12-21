@@ -1,15 +1,14 @@
 # Compares two ways to choose the direction of an oblique split in a
 # classification tree, on the ten data sets of oblique_sets.R:
 #
-# 1. least squares on the number of the class, as in the package up to commit
-#    f99d454;
+# 1. least squares on the number of the class, obliqueOptions("leastSquares");
 # 2. least squares and the proportional odds model in every node, of which the
-#    split with the lower cost is taken, as in the package after that commit.
+#    split with the lower cost is taken, obliqueOptions("both").
 #
 # The response is cut into two or four classes at its quantiles. The script
-# measures the installed version of the package, so it is run once per version
-# with the results in two folders, and then once more to compare the folders.
-# Both versions see the same folds of a repeated 10-fold cross-validation and
+# is run once per method, with the results in two folders, and then once more
+# to compare the folders. "logistic" can be compared in the same way.
+# Both methods see the same folds of a repeated 10-fold cross-validation and
 # the same parts of the inner one, in which selectTree() chooses the size among
 # monotone trees. The error is the absolute difference between the numbers of
 # the predicted and the true class on the left-out rows.
@@ -37,7 +36,7 @@
 # some of them and much worse on others (Auto with two classes +11 and +18), so
 # the gain on other data may be smaller.#
 # Usage, from the folder of the package:
-#   Rscript tryout/comparisons/oblique_directions.R <data set> <classes> <minLeafSize> <repeats> <folder>
+#   Rscript tryout/comparisons/oblique_directions.R <data set> <classes> <minLeafSize> <repeats> <folder> <method>
 #   Rscript tryout/comparisons/oblique_directions.R compare <folder of way 1> <folder of way 2>
 # The repeats are given as an R expression, such as 1:10.
 
@@ -72,6 +71,7 @@ classes <- as.integer(arguments[2])
 leafSize <- as.integer(arguments[3])
 reps <- eval(parse(text = arguments[4]))
 folder <- arguments[5]
+method <- arguments[6]
 
 set <- sets[[name]]()
 X <- set$X
@@ -86,7 +86,7 @@ results <- do.call(rbind, lapply(reps, function(rep) {
   leaves <- 0
   for (v in 1:10) {
     out <- fold == v
-    grown <- classificationTree(X[!out, ], y[!out], set$monotone, leafSize, oblique = TRUE)
+    grown <- classificationTree(X[!out, ], y[!out], set$monotone, leafSize, oblique = obliqueOptions(method))
     set.seed(5000 + 10 * rep + v)
     tree <- selectTree(pruneSequence(grown), X[!out, ], y[!out])
     error[out] <- abs(as.integer(predict(tree, X[out, ])) - as.integer(y[out]))

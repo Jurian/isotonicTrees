@@ -203,7 +203,7 @@ Rcpp::List treeObject(const Tree &tree, const Rcpp::List &columns, const Trainin
     Rcpp::Named("minImprovement") = settings.minImprovement
   );
   // Kept so that the trees of a cross-validation are grown the same way
-  if (settings.obliqueRowsPerFeature > 0.0) control["obliqueRowsPerFeature"] = settings.obliqueRowsPerFeature;
+  if (settings.obliqueRowsPerFeature > 0.0) control["oblique"] = obliqueOptionsOf(settings);
   if (settings.pinballSplits) control["criterion"] = "pinball";
 
   Rcpp::List result;

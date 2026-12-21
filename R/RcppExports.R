@@ -47,9 +47,8 @@
 #'   lowers the impurity of its node.
 #' @param oblique Whether a node may also be split on a weighted sum of the
 #'   monotone numeric features. `FALSE` tries splits on one feature only.
-#'   `TRUE` tries a weighted sum in every node with at least 5 rows for each
-#'   of these features, and a number sets how many rows per feature a node
-#'   needs. See the section on oblique splits of [isotonicTree()].
+#'   `TRUE` also tries weighted sums, and [obliqueOptions()] sets how. See the
+#'   section on oblique splits of [isotonicTree()].
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -278,9 +277,8 @@ prunedRows <- function(parentRow, internal) {
 #'   `control$criterion`.
 #' @param oblique Whether a node may also be split on a weighted sum of the
 #'   monotone numeric features. `FALSE` tries splits on one feature only.
-#'   `TRUE` tries a weighted sum in every node with at least 5 rows for each
-#'   of these features, and a number sets how many rows per feature a node
-#'   needs. See the section on oblique splits of [isotonicTree()].
+#'   `TRUE` also tries weighted sums, and [obliqueOptions()] sets how. See the
+#'   section on oblique splits of [isotonicTree()].
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'

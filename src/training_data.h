@@ -15,6 +15,11 @@
 #include <Rcpp.h>
 
 /**
+ * @brief How the weights of an oblique split are computed: by least squares, by logistic regression, or by both, of which the better split is taken.
+ */
+enum class ObliqueMethod { BOTH, LEAST_SQUARES, LOGISTIC };
+
+/**
  * @brief The settings that a tree is grown with.
  */
 struct GrowSettings {
@@ -52,6 +57,10 @@ struct GrowSettings {
   double obliqueRowsPerFeature = 0.0;
 
   /**
+   * @brief How the weights of an oblique split are computed. A regression tree has least squares only, see settleObliqueMethod().
+   */
+  ObliqueMethod obliqueMethod = ObliqueMethod::BOTH;
+  /**
    * @brief Whether the splits and leaves are printed while the tree is grown.
    */
   bool verbose = false;
@@ -64,15 +73,15 @@ struct GrowSettings {
  * of at least 1, the largest depth is `NULL`, a whole number of at least 0 or
  * infinite, the smallest improvement is a number from 0 to 1, the quantiles
  * and the criterion pass quantilesPercents() and pinballCriterion()
- * (quantile_tree.h), and the choice of oblique splits is a logical value or a
- * finite number of at least 0.
+ * (quantile_tree.h), and the choice of oblique splits is a logical value or
+ * the result of obliqueOptions() (R/options.R).
  *
  * @param minLeafSize The minimum number of rows in a leaf.
  * @param maxDepth The largest depth of a node. `NULL` and infinity set no limit.
  * @param minImprovement The smallest improvement of a split.
  * @param quantiles `NULL` for a tree of means or labels, or the quantile levels of a regression tree.
  * @param criterion The split criterion: "squaredError" or "pinball".
- * @param oblique Whether oblique splits are tried: `NULL`, `FALSE` or 0 for no, `TRUE` for yes with 5 rows per feature, or that number of rows.
+ * @param oblique Whether oblique splits are tried: `NULL` or `FALSE` for no, `TRUE` for yes with 5 rows per feature and both methods, or the result of obliqueOptions().
  * @return The settings, without printing.
  */
 GrowSettings readSettings(
@@ -82,6 +91,24 @@ GrowSettings readSettings(
     const Rcpp::RObject &quantiles = R_NilValue,
     const std::string &criterion = "squaredError",
     const Rcpp::RObject &oblique = R_NilValue);
+
+/**
+ * @brief Settles how a regression tree computes the weights of an oblique split.
+ *
+ * Logistic regression needs classes, so both methods become least squares
+ * alone. Stops when only logistic regression was asked for.
+ *
+ * @param settings The settings of a regression tree, which are changed in place.
+ */
+void settleObliqueMethod(GrowSettings &settings);
+
+/**
+ * @brief The choice of oblique splits as the result of obliqueOptions(), for the tree object.
+ *
+ * @param settings The settings of a tree with oblique splits.
+ * @return An R object of class `obliqueOptions`.
+ */
+Rcpp::List obliqueOptionsOf(const GrowSettings &settings);
 
 /**
  * @brief Manages the ordering of columns in a dataset.

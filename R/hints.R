@@ -86,7 +86,7 @@ plainFactorHint <- function(X, monotone) {
 # The hint for oblique splits that were asked for on data without two monotone
 # numeric features to add up. The tree then has ordinary splits only.
 noObliqueHint <- function(X, monotoneCols, oblique) {
-  wanted <- length(oblique) == 1 && !is.na(oblique) && (isTRUE(oblique) || (is.numeric(oblique) && oblique > 0))
+  wanted <- isTRUE(oblique) || inherits(oblique, "obliqueOptions")
   usable <- names(X)[monotoneCols & vapply(X, is.numeric, logical(1))]
   if (!wanted || length(usable) >= 2) {
     return(character(0))

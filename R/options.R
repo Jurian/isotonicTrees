@@ -81,6 +81,40 @@ pruneOptions <- function(method = c("cv", "none"), folds = 10, se = 0) {
   structure(list(method = method, folds = folds, se = se), class = "pruneOptions")
 }
 
+#' Options for oblique splits
+#'
+#' Collects how splits on a weighted sum of features are made, for the
+#' argument `oblique` of [isotonicTree()], [classificationTree()] and
+#' [regressionTree()]. The plain value `oblique = TRUE` stands for
+#' `obliqueOptions()`. The section on oblique splits of [isotonicTree()]
+#' describes these splits.
+#'
+#' @param method How the weights of the sum are computed from the rows of a
+#'   node. `"leastSquares"` takes the slopes of a least squares fit, in which
+#'   classes count as the numbers 1, 2, 3 and so on. `"logistic"` takes the
+#'   slopes of a logistic regression, or of the proportional odds model when
+#'   there are more than two classes, and needs a factor as the response.
+#'   `"both"` tries the two in every node and keeps the better split, which
+#'   takes about two to three times as long as least squares alone. For a numeric response `"both"` is
+#'   the same as `"leastSquares"`.
+#' @param rowsPerFeature The number of rows that a node needs for an oblique
+#'   split, for each of the monotone numeric features that vary in it.
+#' @return An object of class `obliqueOptions`.
+#' @seealso [pruneOptions()], [quantileOptions()]
+#' @examples
+#' volume <- cut(trees$Volume, c(0, 25, 80), labels = c("small", "large"))
+#' set.seed(1)
+#' isotonicTree(trees[c("Girth", "Height")], volume, minLeafSize = 3,
+#'              oblique = obliqueOptions(method = "logistic"))
+#' @export
+obliqueOptions <- function(method = c("both", "leastSquares", "logistic"), rowsPerFeature = 5) {
+  method <- match.arg(method)
+  if (!is.numeric(rowsPerFeature) || length(rowsPerFeature) != 1 || !is.finite(rowsPerFeature) || rowsPerFeature <= 0) {
+    stop("rowsPerFeature must be a single number above 0.", call. = FALSE)
+  }
+  structure(list(method = method, rowsPerFeature = as.numeric(rowsPerFeature)), class = "obliqueOptions")
+}
+
 # The options for the quantiles behind the argument quantiles of
 # isotonicTree(): NULL for a tree of means, the options for plain levels, or
 # the options as they were given.

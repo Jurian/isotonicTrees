@@ -12,6 +12,7 @@
 
 #include <vector>
 #include <Rcpp.h>
+#include "training_data.h"
 
 /**
  * @brief The columns that can take part in an oblique split.
@@ -48,13 +49,13 @@ std::vector<double> numbersOf(const SEXP column, const std::vector<size_t> &rows
  *
  * @param columns The features, one vector per feature with one finite value per row.
  * @param response The response, one finite value per row.
- * @param classes Whether the response holds the numbers of ordered classes.
- * @return One or two sets of one weight per feature. All weights of a set are zero when no feature increases with the response.
+ * @param method The fits to use. Logistic regression needs a response that holds the numbers of ordered classes.
+ * @return One set of one weight per feature for every fit. All weights of a set are zero when no feature increases with the response.
  */
 std::vector<std::vector<double>> obliqueDirections(
     const std::vector<std::vector<double>> &columns,
     const std::vector<double> &response,
-    const bool classes);
+    const ObliqueMethod method);
 
 /**
  * @brief The weighted sum of the features of one row.

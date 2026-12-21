@@ -331,7 +331,7 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
 
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at, ict == "direct",
                  tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate != "none",
-                 tree$control$obliqueRowsPerFeature)
+                 tree$control$oblique)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of

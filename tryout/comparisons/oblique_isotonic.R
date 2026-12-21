@@ -100,7 +100,7 @@ named <- stats::setNames(monotone, names(X))
 
 grow <- function(X, y, oblique) {
   growKind <- if (is.factor(y)) classificationTree else regressionTree
-  growKind(X, y, monotone, leafSize, oblique = if (oblique) 5 else FALSE)
+  growKind(X, y, monotone, leafSize, oblique = if (oblique) obliqueOptions("leastSquares") else FALSE)
 }
 
 # The error of a tree on the rows of X, summed

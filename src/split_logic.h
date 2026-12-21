@@ -504,7 +504,8 @@ std::optional<SplitPoint> splitAlong(
  * The weights come from a fit of the response on the rows of the node, held at
  * zero or more (obliqueDirections()). With such weights the sum never
  * decreases when one of the features increases. For a classification tree
- * there are two such fits, and the split with the lower cost is taken. Only the
+ * there can be two such fits (GrowSettings::obliqueMethod), and the split with
+ * the lower cost is taken. Only the
  * columns of Env::obliqueCols that vary and are finite over the node take
  * part, and the node needs GrowSettings::obliqueRowsPerFeature rows for each of them.
  *
@@ -535,7 +536,7 @@ std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<
   std::vector<double> response(n);
   for (size_t k = 0; k < n; k++) response[k] = static_cast<double>(env->y[subIndex[k]]);
   std::optional<SplitPoint> best;
-  for (const std::vector<double> &direction : obliqueDirections(values, response, RTYPE == INTSXP)) {
+  for (const std::vector<double> &direction : obliqueDirections(values, response, env->settings.obliqueMethod)) {
     std::optional<SplitPoint> splitPoint = splitAlong(env, subIndex, cols, values, direction);
     // A later direction must be better by more than rounding can explain
     if (splitPoint.has_value() && (!best.has_value() || splitPoint->cost < best->cost * (1.0 - 1e-9))) {

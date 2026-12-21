@@ -91,7 +91,7 @@ chooseAlpha <- function(X, y, monotone, sequence) {
   part <- sample(rep_len(1:5, nrow(X)))
   total <- numeric(steps)
   for (v in 1:5) {
-    tree <- regressionTree(X[part != v, , drop = FALSE], y[part != v], monotone, leafSize, oblique = 5)
+    tree <- regressionTree(X[part != v, , drop = FALSE], y[part != v], monotone, leafSize, oblique = TRUE)
     foldSequence <- pruningSequenceRegression(tree)
     row <- match(predict(tree, X[part == v, , drop = FALSE], type = "node"), tree$nodes$node)
     for (k in seq_len(steps)) {
@@ -206,7 +206,7 @@ for (name in chosen) {
   set.seed(1)
   set <- sets[[name]]()
   X <- set$X
-  tree <- regressionTree(X, set$y, set$monotone, leafSize, oblique = 5)
+  tree <- regressionTree(X, set$y, set$monotone, leafSize, oblique = TRUE)
   sequence <- pruningSequenceRegression(tree)
   below <- rowsBelow(X, set$monotone)
   row <- match(predict(tree, X, type = "node"), tree$nodes$node)

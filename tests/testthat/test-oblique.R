@@ -24,28 +24,29 @@ rowsOfNodes <- function(tree, X) {
 }
 
 test_that("a tree for which no oblique split is allowed is the ordinary tree", {
-  # The tree apart from the rows per feature that it keeps for the cross-validation
+  many <- obliqueOptions(rowsPerFeature = 1000)
+  # The tree apart from the options that it keeps for the cross-validation
   plain <- function(tree, rowsPerFeature) {
-    expect_identical(tree$control$obliqueRowsPerFeature, rowsPerFeature)
-    tree$control$obliqueRowsPerFeature <- NULL
+    expect_identical(tree$control$oblique$rowsPerFeature, rowsPerFeature)
+    tree$control$oblique <- NULL
     tree
   }
   for (seed in 1:3) {
     case <- obliqueData(seed)
     for (y in list(case$class, case$two)) {
-      expect_identical(plain(obliqueTree(case$X, y, case$monotone, 5, 1000), 1000), classificationTree(case$X, y, case$monotone, 5))
+      expect_identical(plain(obliqueTree(case$X, y, case$monotone, 5, many), 1000), classificationTree(case$X, y, case$monotone, 5))
     }
-    expect_identical(plain(obliqueTree(case$X, case$score, case$monotone, 5, 1000), 1000), regressionTree(case$X, case$score, case$monotone, 5))
+    expect_identical(plain(obliqueTree(case$X, case$score, case$monotone, 5, many), 1000), regressionTree(case$X, case$score, case$monotone, 5))
     for (criterion in c("squaredError", "pinball")) {
-      expect_identical(plain(obliqueTree(case$X, case$score, case$monotone, 5, 1000, quantiles = c(0.1, 0.5), criterion = criterion), 1000),
+      expect_identical(plain(obliqueTree(case$X, case$score, case$monotone, 5, many, quantiles = c(0.1, 0.5), criterion = criterion), 1000),
                        regressionTree(case$X, case$score, case$monotone, 5, quantiles = c(0.1, 0.5), criterion = criterion))
     }
   }
-  # FALSE and 0 ask for ordinary splits, and TRUE stands for 5 rows per feature
+  # FALSE asks for ordinary splits, and TRUE stands for the default options
   case <- obliqueData(3)
   expect_identical(obliqueTree(case$X, case$two, case$monotone, 5, FALSE), classificationTree(case$X, case$two, case$monotone, 5))
-  expect_identical(obliqueTree(case$X, case$score, case$monotone, 5, 0), regressionTree(case$X, case$score, case$monotone, 5))
-  expect_identical(obliqueTree(case$X, case$score, case$monotone, 5, TRUE), obliqueTree(case$X, case$score, case$monotone, 5, 5))
+  expect_identical(obliqueTree(case$X, case$two, case$monotone, 5, TRUE), obliqueTree(case$X, case$two, case$monotone, 5, obliqueOptions()))
+  expect_identical(obliqueTree(case$X, case$score, case$monotone, 5, TRUE), obliqueTree(case$X, case$score, case$monotone, 5, obliqueOptions(rowsPerFeature = 5)))
   # One monotone numeric feature gives no weighted sum
   case <- obliqueData(4)
   one <- c(TRUE, FALSE, FALSE, TRUE, FALSE, TRUE)
@@ -143,12 +144,12 @@ test_that("predict() sends the training rows to the leaves they were grown in", 
     checks$case("seed ", seed)
     case <- obliqueData(seed)
     for (y in list(case$class, case$two)) {
-      tree <- obliqueTree(case$X, y, case$monotone, 3, 5)
+      tree <- obliqueTree(case$X, y, case$monotone, 3)
       checks$true(length(obliqueNodes(tree)) > 0)
       checkConsistentPredictions(checks, tree, case$X, y)
     }
 
-    tree <- obliqueTree(case$X, case$score, case$monotone, 3, 5)
+    tree <- obliqueTree(case$X, case$score, case$monotone, 3)
     leaves <- predict(tree, case$X, type = "node")
     at <- match(leaves, tree$nodes$node)
     checks$same(tabulate(at, nrow(tree$nodes))[tree$nodes$leaf], tree$nodes$n[tree$nodes$leaf])
@@ -264,7 +265,7 @@ test_that("the areas of the leaves cover the plot, and every point lies in the a
 
 test_that("wrong arguments are refused", {
   case <- obliqueData(1)
-  for (wrong in list(-1, NA, NaN, Inf, "yes", c(TRUE, TRUE), numeric(0))) {
+  for (wrong in list(5, NA, "yes", c(TRUE, TRUE), logical(0), list(method = "both"))) {
     expect_error(obliqueTree(case$X, case$two, case$monotone, 5, wrong), "oblique must be")
     expect_error(obliqueTree(case$X, case$score, case$monotone, 5, wrong), "oblique must be")
     expect_error(isotonicTree(case$X, case$score, prune = "none", oblique = wrong), "oblique must be")
@@ -299,7 +300,7 @@ test_that("isotonicTree() grows monotone trees of every type with oblique splits
       set.seed(seed)
       tree <- do.call(isotonicTree, c(list(case$X, prune = if (prune == "cv") pruneOptions(folds = 4) else "none", oblique = TRUE), kinds[[name]]))
       checks$true(length(obliqueNodes(tree)) > 0)
-      checks$same(tree$control$obliqueRowsPerFeature, 5)
+      checks$same(tree$control$oblique$rowsPerFeature, 5)
       checks$same(nrow(monotoneViolations(tree)), 0L)
       if (is.null(kinds[[name]]$quantiles)) {
         checks$true(all(as.numeric(predict(tree, low)) <= as.numeric(predict(tree, high))))
@@ -310,14 +311,69 @@ test_that("isotonicTree() grows monotone trees of every type with oblique splits
         checks$true(all(below[, 1] <= below[, ncol(below)]))
       }
     }
-    set.seed(seed); first <- isotonicTree(case$X, case$score, oblique = 8)
-    set.seed(seed); second <- isotonicTree(y ~ a + b + k + flag + f + o, data = data, oblique = 8)
+    set.seed(seed); first <- isotonicTree(case$X, case$score, oblique = obliqueOptions(rowsPerFeature = 8))
+    set.seed(seed); second <- isotonicTree(y ~ a + b + k + flag + f + o, data = data, oblique = obliqueOptions(rowsPerFeature = 8))
     checks$same(first$nodes, second$nodes)
-    checks$same(second$control$obliqueRowsPerFeature, 8)
+    checks$same(second$control$oblique$rowsPerFeature, 8)
   }
   expectChecks(checks)
 })
 
+test_that("a method alone gives its own weights, and both take the better split", {
+  checks <- newChecks()
+  differ <- 0
+  impurity <- function(tree) {
+    root <- tree$nodes[1, ]
+    sides <- tree$nodes[match(c(root$left, root$right), tree$nodes$node), ]
+    sum(sides$n * sides$gini) / root$n
+  }
+  for (seed in 1:6) for (kind in c("two", "class")) {
+    case <- obliqueData(seed)
+    checks$case("seed ", seed, ", ", kind)
+    y <- case[[kind]]
+    features <- as.matrix(case$X[c("a", "b", "k")])
+    grown <- lapply(c(both = "both", leastSquares = "leastSquares", logistic = "logistic"), function(method) {
+      obliqueTree(case$X, y, case$monotone, 5, obliqueOptions(method))
+    })
+    slopes <- list(leastSquares = nonNegativeFit(features, as.integer(y)), logistic = ordinalFit(features, as.integer(y), 1e-4))
+    for (method in names(slopes)) {
+      checks$same(grown[[method]]$control$oblique, obliqueOptions(method))
+      expected <- stats::setNames(slopes[[method]] / max(slopes[[method]]), colnames(features))
+      weights <- grown[[method]]$nodes$splitWeights[[1]]
+      if (!is.null(weights)) checks$equal(weights, expected[expected > 0])
+    }
+    checks$equal(impurity(grown$both), min(impurity(grown$leastSquares), impurity(grown$logistic)))
+    differ <- differ + !identical(grown$leastSquares$nodes, grown$logistic$nodes)
+
+    # The trees of the parts are grown with the method of the tree
+    for (method in names(slopes)) {
+      set.seed(seed)
+      tree <- selectTree(pruneSequence(grown[[method]]), case$X, y, prune = pruneOptions(folds = 3))
+      set.seed(seed)
+      fold <- sample(rep_len(1:3, nrow(case$X)))
+      at <- tree$control$prune$table$alpha
+      at <- c(sqrt(at[-length(at)] * at[-1]), Inf)
+      error <- 0
+      for (v in 1:3) {
+        part <- pruneSequence(obliqueTree(case$X[fold != v, ], y[fold != v], case$monotone, 5, obliqueOptions(method)))
+        error <- error + vapply(at, function(a) {
+          sum(abs(as.integer(predict(ict(pruneTree(part, a)), case$X[fold == v, ])) - as.integer(y[fold == v])))
+        }, numeric(1))
+      }
+      checks$equal(tree$control$prune$table$cvError, error / nrow(case$X))
+    }
+  }
+  checks$true(differ >= 6)
+  expectChecks(checks)
+
+  # A numeric response has least squares only
+  case <- obliqueData(1)
+  numeric <- obliqueTree(case$X, case$score, case$monotone, 5)
+  expect_identical(numeric$control$oblique$method, "leastSquares")
+  expect_identical(obliqueTree(case$X, case$score, case$monotone, 5, obliqueOptions("leastSquares")), numeric)
+  expect_error(obliqueTree(case$X, case$score, case$monotone, 5, obliqueOptions("logistic")), "needs a factor")
+  expect_error(isotonicTree(case$X, case$score, quantiles = 0.5, oblique = obliqueOptions("logistic")), "needs a factor")
+})
 test_that("a hint says why oblique splits are not possible", {
   old <- options(isotonicTrees.hints = TRUE)
   on.exit(options(old))
@@ -325,7 +381,7 @@ test_that("a hint says why oblique splits are not possible", {
   y <- case$score
   expect_message(isotonicTree(case$X[c("a", "f")], y, monotone = "a", prune = "none", oblique = TRUE), "has only one, a.",
                  fixed = TRUE, class = "isotonicTreesHint")
-  expect_message(isotonicTree(case$X[c("a", "b")], y, monotone = "a", prune = "none", oblique = 10), "only one, a.", fixed = TRUE)
+  expect_message(isotonicTree(case$X[c("a", "b")], y, monotone = "a", prune = "none", oblique = obliqueOptions(rowsPerFeature = 10)), "only one, a.", fixed = TRUE)
   expect_message(isotonicTree(case$X[c("flag", "o")], y, prune = "none", oblique = TRUE), "the data has none.", fixed = TRUE)
   expect_silent(isotonicTree(case$X[c("a", "k")], y, prune = "none", oblique = TRUE))
   expect_silent(isotonicTree(case$X["a"], y, prune = "none"))

@@ -18,6 +18,13 @@ test_that("the option objects hold what they were given and refuse what cannot b
   expect_error(pruneOptions(folds = 1), "folds must be")
   expect_error(pruneOptions(folds = 2.5), "folds must be")
   expect_error(pruneOptions(se = -1), "se must be")
+
+  expect_identical(unclass(obliqueOptions()), list(method = "both", rowsPerFeature = 5))
+  expect_identical(unclass(obliqueOptions("logistic", 10L)), list(method = "logistic", rowsPerFeature = 10))
+  expect_error(obliqueOptions("ridge"), "should be one of")
+  for (wrong in list(0, -1, NA, NaN, Inf, "5", c(5, 6), numeric(0))) {
+    expect_error(obliqueOptions(rowsPerFeature = wrong), "rowsPerFeature must be")
+  }
 })
 
 test_that("isotonicTree() takes a plain value or the option object in the same argument", {

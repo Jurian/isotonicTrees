@@ -11,6 +11,9 @@
 #include <limits>
 #include <numeric>
 #include <set>
+#include <string>
+#include <utility>
+#include <vector>
 #include "training_data.h"
 #include "quantile_tree.h"
 
@@ -18,27 +21,54 @@ bool isPlainNumber(const SEXP x) {
   return (TYPEOF(x) == REALSXP || TYPEOF(x) == INTSXP) && !Rf_isObject(x);
 }
 
+// The names of the methods in R
+static const std::vector<std::pair<std::string, ObliqueMethod>> OBLIQUE_METHODS = {
+  {"both", ObliqueMethod::BOTH}, {"leastSquares", ObliqueMethod::LEAST_SQUARES}, {"logistic", ObliqueMethod::LOGISTIC}
+};
+
 /**
- * @brief Read the choice of oblique splits: the number of rows per feature that a node needs for one.
+ * @brief Read the choice of oblique splits.
  *
  * @param oblique The argument `oblique` as it was passed from R.
- * @return The number of rows, or 0 when no oblique split is to be tried.
+ * @param settings Receives the number of rows per feature, 0 when no oblique split is to be tried, and the method.
  */
-static double readOblique(const Rcpp::RObject &oblique) {
+static void readOblique(const Rcpp::RObject &oblique, GrowSettings &settings) {
   // The number of rows per feature that TRUE stands for
   const double usualRows = 5.0;
 
-  if (oblique.isNULL()) return 0.0;
-  if (Rf_xlength(oblique) == 1) {
-    if (TYPEOF(oblique) == LGLSXP) {
-      const int chosen = Rf_asLogical(oblique);
-      if (chosen != NA_LOGICAL) return chosen ? usualRows : 0.0;
-    } else if (isPlainNumber(oblique)) {
-      const double rows = Rcpp::as<double>(oblique);
-      if (R_FINITE(rows) && rows >= 0.0) return rows;
-    }
+  if (oblique.isNULL()) return;
+  if (TYPEOF(oblique) == LGLSXP && Rf_xlength(oblique) == 1 && Rf_asLogical(oblique) != NA_LOGICAL) {
+    if (Rf_asLogical(oblique)) settings.obliqueRowsPerFeature = usualRows;
+    return;
   }
-  Rcpp::stop("oblique must be TRUE, FALSE or the number of rows per feature that a node needs for an oblique split.");
+  if (!Rf_inherits(oblique, "obliqueOptions")) {
+    Rcpp::stop("oblique must be TRUE, FALSE or the result of obliqueOptions().");
+  }
+
+  // obliqueOptions() has checked its contents
+  const Rcpp::List options(oblique);
+  settings.obliqueRowsPerFeature = Rcpp::as<double>(options["rowsPerFeature"]);
+  const std::string chosen = Rcpp::as<std::string>(options["method"]);
+  for (const auto &method : OBLIQUE_METHODS) {
+    if (method.first == chosen) settings.obliqueMethod = method.second;
+  }
+}
+
+void settleObliqueMethod(GrowSettings &settings) {
+  if (settings.obliqueRowsPerFeature > 0.0 && settings.obliqueMethod == ObliqueMethod::LOGISTIC) {
+    Rcpp::stop("The method \"logistic\" of obliqueOptions() needs a factor as the response. Use \"leastSquares\" for a numeric response.");
+  }
+  settings.obliqueMethod = ObliqueMethod::LEAST_SQUARES;
+}
+
+Rcpp::List obliqueOptionsOf(const GrowSettings &settings) {
+  Rcpp::List options;
+  for (const auto &method : OBLIQUE_METHODS) {
+    if (method.second == settings.obliqueMethod) options["method"] = method.first;
+  }
+  options["rowsPerFeature"] = settings.obliqueRowsPerFeature;
+  options.attr("class") = "obliqueOptions";
+  return options;
 }
 
 GrowSettings readSettings(
@@ -73,7 +103,7 @@ GrowSettings readSettings(
 
   settings.percents = quantilesPercents(quantiles);
   settings.pinballSplits = pinballCriterion(criterion, settings.percents);
-  settings.obliqueRowsPerFeature = readOblique(oblique);
+  readOblique(oblique, settings);
   return settings;
 }
 

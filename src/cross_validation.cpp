@@ -504,12 +504,13 @@ Rcpp::List cvErrors(
     const bool keepTrees = false,
     const Rcpp::RObject &oblique = R_NilValue) {
 
-  const GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion, oblique);
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion, oblique);
   const std::vector<int> &percents = settings.percents;
 
   // The columns are sorted once, for the trees of all folds
   const TrainingData data(X, y, monotoneCols);
   const bool regression = data.regression;
+  if (regression) settleObliqueMethod(settings);
   if (!percents.empty() && !regression) {
     Rcpp::stop("quantiles needs a numeric response.");
   }

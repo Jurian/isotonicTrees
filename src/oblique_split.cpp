@@ -72,11 +72,13 @@ static std::vector<double> scaledWeights(const std::vector<std::vector<double>> 
 std::vector<std::vector<double>> obliqueDirections(
     const std::vector<std::vector<double>> &columns,
     const std::vector<double> &response,
-    const bool classes) {
+    const ObliqueMethod method) {
 
   std::vector<std::vector<double>> directions;
-  directions.push_back(scaledWeights(columns, nonNegativeSlopes(columns, response)));
-  if (classes) {
+  if (method != ObliqueMethod::LOGISTIC) {
+    directions.push_back(scaledWeights(columns, nonNegativeSlopes(columns, response)));
+  }
+  if (method != ObliqueMethod::LEAST_SQUARES) {
     directions.push_back(scaledWeights(columns, ProportionalOdds(columns, response, ORDINAL_RIDGE).fit()));
   }
   return directions;
