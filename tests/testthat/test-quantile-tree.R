@@ -681,3 +681,10 @@ test_that("the partition of a tree for quantiles draws with the range of the lev
     expect_identical(conditionsOf(drawQuietly(plot(tree, type = "partition", X = X, y = y))), character(0))
   }
 })
+
+test_that("the spread of a node is not affected by an extreme response in another node", {
+  set.seed(3)
+  y <- c(rnorm(20), 1e10, 1e10 + 1)
+  nodes <- data.frame(node = 1:3, parent = c(NA, 1L, 1L), leaf = c(FALSE, TRUE, TRUE))
+  expect_equal(nodeSpread(nodes, y, rep(2:3, c(20, 2))), c(stats::sd(y), stats::sd(y[1:20]), stats::sd(y[21:22])))
+})

@@ -548,22 +548,27 @@ calibrateBySpread <- function(tree, y, left, leftSpread, node) {
 # table, where node holds the leaf of every row. The divisor is the number of
 # rows minus one, and a node with a single row has 0.
 nodeSpread <- function(nodes, y, node) {
-  centred <- y - mean(y)
+  # The mean and the sum of squared deviations of every leaf, each around its
+  # own mean, so that an extreme response elsewhere costs no precision
   at <- match(node, nodes$node)
   rows <- tabulate(at, nrow(nodes))
-  sums <- squares <- numeric(nrow(nodes))
-  sums[sort(unique(at))] <- tapply(centred, at, sum)
-  squares[sort(unique(at))] <- tapply(centred^2, at, sum)
-  # The rows of a leaf are also those of every node above it
-  for (k in which(nodes$leaf)) {
-    above <- match(nodes$parent[k], nodes$node)
-    while (!is.na(above)) {
-      rows[above] <- rows[above] + rows[k]
-      sums[above] <- sums[above] + sums[k]
-      squares[above] <- squares[above] + squares[k]
-      above <- match(nodes$parent[above], nodes$node)
-    }
+  means <- squares <- numeric(nrow(nodes))
+  leaves <- split(y, at)
+  rowOf <- as.integer(names(leaves))
+  means[rowOf] <- vapply(leaves, mean, numeric(1))
+  squares[rowOf] <- vapply(leaves, function(own) sum((own - mean(own))^2), numeric(1))
+
+  # A node holds the rows of its children. The table lists every node after
+  # its parent, so a pass from the end adds complete nodes to their parents.
+  parentRow <- match(nodes$parent, nodes$node)
+  for (k in rev(which(!is.na(parentRow)))) {
+    above <- parentRow[k]
+    if (rows[k] == 0) next
+    total <- rows[above] + rows[k]
+    difference <- means[k] - means[above]
+    squares[above] <- squares[above] + squares[k] + difference^2 * (rows[above] / total) * rows[k]
+    means[above] <- means[above] + difference * (rows[k] / total)
+    rows[above] <- total
   }
-  variance <- ifelse(rows > 1, (squares - sums^2 / pmax(rows, 1)) / pmax(rows - 1, 1), 0)
-  sqrt(pmax(variance, 0))
+  sqrt(ifelse(rows > 1, squares / pmax(rows - 1, 1), 0))
 }
