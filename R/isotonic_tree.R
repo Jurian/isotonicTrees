@@ -249,6 +249,10 @@
 #'   so.
 #' @param ict How the tree is made monotone: `"direct"` or `"original"`, the
 #'   `method` of [ict()].
+#' @param oblique Whether a node may also be split on a weighted sum of the
+#'   monotone numeric features: `FALSE`, `TRUE`, or the number of rows per
+#'   feature that a node needs for such a split, which is 5 for `TRUE`. It
+#'   works for every type of tree. See the section on oblique splits.
 #' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
@@ -295,7 +299,7 @@ isotonicTree <- function(x, ...) {
 #' @export
 isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 prune = "cv", ict = "direct", ...) {
+                                 prune = "cv", ict = "direct", oblique = FALSE, ...) {
   chkDots(...)
   if (!is.data.frame(x)) {
     stop("x must be a data frame or a formula.", call. = FALSE)
@@ -320,6 +324,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     if (type == "regression" && stated == "auto") classLikeHint(y),
     if (type == "regression" && is.null(quantiles)) dominantRowHint(y),
     plainFactorHint(x, monotone),
+    noObliqueHint(x, monotoneCols, oblique),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
     if (!is.null(quantiles) && !(quantiles$calibrate != "none" && prune$method == "cv" && rows >= 2)) extremeQuantileHint(levels, minLeafSize),
@@ -331,9 +336,10 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
   verbose <- isTRUE(getOption("isotonicTrees.verbose", FALSE))
   if (type == "regression") {
     criterion <- if (is.null(quantiles)) "squaredError" else quantiles$criterion
-    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, levels, criterion)
+    grown <- regressionTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, levels, criterion,
+                            oblique)
   } else {
-    grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
+    grown <- classificationTree(x, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, oblique)
   }
 
   # Cross-validation needs at least two rows and at most one part per row
@@ -349,14 +355,15 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
 #' @export
 isotonicTree.formula <- function(x, data, monotone = TRUE, minLeafSize = 7, maxDepth = NULL, minImprovement = 0,
                                  type = c("auto", "classification", "regression"), quantiles = NULL,
-                                 prune = "cv", ict = "direct", ...) {
+                                 prune = "cv", ict = "direct", oblique = FALSE, ...) {
   chkDots(...)
   if (missing(data) || !is.data.frame(data)) {
     stop("data must be a data frame that holds the columns of the formula.", call. = FALSE)
   }
   frame <- formulaColumns(x, data)
   isotonicTree.default(frame$X, frame$y, monotone = monotone, minLeafSize = minLeafSize, maxDepth = maxDepth,
-                       minImprovement = minImprovement, type = type, quantiles = quantiles, prune = prune, ict = ict)
+                       minImprovement = minImprovement, type = type, quantiles = quantiles, prune = prune, ict = ict,
+                       oblique = oblique)
 }
 
 # The type of tree for a response. A factor gives a classification tree and a

@@ -3,9 +3,9 @@
 // What a split on a weighted sum of features needs besides the search itself,
 // which is splitOblique() in split_logic.h: the columns that can take part, the
 // weights, and the weighted sum of a row. The weights are never negative, so
-// the sum never decreases when a feature increases. The header also declares
-// growOblique(), which gives the R side access to trees with such splits. The
-// implementation is in oblique_split.cpp.
+// the sum never decreases when a feature increases. A tree gets such splits
+// when GrowSettings::obliqueRowsPerFeature is above zero, whatever its leaves
+// predict. The implementation is in oblique_split.cpp.
 
 #ifndef OBLIQUE_SPLIT_H
 #define OBLIQUE_SPLIT_H
@@ -60,31 +60,5 @@ std::vector<double> obliqueDirection(const std::vector<std::vector<double>> &col
  * @return The weighted sum.
  */
 double obliqueScore(const std::vector<double> &weights, const std::vector<double> &values);
-
-/**
- * @brief Grows a tree that may split on a weighted sum of features.
- *
- * Gives the R side access to growTree() with oblique splits. It is not exported from the
- * package: such a tree can be printed and can predict, and it cannot be made
- * monotone or pruned yet.
- *
- * @param X The feature data.
- * @param y The response: a factor for a classification tree, or a numeric or integer vector for a regression tree.
- * @param monotoneCols Logical vector indicating which columns are monotone.
- * @param minLeafSize The minimum number of rows in a leaf.
- * @param rowsPerFeature The number of rows per feature that a node needs for an oblique split, a number above 0.
- * @param maxDepth The largest depth of a node, or `NULL` for no limit.
- * @param minImprovement The smallest improvement of a split as a share of the cost of the root.
- * @return A list of class `isotonicTree`. A tree with an oblique split has the column `splitWeights` in its node table and `NULL` as its `leafOrder`.
- */
-Rcpp::List growOblique(
-    const Rcpp::DataFrame &X,
-    const Rcpp::RObject &y,
-    const Rcpp::LogicalVector &monotoneCols,
-    const double minLeafSize,
-    const double rowsPerFeature,
-    const Rcpp::RObject &maxDepth,
-    const double minImprovement
-);
 
 #endif // OBLIQUE_SPLIT_H

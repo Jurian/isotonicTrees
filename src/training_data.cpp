@@ -18,12 +18,36 @@ bool isPlainNumber(const SEXP x) {
   return (TYPEOF(x) == REALSXP || TYPEOF(x) == INTSXP) && !Rf_isObject(x);
 }
 
+/**
+ * @brief Read the choice of oblique splits: the number of rows per feature that a node needs for one.
+ *
+ * @param oblique The argument `oblique` as it was passed from R.
+ * @return The number of rows, or 0 when no oblique split is to be tried.
+ */
+static double readOblique(const Rcpp::RObject &oblique) {
+  // The number of rows per feature that TRUE stands for
+  const double usualRows = 5.0;
+
+  if (oblique.isNULL()) return 0.0;
+  if (Rf_xlength(oblique) == 1) {
+    if (TYPEOF(oblique) == LGLSXP) {
+      const int chosen = Rf_asLogical(oblique);
+      if (chosen != NA_LOGICAL) return chosen ? usualRows : 0.0;
+    } else if (isPlainNumber(oblique)) {
+      const double rows = Rcpp::as<double>(oblique);
+      if (R_FINITE(rows) && rows >= 0.0) return rows;
+    }
+  }
+  Rcpp::stop("oblique must be TRUE, FALSE or the number of rows per feature that a node needs for an oblique split.");
+}
+
 GrowSettings readSettings(
     const double minLeafSize,
     const Rcpp::RObject &maxDepth,
     const double minImprovement,
     const Rcpp::RObject &quantiles,
-    const std::string &criterion) {
+    const std::string &criterion,
+    const Rcpp::RObject &oblique) {
 
   GrowSettings settings;
 
@@ -49,6 +73,7 @@ GrowSettings readSettings(
 
   settings.percents = quantilesPercents(quantiles);
   settings.pinballSplits = pinballCriterion(criterion, settings.percents);
+  settings.obliqueRowsPerFeature = readOblique(oblique);
   return settings;
 }
 

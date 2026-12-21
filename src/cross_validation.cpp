@@ -502,17 +502,10 @@ Rcpp::List cvErrors(
     const Rcpp::RObject &quantiles = R_NilValue,
     const std::string &criterion = "squaredError",
     const bool keepTrees = false,
-    const double obliqueRowsPerFeature = 0.0) {
+    const Rcpp::RObject &oblique = R_NilValue) {
 
-  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion);
-  if (!R_FINITE(obliqueRowsPerFeature) || obliqueRowsPerFeature < 0.0) {
-    Rcpp::stop("obliqueRowsPerFeature must be a number of at least 0.");
-  }
-  settings.obliqueRowsPerFeature = obliqueRowsPerFeature;
+  const GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion, oblique);
   const std::vector<int> &percents = settings.percents;
-  if (obliqueRowsPerFeature > 0.0 && !percents.empty()) {
-    Rcpp::stop("Trees for quantiles have no oblique splits.");
-  }
 
   // The columns are sorted once, for the trees of all folds
   const TrainingData data(X, y, monotoneCols);

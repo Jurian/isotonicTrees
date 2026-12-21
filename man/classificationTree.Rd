@@ -11,7 +11,8 @@ classificationTree(
   minLeafSize,
   verbose = FALSE,
   maxDepth = NULL,
-  minImprovement = 0
+  minImprovement = 0,
+  oblique = FALSE
 )
 }
 \arguments{
@@ -39,6 +40,12 @@ the impurity of the root: a split is made only when it lowers the
 impurity of the tree, summed over its observations, by at least
 this share of that of the root. The default 0 makes every split that
 lowers the impurity of its node.}
+
+\item{oblique}{Whether a node may also be split on a weighted sum of the
+monotone numeric features. \code{FALSE} tries splits on one feature only.
+\code{TRUE} tries a weighted sum in every node with at least 5 rows for each
+of these features, and a number sets how many rows per feature a node
+needs. See the section on oblique splits of \code{\link[=isotonicTree]{isotonicTree()}}.}
 }
 \value{
 An object of class \code{isotonicTree}, a list with the following
@@ -53,7 +60,10 @@ of observations in the node. \code{splitVar} names the feature an internal
 node is split on. \code{splitValue} is the split value for an ordered feature,
 where smaller values go to the left child. \code{splitLevels} lists the levels
 that go to the left child for an unordered factor, and the list column
-\code{splitCodes} holds the codes of those levels. For every feature
+\code{splitCodes} holds the codes of those levels. A tree with a split on a
+weighted sum has the list column \code{splitWeights}, with the weights named
+by feature. For such a split \code{splitVar} is missing, and rows whose sum
+is below \code{splitValue} go to the left child. For every feature
 there is a \verb{<feature>_min} and a \verb{<feature>_max} column with the bounds of
 the node. \code{label} is the class allocated to the node, which is the
 smallest median of its class distribution. The \verb{n_<class>} columns hold

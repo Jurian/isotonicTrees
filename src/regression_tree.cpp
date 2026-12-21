@@ -316,6 +316,11 @@ RegressionNode::RegressionNode(
 //'   sums. `minImprovement` is then a share of the pinball loss of the
 //'   root. The settings of the tree hold the criterion in
 //'   `control$criterion`.
+//' @param oblique Whether a node may also be split on a weighted sum of the
+//'   monotone numeric features. `FALSE` tries splits on one feature only.
+//'   `TRUE` tries a weighted sum in every node with at least 5 rows for each
+//'   of these features, and a number sets how many rows per feature a node
+//'   needs. See the section on oblique splits of [isotonicTree()].
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
@@ -328,7 +333,10 @@ RegressionNode::RegressionNode(
 //'   node is split on. `splitValue` is the split value for an ordered feature,
 //'   where smaller values go to the left child. `splitLevels` lists the levels
 //'   that go to the left child for an unordered factor, and the list column
-//'   `splitCodes` holds the codes of those levels. For every feature
+//'   `splitCodes` holds the codes of those levels. A tree with a split on a
+//'   weighted sum has the list column `splitWeights`, with the weights named
+//'   by feature. For such a split `splitVar` is missing, and rows whose sum
+//'   is below `splitValue` go to the left child. For every feature
 //'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 //'   the node. `value` is the fitted value of the node, the mean of the
 //'   response over its observations, and `sse` is the sum of squared
@@ -372,23 +380,24 @@ RegressionNode::RegressionNode(
 //' # The leaves that break the monotone order
 //' monotoneViolations(grown)
 //' @export
-// [[Rcpp::export]]
+// [[Rcpp::export(signature = {X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0, quantiles = NULL, criterion = "squaredError", oblique = FALSE})]]
 Rcpp::List regressionTree(
     const Rcpp::DataFrame &X,
     const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
-    const bool verbose = false,
-    const Rcpp::RObject &maxDepth = R_NilValue,
-    const double minImprovement = 0.0,
-    const Rcpp::RObject &quantiles = R_NilValue,
-    const std::string &criterion = "squaredError") {
+    const bool verbose,
+    const Rcpp::RObject &maxDepth,
+    const double minImprovement,
+    const Rcpp::RObject &quantiles,
+    const std::string &criterion,
+    const Rcpp::RObject &oblique) {
 
   if (!isPlainNumber(y)) {
     Rcpp::stop("y must be a numeric or integer vector. Use classificationTree() for a factor.");
   }
 
-  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion);
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, quantiles, criterion, oblique);
   settings.verbose = verbose;
   const TrainingData data(X, y, monotoneCols);
 

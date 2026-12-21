@@ -109,7 +109,7 @@ test_that("a regression tree for quantiles gets the quantiles of the reference",
   expect_gt(changed, 12)
 })
 
-test_that("a tree with oblique splits gets the labels and the means of the reference", {
+test_that("a tree with oblique splits gets the labels, the means and the quantiles of the reference", {
   skip_if_not_installed("quadprog")
   checks <- newChecks()
   changed <- 0
@@ -118,13 +118,20 @@ test_that("a tree with oblique splits gets the labels and the means of the refer
     noisy <- case$score + rnorm(250, sd = 0.4)
     for (y in list(noisy, cut(noisy, 4, labels = c("c1", "c2", "c3", "c4")))) {
       checks$case("seed ", seed, if (is.factor(y)) ", classes" else ", numbers")
-      grown <- growOblique(case$X, y, case$monotone, 8)
+      grown <- obliqueTree(case$X, y, case$monotone, 8)
       checks$true(length(obliqueNodes(grown)) > 0)
       changed <- changed + checkAgainstReference(checks, grown, case$X, y)
     }
+    skip_if_not_installed("lpSolve")
+    for (criterion in c("squaredError", "pinball")) {
+      checks$case("seed ", seed, ", quantiles, ", criterion)
+      grown <- obliqueTree(case$X, round(noisy, 1), case$monotone, 8, quantiles = c(0.2, 0.5, 0.9), criterion = criterion)
+      checks$true(length(obliqueNodes(grown)) > 0)
+      changed <- changed + checkAgainstReference(checks, grown, case$X, round(noisy, 1))
+    }
   }
   expectChecks(checks)
-  expect_gt(changed, 12)
+  expect_gt(changed, 24)
 })
 
 test_that("the benchmark trees and the trees built by hand get the labels of the reference", {

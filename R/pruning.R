@@ -329,10 +329,10 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   minImprovement <- if (is.null(tree$control$minImprovement)) 0 else tree$control$minImprovement
   # The trees of the parts are grown with the split criterion of the tree
   criterion <- if (is.null(tree$control$criterion)) "squaredError" else tree$control$criterion
-  # A tree with oblique splits says how many rows per feature a node needs for one
-  oblique <- if (is.null(tree$control$obliqueRowsPerFeature)) 0 else tree$control$obliqueRowsPerFeature
+
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at, ict == "direct",
-                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate != "none", oblique)
+                 tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate != "none",
+                 tree$control$obliqueRowsPerFeature)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
   # are exact. The squared errors of a regression tree depend on the unit of

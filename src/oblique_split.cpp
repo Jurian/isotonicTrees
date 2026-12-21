@@ -1,7 +1,6 @@
 // oblique_split.cpp
 //
-// The weights and the weighted sums of oblique splits, and the function that
-// grows a tree with such splits for the R side.
+// The weights and the weighted sums of oblique splits.
 //
 // The direction of the split follows Al Sadawi and Feelders (2024): least
 // squares with weights of zero or more on the rows of the node, after which
@@ -11,7 +10,6 @@
 #include <cmath>
 #include "oblique_split.h"
 #include "nonnegative_least_squares.h"
-#include "tree_growing.h"
 
 std::vector<size_t> obliqueColumns(const Rcpp::DataFrame &X, const Rcpp::LogicalVector &monotoneCols) {
   std::vector<size_t> cols;
@@ -66,24 +64,4 @@ double obliqueScore(const std::vector<double> &weights, const std::vector<double
     score += weights[j] * values[j];
   }
   return score;
-}
-
-// [[Rcpp::export]]
-Rcpp::List growOblique(
-    const Rcpp::DataFrame &X,
-    const Rcpp::RObject &y,
-    const Rcpp::LogicalVector &monotoneCols,
-    const double minLeafSize,
-    const double rowsPerFeature = 5.0,
-    const Rcpp::RObject &maxDepth = R_NilValue,
-    const double minImprovement = 0.0) {
-
-  if (!R_FINITE(rowsPerFeature) || rowsPerFeature <= 0.0) {
-    Rcpp::stop("rowsPerFeature must be a number above 0.");
-  }
-  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement);
-  settings.obliqueRowsPerFeature = rowsPerFeature;
-  const TrainingData data(X, y, monotoneCols);
-
-  return growTree(data, data.allRows(), settings);
 }

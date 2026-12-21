@@ -45,6 +45,11 @@
 #'   impurity of the tree, summed over its observations, by at least
 #'   this share of that of the root. The default 0 makes every split that
 #'   lowers the impurity of its node.
+#' @param oblique Whether a node may also be split on a weighted sum of the
+#'   monotone numeric features. `FALSE` tries splits on one feature only.
+#'   `TRUE` tries a weighted sum in every node with at least 5 rows for each
+#'   of these features, and a number sets how many rows per feature a node
+#'   needs. See the section on oblique splits of [isotonicTree()].
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -57,7 +62,10 @@
 #'   node is split on. `splitValue` is the split value for an ordered feature,
 #'   where smaller values go to the left child. `splitLevels` lists the levels
 #'   that go to the left child for an unordered factor, and the list column
-#'   `splitCodes` holds the codes of those levels. For every feature
+#'   `splitCodes` holds the codes of those levels. A tree with a split on a
+#'   weighted sum has the list column `splitWeights`, with the weights named
+#'   by feature. For such a split `splitVar` is missing, and rows whose sum
+#'   is below `splitValue` go to the left child. For every feature
 #'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 #'   the node. `label` is the class allocated to the node, which is the
 #'   smallest median of its class distribution. The `n_<class>` columns hold
@@ -87,12 +95,12 @@
 #' # The leaves that break the monotone order
 #' monotoneViolations(grown)
 #' @export
-classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0) {
-    .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement)
+classificationTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0, oblique = FALSE) {
+    .Call(`_isotonicTrees_classificationTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, oblique)
 }
 
-cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE, obliqueRowsPerFeature = 0.0) {
-    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, obliqueRowsPerFeature)
+cvErrors <- function(X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError", keepTrees = FALSE, oblique = NULL) {
+    .Call(`_isotonicTrees_cvErrors`, X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, oblique)
 }
 
 cvLeftOutQuantiles <- function(X, fold, at, trees) {
@@ -192,10 +200,6 @@ nonNegativeFit <- function(X, y) {
     .Call(`_isotonicTrees_nonNegativeFit`, X, y)
 }
 
-growOblique <- function(X, y, monotoneCols, minLeafSize, rowsPerFeature = 5.0, maxDepth = NULL, minImprovement = 0.0) {
-    .Call(`_isotonicTrees_growOblique`, X, y, monotoneCols, minLeafSize, rowsPerFeature, maxDepth, minImprovement)
-}
-
 reducedPairs <- function(nElements, pairs) {
     .Call(`_isotonicTrees_reducedPairs`, nElements, pairs)
 }
@@ -268,6 +272,11 @@ prunedRows <- function(parentRow, internal) {
 #'   sums. `minImprovement` is then a share of the pinball loss of the
 #'   root. The settings of the tree hold the criterion in
 #'   `control$criterion`.
+#' @param oblique Whether a node may also be split on a weighted sum of the
+#'   monotone numeric features. `FALSE` tries splits on one feature only.
+#'   `TRUE` tries a weighted sum in every node with at least 5 rows for each
+#'   of these features, and a number sets how many rows per feature a node
+#'   needs. See the section on oblique splits of [isotonicTree()].
 #' @return An object of class `isotonicTree`, a list with the following
 #'   elements.
 #'
@@ -280,7 +289,10 @@ prunedRows <- function(parentRow, internal) {
 #'   node is split on. `splitValue` is the split value for an ordered feature,
 #'   where smaller values go to the left child. `splitLevels` lists the levels
 #'   that go to the left child for an unordered factor, and the list column
-#'   `splitCodes` holds the codes of those levels. For every feature
+#'   `splitCodes` holds the codes of those levels. A tree with a split on a
+#'   weighted sum has the list column `splitWeights`, with the weights named
+#'   by feature. For such a split `splitVar` is missing, and rows whose sum
+#'   is below `splitValue` go to the left child. For every feature
 #'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 #'   the node. `value` is the fitted value of the node, the mean of the
 #'   response over its observations, and `sse` is the sum of squared
@@ -324,8 +336,8 @@ prunedRows <- function(parentRow, internal) {
 #' # The leaves that break the monotone order
 #' monotoneViolations(grown)
 #' @export
-regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0.0, quantiles = NULL, criterion = "squaredError") {
-    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion)
+regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0, quantiles = NULL, criterion = "squaredError", oblique = FALSE) {
+    .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion, oblique)
 }
 
 relabelLabels <- function(tree) {

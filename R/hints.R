@@ -83,6 +83,18 @@ plainFactorHint <- function(X, monotone) {
          ". Convert a factor with ordered() to constrain it.")
 }
 
+# The hint for oblique splits that were asked for on data without two monotone
+# numeric features to add up. The tree then has ordinary splits only.
+noObliqueHint <- function(X, monotoneCols, oblique) {
+  wanted <- length(oblique) == 1 && !is.na(oblique) && (isTRUE(oblique) || (is.numeric(oblique) && oblique > 0))
+  usable <- names(X)[monotoneCols & vapply(X, is.numeric, logical(1))]
+  if (!wanted || length(usable) >= 2) {
+    return(character(0))
+  }
+  paste0("The tree has no oblique splits. They need at least two monotone numeric features, and the data has ",
+         if (length(usable) == 0) "none" else paste0("only one, ", usable), ".")
+}
+
 # The number of levels above which the search over the subsets of an
 # unordered factor becomes slow. One split of a node then tries more than
 # 2^20 subsets, which takes a noticeable time per node, and cross-validation

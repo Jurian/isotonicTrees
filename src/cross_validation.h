@@ -413,9 +413,8 @@ private:
  * @param criterion The split criterion of the trees, as for regressionTree().
  * @param keepTrees Whether the result holds the tree of every part, for
  *   cvLeftOutQuantiles().
- * @param obliqueRowsPerFeature The number of rows per feature that a node of
- *   the trees needs for an oblique split, or 0 for trees without oblique
- *   splits. Not available for trees for quantiles.
+ * @param oblique Whether the trees may have oblique splits, as for
+ *   classificationTree() and regressionTree().
  * @return A list with, per complexity in `at`, `total`, the sum of the errors
  *   of all rows, and `se`, the standard deviation of the errors divided by
  *   the square root of the number of rows, and further `scale`: 1 for a
@@ -441,7 +440,7 @@ Rcpp::List cvErrors(
     const Rcpp::RObject &quantiles,
     const std::string &criterion,
     const bool keepTrees,
-    const double obliqueRowsPerFeature);
+    const Rcpp::RObject &oblique);
 
 /**
  * @brief Compute the quantiles that the trees of a cross-validation predict for their left-out rows.

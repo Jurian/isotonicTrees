@@ -19,6 +19,7 @@ isotonicTree(x, ...)
   quantiles = NULL,
   prune = "cv",
   ict = "direct",
+  oblique = FALSE,
   ...
 )
 
@@ -33,6 +34,7 @@ isotonicTree(x, ...)
   quantiles = NULL,
   prune = "cv",
   ict = "direct",
+  oblique = FALSE,
   ...
 )
 }
@@ -82,6 +84,11 @@ so.}
 
 \item{ict}{How the tree is made monotone: \code{"direct"} or \code{"original"}, the
 \code{method} of \code{\link[=ict]{ict()}}.}
+
+\item{oblique}{Whether a node may also be split on a weighted sum of the
+monotone numeric features: \code{FALSE}, \code{TRUE}, or the number of rows per
+feature that a node needs for such a split, which is 5 for \code{TRUE}. It
+works for every type of tree. See the section on oblique splits.}
 
 \item{data}{A data frame that holds the columns of the formula. New data
 for \code{\link[=predict]{predict()}} needs the features only.}

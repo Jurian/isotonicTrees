@@ -36,7 +36,7 @@ test_that("the reference agrees with a search over a grid of points in trees wit
     set.seed(seed)
     X <- data.frame(a = runif(300), b = runif(300))
     y <- X$a + 0.6 * X$b + (X$a > 0.5) * 0.5 + (X$b > 0.7) * 0.4 + rnorm(300, sd = 0.15)
-    tree <- growOblique(X, y, c(TRUE, TRUE), 10)
+    tree <- obliqueTree(X, y, c(TRUE, TRUE), 10)
     checks$true(length(obliqueNodes(tree)) > 0 && any(!is.na(tree$nodes$splitVar)))
 
     # A grid three times as wide as the data, and the leaf of every point of it
@@ -99,9 +99,9 @@ test_that("the order of a tree with oblique splits holds every pair of the refer
     case <- obliqueData(seed, 250)
     free <- c(TRUE, TRUE, FALSE, TRUE, FALSE, TRUE)
     trees <- list(
-      growOblique(case$X, case$score, case$monotone, 12),
-      growOblique(case$X, case$class, case$monotone, 12),
-      growOblique(case$X, case$score, free, 12)
+      obliqueTree(case$X, case$score, case$monotone, 12),
+      obliqueTree(case$X, case$class, case$monotone, 12),
+      obliqueTree(case$X, case$score, free, 12)
     )
     for (k in seq_along(trees)) {
       checks$case("seed ", seed, ", tree ", k)
@@ -141,7 +141,7 @@ test_that("ict() and relabel() make a tree with oblique splits monotone under th
     noisy <- case$score + rnorm(250, sd = 0.4)
     classes <- cut(noisy, 4, labels = c("c1", "c2", "c3", "c4"))
     for (y in list(noisy, classes)) {
-      grown <- growOblique(case$X, y, case$monotone, 8)
+      grown <- obliqueTree(case$X, y, case$monotone, 8)
       checks$case("seed ", seed, if (is.factor(y)) ", classes" else ", numbers")
       checks$true(length(obliqueNodes(grown)) > 0)
       changed <- changed + (nrow(monotoneViolations(grown)) > 0)
@@ -172,16 +172,26 @@ test_that("selectTree() chooses among monotone trees with oblique splits as a lo
     set.seed(200 + seed)
     noisy <- case$score + rnorm(250, sd = 0.4)
     classes <- cut(noisy, 4, labels = c("c1", "c2", "c3", "c4"))
-    for (y in list(noisy, classes)) {
-      checks$case("seed ", seed, if (is.factor(y)) ", classes" else ", numbers")
+    levels <- c(0.2, 0.7)
+    for (kind in c("mean", "class", "squaredError", "pinball")) {
+      checks$case("seed ", seed, ", ", kind)
+      y <- if (kind == "class") classes else noisy
+      quantiles <- kind %in% c("squaredError", "pinball")
+      grow <- function(X, y) {
+        if (quantiles) obliqueTree(X, y, case$monotone, 10, quantiles = levels, criterion = kind) else obliqueTree(X, y, case$monotone, 10)
+      }
       n <- nrow(case$X)
       errorOf <- function(tree, rows) {
+        if (quantiles) {
+          off <- y[rows] - predict(tree, case$X[rows, ], type = "quantile")
+          return(mean(vapply(1:2, function(j) sum(pmax(levels[j] * off[, j], (levels[j] - 1) * off[, j])), numeric(1))))
+        }
         fitted <- predict(tree, case$X[rows, ])
         if (is.factor(y)) sum(abs(as.integer(fitted) - as.integer(y[rows]))) else sum((fitted - y[rows])^2)
       }
-      grown <- growOblique(case$X, y, case$monotone, 10)
+      grown <- grow(case$X, y)
       sequence <- pruneSequence(grown)
-      selected <- selectTree(sequence, case$X, y, prune = pruneOptions(folds = 4))
+      selected <- selectTree(sequence, case$X, y, prune = pruneOptions(folds = 4), calibrate = "none")
       table <- selected$control$prune$table
       fold <- selected$control$prune$fold
       steps <- nrow(table)
@@ -193,7 +203,7 @@ test_that("selectTree() chooses among monotone trees with oblique splits as a lo
       total <- numeric(steps)
       oblique <- 0
       for (v in 1:4) {
-        tree <- growOblique(case$X[fold != v, ], y[fold != v], case$monotone, 10)
+        tree <- grow(case$X[fold != v, ], y[fold != v])
         oblique <- oblique + length(obliqueNodes(tree))
         partSequence <- pruneSequence(tree)
         for (s in seq_len(steps)) {
@@ -216,7 +226,7 @@ test_that("selectTree() chooses among monotone trees with oblique splits as a lo
 test_that("the high side of an oblique split never precedes its low side", {
   skip_if_not_installed("lpSolve")
   case <- obliqueData(1)
-  tree <- growOblique(case$X, case$score, case$monotone, 20)
+  tree <- obliqueTree(case$X, case$score, case$monotone, 20)
   expect_false(is.null(tree$nodes$splitWeights[[1]]))
   order <- referenceLeafOrder(tree, case$X)
 

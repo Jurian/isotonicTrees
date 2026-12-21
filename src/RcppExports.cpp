@@ -11,8 +11,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // classificationTree
-Rcpp::List classificationTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose, const Rcpp::RObject& maxDepth, const double minImprovement);
-RcppExport SEXP _isotonicTrees_classificationTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP) {
+Rcpp::List classificationTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& oblique);
+RcppExport SEXP _isotonicTrees_classificationTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP obliqueSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -23,13 +23,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type verbose(verboseSEXP);
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type maxDepth(maxDepthSEXP);
     Rcpp::traits::input_parameter< const double >::type minImprovement(minImprovementSEXP);
-    rcpp_result_gen = Rcpp::wrap(classificationTree(X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement));
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type oblique(obliqueSEXP);
+    rcpp_result_gen = Rcpp::wrap(classificationTree(X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, oblique));
     return rcpp_result_gen;
 END_RCPP
 }
 // cvErrors
-Rcpp::List cvErrors(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::IntegerVector& fold, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const Rcpp::NumericVector& at, const bool direct, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion, const bool keepTrees, const double obliqueRowsPerFeature);
-RcppExport SEXP _isotonicTrees_cvErrors(SEXP XSEXP, SEXP ySEXP, SEXP foldSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP atSEXP, SEXP directSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP, SEXP keepTreesSEXP, SEXP obliqueRowsPerFeatureSEXP) {
+Rcpp::List cvErrors(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::IntegerVector& fold, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const Rcpp::NumericVector& at, const bool direct, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion, const bool keepTrees, const Rcpp::RObject& oblique);
+RcppExport SEXP _isotonicTrees_cvErrors(SEXP XSEXP, SEXP ySEXP, SEXP foldSEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP atSEXP, SEXP directSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP, SEXP keepTreesSEXP, SEXP obliqueSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -45,8 +46,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type quantiles(quantilesSEXP);
     Rcpp::traits::input_parameter< const std::string& >::type criterion(criterionSEXP);
     Rcpp::traits::input_parameter< const bool >::type keepTrees(keepTreesSEXP);
-    Rcpp::traits::input_parameter< const double >::type obliqueRowsPerFeature(obliqueRowsPerFeatureSEXP);
-    rcpp_result_gen = Rcpp::wrap(cvErrors(X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, obliqueRowsPerFeature));
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type oblique(obliqueSEXP);
+    rcpp_result_gen = Rcpp::wrap(cvErrors(X, y, fold, monotoneCols, minLeafSize, at, direct, maxDepth, minImprovement, quantiles, criterion, keepTrees, oblique));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -208,23 +209,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// growOblique
-Rcpp::List growOblique(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const double rowsPerFeature, const Rcpp::RObject& maxDepth, const double minImprovement);
-RcppExport SEXP _isotonicTrees_growOblique(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP rowsPerFeatureSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Rcpp::DataFrame& >::type X(XSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type y(ySEXP);
-    Rcpp::traits::input_parameter< const Rcpp::LogicalVector& >::type monotoneCols(monotoneColsSEXP);
-    Rcpp::traits::input_parameter< const double >::type minLeafSize(minLeafSizeSEXP);
-    Rcpp::traits::input_parameter< const double >::type rowsPerFeature(rowsPerFeatureSEXP);
-    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type maxDepth(maxDepthSEXP);
-    Rcpp::traits::input_parameter< const double >::type minImprovement(minImprovementSEXP);
-    rcpp_result_gen = Rcpp::wrap(growOblique(X, y, monotoneCols, minLeafSize, rowsPerFeature, maxDepth, minImprovement));
-    return rcpp_result_gen;
-END_RCPP
-}
 // reducedPairs
 Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix& pairs);
 RcppExport SEXP _isotonicTrees_reducedPairs(SEXP nElementsSEXP, SEXP pairsSEXP) {
@@ -285,8 +269,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // regressionTree
-Rcpp::List regressionTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion);
-RcppExport SEXP _isotonicTrees_regressionTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP) {
+Rcpp::List regressionTree(const Rcpp::DataFrame& X, const Rcpp::RObject& y, const Rcpp::LogicalVector& monotoneCols, const double minLeafSize, const bool verbose, const Rcpp::RObject& maxDepth, const double minImprovement, const Rcpp::RObject& quantiles, const std::string& criterion, const Rcpp::RObject& oblique);
+RcppExport SEXP _isotonicTrees_regressionTree(SEXP XSEXP, SEXP ySEXP, SEXP monotoneColsSEXP, SEXP minLeafSizeSEXP, SEXP verboseSEXP, SEXP maxDepthSEXP, SEXP minImprovementSEXP, SEXP quantilesSEXP, SEXP criterionSEXP, SEXP obliqueSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -299,7 +283,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double >::type minImprovement(minImprovementSEXP);
     Rcpp::traits::input_parameter< const Rcpp::RObject& >::type quantiles(quantilesSEXP);
     Rcpp::traits::input_parameter< const std::string& >::type criterion(criterionSEXP);
-    rcpp_result_gen = Rcpp::wrap(regressionTree(X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion));
+    Rcpp::traits::input_parameter< const Rcpp::RObject& >::type oblique(obliqueSEXP);
+    rcpp_result_gen = Rcpp::wrap(regressionTree(X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion, oblique));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -338,7 +323,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 7},
+    {"_isotonicTrees_classificationTree", (DL_FUNC) &_isotonicTrees_classificationTree, 8},
     {"_isotonicTrees_cvErrors", (DL_FUNC) &_isotonicTrees_cvErrors, 13},
     {"_isotonicTrees_cvLeftOutQuantiles", (DL_FUNC) &_isotonicTrees_cvLeftOutQuantiles, 4},
     {"_isotonicTrees_cvLeftOutSpread", (DL_FUNC) &_isotonicTrees_cvLeftOutSpread, 4},
@@ -352,13 +337,12 @@ static const R_CallMethodDef CallEntries[] = {
     {"_isotonicTrees_nodeLeafOrder", (DL_FUNC) &_isotonicTrees_nodeLeafOrder, 1},
     {"_isotonicTrees_nodeViolations", (DL_FUNC) &_isotonicTrees_nodeViolations, 2},
     {"_isotonicTrees_nonNegativeFit", (DL_FUNC) &_isotonicTrees_nonNegativeFit, 2},
-    {"_isotonicTrees_growOblique", (DL_FUNC) &_isotonicTrees_growOblique, 7},
     {"_isotonicTrees_reducedPairs", (DL_FUNC) &_isotonicTrees_reducedPairs, 2},
     {"_isotonicTrees_predictLeaves", (DL_FUNC) &_isotonicTrees_predictLeaves, 3},
     {"_isotonicTrees_pruningSequence", (DL_FUNC) &_isotonicTrees_pruningSequence, 1},
     {"_isotonicTrees_pruningSequenceRegression", (DL_FUNC) &_isotonicTrees_pruningSequenceRegression, 1},
     {"_isotonicTrees_prunedRows", (DL_FUNC) &_isotonicTrees_prunedRows, 2},
-    {"_isotonicTrees_regressionTree", (DL_FUNC) &_isotonicTrees_regressionTree, 9},
+    {"_isotonicTrees_regressionTree", (DL_FUNC) &_isotonicTrees_regressionTree, 10},
     {"_isotonicTrees_relabelLabels", (DL_FUNC) &_isotonicTrees_relabelLabels, 1},
     {"_isotonicTrees_relabelValues", (DL_FUNC) &_isotonicTrees_relabelValues, 1},
     {"_isotonicTrees_relabelQuantiles", (DL_FUNC) &_isotonicTrees_relabelQuantiles, 1},

@@ -17,6 +17,12 @@ obliqueData <- function(seed, n = 300) {
        monotone = c(TRUE, TRUE, TRUE, TRUE, FALSE, TRUE))
 }
 
+# A tree with oblique splits for a response of any type
+obliqueTree <- function(X, y, monotone, minLeafSize, oblique = TRUE, ...) {
+  grow <- if (is.factor(y)) classificationTree else regressionTree
+  grow(X, y, monotone, minLeafSize, oblique = oblique, ...)
+}
+
 obliqueNodes <- function(tree) which(!vapply(tree$nodes$splitWeights, is.null, logical(1)))
 
 # The regions of the leaves of a tree, read from its node table. Every leaf

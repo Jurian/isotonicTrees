@@ -62,23 +62,26 @@ struct GrowSettings {
  *
  * Stops with a clear message unless the minimum leaf size is a whole number
  * of at least 1, the largest depth is `NULL`, a whole number of at least 0 or
- * infinite, the smallest improvement is a number from 0 to 1, and the
- * quantiles and the criterion pass quantilesPercents() and pinballCriterion()
- * (quantile_tree.h).
+ * infinite, the smallest improvement is a number from 0 to 1, the quantiles
+ * and the criterion pass quantilesPercents() and pinballCriterion()
+ * (quantile_tree.h), and the choice of oblique splits is a logical value or a
+ * finite number of at least 0.
  *
  * @param minLeafSize The minimum number of rows in a leaf.
  * @param maxDepth The largest depth of a node. `NULL` and infinity set no limit.
  * @param minImprovement The smallest improvement of a split.
  * @param quantiles `NULL` for a tree of means or labels, or the quantile levels of a regression tree.
  * @param criterion The split criterion: "squaredError" or "pinball".
- * @return The settings, without oblique splits and without printing.
+ * @param oblique Whether oblique splits are tried: `NULL`, `FALSE` or 0 for no, `TRUE` for yes with 5 rows per feature, or that number of rows.
+ * @return The settings, without printing.
  */
 GrowSettings readSettings(
     const double minLeafSize,
     const Rcpp::RObject &maxDepth = R_NilValue,
     const double minImprovement = 0.0,
     const Rcpp::RObject &quantiles = R_NilValue,
-    const std::string &criterion = "squaredError");
+    const std::string &criterion = "squaredError",
+    const Rcpp::RObject &oblique = R_NilValue);
 
 /**
  * @brief Manages the ordering of columns in a dataset.

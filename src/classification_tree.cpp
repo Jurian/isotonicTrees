@@ -129,6 +129,11 @@ ClassificationNode::ClassificationNode(
 //'   impurity of the tree, summed over its observations, by at least
 //'   this share of that of the root. The default 0 makes every split that
 //'   lowers the impurity of its node.
+//' @param oblique Whether a node may also be split on a weighted sum of the
+//'   monotone numeric features. `FALSE` tries splits on one feature only.
+//'   `TRUE` tries a weighted sum in every node with at least 5 rows for each
+//'   of these features, and a number sets how many rows per feature a node
+//'   needs. See the section on oblique splits of [isotonicTree()].
 //' @return An object of class `isotonicTree`, a list with the following
 //'   elements.
 //'
@@ -141,7 +146,10 @@ ClassificationNode::ClassificationNode(
 //'   node is split on. `splitValue` is the split value for an ordered feature,
 //'   where smaller values go to the left child. `splitLevels` lists the levels
 //'   that go to the left child for an unordered factor, and the list column
-//'   `splitCodes` holds the codes of those levels. For every feature
+//'   `splitCodes` holds the codes of those levels. A tree with a split on a
+//'   weighted sum has the list column `splitWeights`, with the weights named
+//'   by feature. For such a split `splitVar` is missing, and rows whose sum
+//'   is below `splitValue` go to the left child. For every feature
 //'   there is a `<feature>_min` and a `<feature>_max` column with the bounds of
 //'   the node. `label` is the class allocated to the node, which is the
 //'   smallest median of its class distribution. The `n_<class>` columns hold
@@ -171,21 +179,22 @@ ClassificationNode::ClassificationNode(
 //' # The leaves that break the monotone order
 //' monotoneViolations(grown)
 //' @export
-// [[Rcpp::export]]
+// [[Rcpp::export(signature = {X, y, monotoneCols, minLeafSize, verbose = FALSE, maxDepth = NULL, minImprovement = 0, oblique = FALSE})]]
 Rcpp::List classificationTree(
     const Rcpp::DataFrame &X,
     const Rcpp::RObject &y,
     const Rcpp::LogicalVector &monotoneCols,
     const double minLeafSize,
-    const bool verbose = false,
-    const Rcpp::RObject &maxDepth = R_NilValue,
-    const double minImprovement = 0.0) {
+    const bool verbose,
+    const Rcpp::RObject &maxDepth,
+    const double minImprovement,
+    const Rcpp::RObject &oblique) {
 
   if (!Rf_isFactor(y)) {
     Rcpp::stop("y must be a factor.");
   }
 
-  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement);
+  GrowSettings settings = readSettings(minLeafSize, maxDepth, minImprovement, R_NilValue, "squaredError", oblique);
   settings.verbose = verbose;
   const TrainingData data(X, y, monotoneCols);
 
