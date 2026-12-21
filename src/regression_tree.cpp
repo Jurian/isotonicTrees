@@ -283,18 +283,18 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
     return;
   }
 
-  parent->setSplit(*bestSplit);
+  parent->split = *bestSplit;
 
   std::vector<FeatureSpace> leftDomains;
   std::vector<FeatureSpace> rightDomains;
   childFeatureSpaces(parent, *bestSplit, env->X, leftDomains, rightDomains);
 
-  Node* nodeLeft = new RegressionNode(parent, leftDomains, bestSplit->bucket1);
-  tree->addLeftNode(parent, nodeLeft);
+  Node* nodeLeft = tree->addNode(new RegressionNode(parent, leftDomains, bestSplit->bucket1));
+  parent->child1 = nodeLeft;
   buildRegressionTree(tree, nodeLeft, bestSplit->bucket1, depth + 1);
 
-  Node* nodeRight = new RegressionNode(parent, rightDomains, bestSplit->bucket2);
-  tree->addRightNode(parent, nodeRight);
+  Node* nodeRight = tree->addNode(new RegressionNode(parent, rightDomains, bestSplit->bucket2));
+  parent->child2 = nodeRight;
   buildRegressionTree(tree, nodeRight, bestSplit->bucket2, depth + 1);
 }
 

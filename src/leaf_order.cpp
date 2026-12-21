@@ -65,7 +65,7 @@ static bool overlap(const FeatureSpace &a, const FeatureSpace &b) {
 static std::vector<size_t> leftToRight(const Tree* tree) {
   std::vector<size_t> positionOf(tree->nodes.size(), 0);
   size_t next = 0;
-  std::vector<const Node*> pending(1, tree->root);
+  std::vector<const Node*> pending(1, tree->nodes[0]);
   while (!pending.empty()) {
     const Node* node = pending.back();
     pending.pop_back();

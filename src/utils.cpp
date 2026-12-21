@@ -119,33 +119,33 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
     if (!nd->isLeaf) {
       left[k] = nd->child1->id + 1;
       right[k] = nd->child2->id + 1;
-      if (nd->splitType == SplitPoint::Type::OBLIQUE) {
-        Rcpp::NumericVector weights(nd->obliqueWeights.begin(), nd->obliqueWeights.end());
-        Rcpp::CharacterVector names(nd->obliqueCols.size());
-        for (size_t j = 0; j < nd->obliqueCols.size(); j++) names[j] = colNames[nd->obliqueCols[j]];
+      if (nd->split.type == SplitPoint::Type::OBLIQUE) {
+        Rcpp::NumericVector weights(nd->split.obliqueWeights.begin(), nd->split.obliqueWeights.end());
+        Rcpp::CharacterVector names(nd->split.obliqueCols.size());
+        for (size_t j = 0; j < nd->split.obliqueCols.size(); j++) names[j] = colNames[nd->split.obliqueCols[j]];
         weights.names() = names;
         splitWeights[k] = weights;
-        splitValue[k] = nd->splitValue;
+        splitValue[k] = nd->split.splitValue;
         continue;
       }
 
-      splitVar[k] = colNames[nd->splitCol];
+      splitVar[k] = colNames[nd->split.colIndex];
 
-      if (nd->splitType == SplitPoint::Type::FACTOR) {
+      if (nd->split.type == SplitPoint::Type::FACTOR) {
         // An unordered factor has no split value. List the levels that go to the left child.
-        const Rcpp::IntegerVector column = X[nd->splitCol];
+        const Rcpp::IntegerVector column = X[nd->split.colIndex];
         const Rcpp::CharacterVector levels = column.attr("levels");
         std::string joined;
-        Rcpp::IntegerVector codes(nd->splitLevels.size());
-        for (size_t j = 0; j < nd->splitLevels.size(); j++) {
+        Rcpp::IntegerVector codes(nd->split.factorValues.size());
+        for (size_t j = 0; j < nd->split.factorValues.size(); j++) {
           if (j > 0) joined += ",";
-          joined += Rcpp::as<std::string>(levels[nd->splitLevels[j]]);
-          codes[j] = static_cast<int>(nd->splitLevels[j] + 1);
+          joined += Rcpp::as<std::string>(levels[nd->split.factorValues[j]]);
+          codes[j] = static_cast<int>(nd->split.factorValues[j] + 1);
         }
         splitLevels[k] = joined;
         splitCodes[k] = codes;
       } else {
-        splitValue[k] = nd->splitValue;
+        splitValue[k] = nd->split.splitValue;
       }
     }
   }
@@ -183,7 +183,7 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
 
 bool hasObliqueSplit(const Tree* tree) {
   for (const Node* node : tree->nodes) {
-    if (!node->isLeaf && node->splitType == SplitPoint::Type::OBLIQUE) return true;
+    if (!node->isLeaf && node->split.type == SplitPoint::Type::OBLIQUE) return true;
   }
   return false;
 }

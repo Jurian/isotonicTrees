@@ -95,10 +95,10 @@ public:
   double levelKey(const std::vector<double> &summary) const override;
 
   /**
-   * @brief Calculates the impurity and re-substitution error for a given bucket.
+   * @brief Calculates the impurity of a given bucket.
    *
    * @param bucket A vector of size_t representing the indices of the samples in the bucket.
-   * @return A map with keys "gini" and "resub" containing the impurity of computeCost() and the re-substitution error, respectively.
+   * @return A map with the key "gini", containing the impurity of computeCost().
    */
   std::map<std::string, double> calculateNodeStats(const std::vector<size_t> &bucket) const override;
 
@@ -132,10 +132,6 @@ public:
    */
   double giniIndex;
 
-  /**
-   * @brief The re-substitution error of this node.
-   */
-  double resubstitution;
 
   /**
    * @brief Constructor for classification nodes.

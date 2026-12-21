@@ -90,16 +90,7 @@ double ClassificationEnv::levelKey(const std::vector<double> &counts) const {
 }
 
 std::map<std::string, double> ClassificationEnv::calculateNodeStats(const std::vector<size_t> &bucket) const {
-  const size_t n = bucket.size();
-
-  const std::vector<size_t> counts = this->classCounts(bucket);
-  const size_t maxCount = *std::max_element(counts.begin(), counts.end());
-
-  // Calculate re-substitution error
-  double resubError = 1.0 - (maxCount / static_cast<double>(n));
-
-  // Return the results in a map
-  return {{"gini", this->computeCost(bucket)}, {"resub", resubError}};
+  return {{"gini", this->computeCost(bucket)}};
 }
 
 
@@ -110,7 +101,6 @@ ClassificationNode::ClassificationNode(Node* parent, std::vector<FeatureSpace>& 
 
   std::map<std::string, double> stats = env->calculateNodeStats(bucket);
   this->giniIndex = stats["gini"];
-  this->resubstitution = stats["resub"];
 
   // Allocate to the smallest median: the first class whose cumulative count reaches half of the node
   this->label = this->classCounts.size();
@@ -148,18 +138,18 @@ void buildClassificationTree(Tree* tree, Node* parent, const std::vector<size_t>
     return;
   }
 
-  parent->setSplit(*bestSplit);
+  parent->split = *bestSplit;
 
   std::vector<FeatureSpace> leftDomains;
   std::vector<FeatureSpace> rightDomains;
   childFeatureSpaces(parent, *bestSplit, env->X, leftDomains, rightDomains);
 
-  Node* nodeLeft = new ClassificationNode(parent, leftDomains, bestSplit->bucket1);
-  tree->addLeftNode(parent, nodeLeft);
+  Node* nodeLeft = tree->addNode(new ClassificationNode(parent, leftDomains, bestSplit->bucket1));
+  parent->child1 = nodeLeft;
   buildClassificationTree(tree, nodeLeft, bestSplit->bucket1, depth + 1);
 
-  Node* nodeRight = new ClassificationNode(parent, rightDomains, bestSplit->bucket2);
-  tree->addRightNode(parent, nodeRight);
+  Node* nodeRight = tree->addNode(new ClassificationNode(parent, rightDomains, bestSplit->bucket2));
+  parent->child2 = nodeRight;
   buildClassificationTree(tree, nodeRight, bestSplit->bucket2, depth + 1);
 }
 

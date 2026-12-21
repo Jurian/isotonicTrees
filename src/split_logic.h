@@ -52,128 +52,47 @@
 #include "oblique_split.h"
 
 /**
- * @brief Splits a column with real values and evaluates the cost of the split.
+ * @brief Returns the rows of a node in ascending order of one column.
  *
- * This function iterates through possible split points in a column of real values, computing the
- * cost of each split and returning the best split point.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @param i The index of the column to split.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
-
-/**
- * @brief Splits a column with logical values and evaluates the cost of the split.
- *
- * This function evaluates a split based on logical values in a column and computes the associated cost.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @param i The index of the column to split.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
-
-/**
- * @brief Finds the best split of an unordered factor column.
- *
- * The summary of every level is computed once for the node, and only the m
- * levels that occur in the node take part. When the tree type has an order on
- * the levels (Env::hasLevelOrder(): two classes, or a numeric response), the
- * best subset is found among the m - 1 splits along the levels sorted by
- * Env::levelKey(). Otherwise all 2^(m-1) - 1 subsets are tried in Gray-code
- * order, each at the cost of an update of the summary. The left side of the
- * returned split holds at most half of the present levels, and a level that
- * is absent from the node goes to the right. Trying every subset needs fewer
- * than 64 present levels, which classificationTree() checks before the tree
- * is grown.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @param i The index of the column to split.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
-
-/**
- * @brief Splits a column with integer values and evaluates the cost of the split.
- *
- * This function evaluates potential split points in a column of integer values and computes the associated cost.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @param i The index of the column to split.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
-
-/**
- * @brief Splits a column with ordinal values and evaluates the cost of the split.
- *
- * This function is a specialized version for ordinal data, similar to integer splitting but accounting for ordinality.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @param i The index of the column to split.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
-
-/**
- * @brief Finds the best split of a single column.
- *
- * This function calls the split function that matches the type of the column: real, integer,
- * logical, ordinal (a factor marked monotone) or unordered factor.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @param i The index of the column to split.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template<int RTYPE>
-std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i);
-
-/**
- * @brief Finds the best split on a weighted sum of the monotone numeric columns.
- *
- * The weights are the slopes of a least squares fit of the response on the
- * rows of the node, held at zero or more (obliqueDirection()). With such
- * weights the sum never decreases when one of the features increases. For a
- * classification tree the response is the number of the class. Only the
- * columns of Env::obliqueCols that vary and are finite over the node take
- * part, and the node needs Env::obliqueRowsPerFeature rows for each of them.
+ * The ordering of the whole column is computed once per tree. This function
+ * keeps the rows that belong to the node and preserves that ordering.
  *
  * @param env Pointer to the environment containing the data and configuration.
  * @param subIndex The row indices that belong to the node.
- * @return The best split, or an empty optional when the node is too small, fewer than two columns get a weight above zero, or no split leaves enough rows on both sides.
+ * @param i The index of the column that determines the order.
+ * @return The row indices of the node, sorted by their value in column i.
  */
-template<int RTYPE>
-std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<size_t> &subIndex);
+template <int RTYPE>
+std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
-/**
- * @brief Finds the best split across all columns for a given subset of data.
- *
- * This function evaluates potential splits for each column and returns the best split point across all columns.
- * When Env::obliqueRowsPerFeature is above zero, an oblique split competes with them.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex A vector of indices representing the subset of data to consider for splitting.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template<int RTYPE>
-std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector<size_t> &subIndex);
+  const std::vector<size_t> &ordering = env->sortedColumns.columnOrderings[i];
+  const size_t n = subIndex.size();
+  const size_t total = ordering.size();
 
+  std::vector<size_t> ordered;
+  ordered.reserve(n);
 
-// ---------------------------------------------------------------------------
-// Template definitions
-// ---------------------------------------------------------------------------
+  // A small node sorts its own rows by their rank in the column, which takes
+  // about n log n steps. A large node picks its rows from the sorted column,
+  // which takes one pass over all rows of the data. The ranks are distinct, so
+  // both ways give the same order.
+  if (static_cast<double>(n) * (std::log2(static_cast<double>(n) + 1.0) + 1.0) < static_cast<double>(total)) {
+    const std::vector<size_t> &ranks = env->sortedColumns.columnRanks[i];
+    ordered.assign(subIndex.begin(), subIndex.end());
+    std::sort(ordered.begin(), ordered.end(), [&ranks](const size_t a, const size_t b) { return ranks[a] < ranks[b]; });
+    return ordered;
+  }
+
+  std::vector<bool> inNode(total, false);
+  for (const size_t row : subIndex) {
+    inNode[row] = true;
+  }
+  for (const size_t row : ordering) {
+    if (inNode[row]) ordered.push_back(row);
+  }
+
+  return ordered;
+}
 
 /**
  * @brief Finds the best split of rows that are sorted by a value.
@@ -196,92 +115,7 @@ std::optional<SplitPoint> splitSortedRows(
     const std::vector<size_t> &ordered,
     const ValueAt &valueAt,
     const SplitPoint::Type type,
-    const double minGap = 0.0);
-
-/**
- * @brief Finds the best split of an ordered column.
- *
- * Sorts the rows of the node by the column and passes them to
- * splitSortedRows(). splitColumnReal() and splitColumnInteger() call this
- * function with the values of their column.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex The row indices that belong to the node.
- * @param i The index of the column to split.
- * @param x The values of the column, a numeric or an integer vector.
- * @param type The type that the returned split records for the column.
- * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
- */
-template <int RTYPE, typename Column>
-std::optional<SplitPoint> splitColumnOrdered(
-    const Env<RTYPE>* env,
-    const std::vector<size_t> &subIndex,
-    const size_t i,
-    const Column &x,
-    const SplitPoint::Type type);
-
-/**
- * @brief Returns the rows of a node in ascending order of one column.
- *
- * The ordering of the whole column is computed once per tree. This function
- * keeps the rows that belong to the node and preserves that ordering.
- *
- * @param env Pointer to the environment containing the data and configuration.
- * @param subIndex The row indices that belong to the node.
- * @param i The index of the column that determines the order.
- * @return The row indices of the node, sorted by their value in column i.
- */
-template <int RTYPE>
-std::vector<size_t> sortedSubset(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
-
-  const std::vector<size_t> &ordering = env->sortedColumns.getOrdering(i);
-  const size_t n = subIndex.size();
-  const size_t total = ordering.size();
-
-  std::vector<size_t> ordered;
-  ordered.reserve(n);
-
-  // A small node sorts its own rows by their rank in the column, which takes
-  // about n log n steps. A large node picks its rows from the sorted column,
-  // which takes one pass over all rows of the data. The ranks are distinct, so
-  // both ways give the same order.
-  if (static_cast<double>(n) * (std::log2(static_cast<double>(n) + 1.0) + 1.0) < static_cast<double>(total)) {
-    const std::vector<size_t> &ranks = env->sortedColumns.getRanks(i);
-    ordered.assign(subIndex.begin(), subIndex.end());
-    std::sort(ordered.begin(), ordered.end(), [&ranks](const size_t a, const size_t b) { return ranks[a] < ranks[b]; });
-    return ordered;
-  }
-
-  std::vector<bool> inNode(total, false);
-  for (const size_t row : subIndex) {
-    inNode[row] = true;
-  }
-  for (const size_t row : ordering) {
-    if (inNode[row]) ordered.push_back(row);
-  }
-
-  return ordered;
-}
-
-template <int RTYPE, typename Column>
-std::optional<SplitPoint> splitColumnOrdered(
-    const Env<RTYPE>* env,
-    const std::vector<size_t> &subIndex,
-    const size_t i,
-    const Column &x,
-    const SplitPoint::Type type) {
-
-  const std::vector<size_t> ordered = sortedSubset(env, subIndex, i);
-  return splitSortedRows(env, ordered, [&](const size_t k) { return static_cast<double>(x[ordered[k]]); }, type);
-}
-
-template <int RTYPE, typename ValueAt>
-std::optional<SplitPoint> splitSortedRows(
-    const Env<RTYPE>* env,
-    const std::vector<size_t> &ordered,
-    const ValueAt &valueAt,
-    const SplitPoint::Type type,
-    const double minGap) {
+    const double minGap = 0.0) {
 
   const size_t n = ordered.size();
 
@@ -333,24 +167,52 @@ std::optional<SplitPoint> splitSortedRows(
   std::vector<size_t> bucket1(ordered.begin(), ordered.begin() + bestLowerSize);
   std::vector<size_t> bucket2(ordered.begin() + bestLowerSize, ordered.end());
 
-  SplitPoint splitPoint(type);
-  splitPoint.setSplit(bestCost, leftValue, rightValue, std::move(bucket1), std::move(bucket2));
+  SplitPoint splitPoint(type, bestCost, std::move(bucket1), std::move(bucket2));
+  splitPoint.splitValue = splitValueBetween(leftValue, rightValue);
   return splitPoint;
 }
 
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnReal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
-  const Rcpp::NumericVector &x = env->X[i];
-  return splitColumnOrdered(env, subIndex, i, x, SplitPoint::Type::REAL);
+/**
+ * @brief Finds the best split of an ordered column.
+ *
+ * Sorts the rows of the node by the column and passes them to
+ * splitSortedRows(). Serves real and integer columns, and the level codes of
+ * a factor that is marked monotone.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex The row indices that belong to the node.
+ * @param i The index of the column to split.
+ * @param x The values of the column, a numeric or an integer vector.
+ * @param type The type that the returned split records for the column.
+ * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
+ */
+template <int RTYPE, typename Column>
+std::optional<SplitPoint> splitColumnOrdered(
+    const Env<RTYPE>* env,
+    const std::vector<size_t> &subIndex,
+    const size_t i,
+    const Column &x,
+    const SplitPoint::Type type) {
+
+  const std::vector<size_t> ordered = sortedSubset(env, subIndex, i);
+  return splitSortedRows(env, ordered, [&](const size_t k) { return static_cast<double>(x[ordered[k]]); }, type);
 }
 
+/**
+ * @brief Splits a column with logical values and evaluates the cost of the split.
+ *
+ * This function evaluates a split based on logical values in a column and computes the associated cost.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
+ * @param i The index of the column to split.
+ * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
+ */
 template <int RTYPE>
 std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
   const size_t n = subIndex.size();
   const Rcpp::LogicalVector &x = env->X[i];
-  std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the best split point
-  SplitPoint splitPoint(SplitPoint::Type::LOGICAL);
 
   // FALSE orders below TRUE, so the FALSE rows form the lower bucket
   std::vector<size_t> lower, upper;
@@ -364,20 +226,36 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::v
     }
   }
 
-  if (lower.size() >= env->minLeafSize && upper.size() >= env->minLeafSize) {
+  if (lower.size() < env->minLeafSize || upper.size() < env->minLeafSize) return std::nullopt;
 
-    double c1 = env->computeCost(lower);
-    double c2 = env->computeCost(upper);
-    double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
+  const double c1 = env->computeCost(lower);
+  const double c2 = env->computeCost(upper);
+  const double cost = (c1 * (lower.size() / static_cast<double>(n))) + (c2 * (upper.size() / static_cast<double>(n)));
 
-    // The split value 0.5 lies between FALSE (0) and TRUE (1)
-    splitPoint.setSplit(cost, 0.0, 1.0, std::move(lower), std::move(upper));
-    bestSplitPoint = std::move(splitPoint);  // Update the bestSplitPoint
-  }
-
-  return bestSplitPoint;
+  SplitPoint splitPoint(SplitPoint::Type::LOGICAL, cost, std::move(lower), std::move(upper));
+  splitPoint.splitValue = 0.5;  // Between FALSE (0) and TRUE (1)
+  return splitPoint;
 }
 
+/**
+ * @brief Finds the best split of an unordered factor column.
+ *
+ * The summary of every level is computed once for the node, and only the m
+ * levels that occur in the node take part. When the tree type has an order on
+ * the levels (Env::hasLevelOrder(): two classes, or a numeric response), the
+ * best subset is found among the m - 1 splits along the levels sorted by
+ * Env::levelKey(). Otherwise all 2^(m-1) - 1 subsets are tried in Gray-code
+ * order, each at the cost of an update of the summary. The left side of the
+ * returned split holds at most half of the present levels, and a level that
+ * is absent from the node goes to the right. Trying every subset needs fewer
+ * than 64 present levels, which classificationTree() checks before the tree
+ * is grown.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
+ * @param i The index of the column to split.
+ * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
+ */
 template <int RTYPE>
 std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
@@ -424,7 +302,31 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
   // The best left side found, as a mark per present level
   std::vector<bool> bestLeft;
   double bestCost = 0.0;
+
+  // The left side starts without levels. Moving a level to the other side
+  // updates its summary without a pass over the rows, and gives a new split.
+  std::vector<bool> left(m, false);
   std::vector<double> leftCounts = env->emptySummary();
+  size_t leftSize = 0;
+  auto moveLevel = [&](const size_t j) {
+    const size_t level = present[j];
+    left[j] = !left[j];
+    if (left[j]) {
+      leftSize += levelSize[level];
+      for (size_t c = 0; c < nSummary; c++) leftCounts[c] += levelCounts[level][c];
+    } else {
+      leftSize -= levelSize[level];
+      for (size_t c = 0; c < nSummary; c++) leftCounts[c] -= levelCounts[level][c];
+    }
+
+    if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
+      const double cost = splitCost(leftCounts, leftSize);
+      if (bestLeft.empty() || cost < bestCost * (1.0 - env->tieMargin())) {
+        bestCost = cost;
+        bestLeft = left;
+      }
+    }
+  };
 
   if (env->hasLevelOrder()) {
 
@@ -439,60 +341,25 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
     for (size_t j = 0; j < m; j++) order[j] = j;
     std::sort(order.begin(), order.end(), [&key](const size_t a, const size_t b) { return key[a] < key[b]; });
 
-    size_t leftSize = 0;
-    std::vector<bool> left(m, false);
-    for (size_t j = 0; j + 1 < m; j++) {
-      const size_t level = present[order[j]];
-      left[order[j]] = true;
-      leftSize += levelSize[level];
-      for (size_t c = 0; c < nSummary; c++) leftCounts[c] += levelCounts[level][c];
-
-      if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
-        const double cost = splitCost(leftCounts, leftSize);
-        if (bestLeft.empty() || cost < bestCost * (1.0 - env->tieMargin())) {
-          bestCost = cost;
-          bestLeft = left;
-        }
-      }
-    }
+    for (size_t j = 0; j + 1 < m; j++) moveLevel(order[j]);
 
   } else {
 
     // Without an order on the levels every subset is tried. The last present
     // level stays on the right, so that a subset and its complement are not
     // both tried. The subsets of the other levels are visited in Gray-code
-    // order: each step moves one level from one side to the other, so the
-    // class counts of the left side are updated without a pass over the rows.
+    // order, in which each step moves one level from one side to the other.
     // The subsets are counted with a 64-bit number, which classificationTree()
     // guarantees by refusing a factor with 64 or more levels before growing.
     const uint64_t nSubsets = (static_cast<uint64_t>(1) << (m - 1)) - 1;
 
-    size_t leftSize = 0;
-    std::vector<bool> left(m, false);
     for (uint64_t step = 1; step <= nSubsets; step++) {
       if ((step & 4095) == 0) Rcpp::checkUserInterrupt();
 
       // The level that moves is the lowest set bit of the step number
       size_t moved = 0;
       while (((step >> moved) & 1) == 0) moved++;
-
-      const size_t level = present[moved];
-      left[moved] = !left[moved];
-      if (left[moved]) {
-        leftSize += levelSize[level];
-        for (size_t c = 0; c < nSummary; c++) leftCounts[c] += levelCounts[level][c];
-      } else {
-        leftSize -= levelSize[level];
-        for (size_t c = 0; c < nSummary; c++) leftCounts[c] -= levelCounts[level][c];
-      }
-
-      if (leftSize >= env->minLeafSize && n - leftSize >= env->minLeafSize) {
-        const double cost = splitCost(leftCounts, leftSize);
-        if (bestLeft.empty() || cost < bestCost * (1.0 - env->tieMargin())) {
-          bestCost = cost;
-          bestLeft = left;
-        }
-      }
+      moveLevel(moved);
     }
   }
 
@@ -522,35 +389,31 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
     }
   }
 
-  SplitPoint splitPoint(SplitPoint::Type::FACTOR);
-  splitPoint.setSplit(bestCost, leftLevels, std::move(bucket1), std::move(bucket2));
+  SplitPoint splitPoint(SplitPoint::Type::FACTOR, bestCost, std::move(bucket1), std::move(bucket2));
+  splitPoint.factorValues = std::move(leftLevels);
   return splitPoint;
 }
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnInteger(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
 
-  const Rcpp::IntegerVector &x = env->X[i];
-  return splitColumnOrdered(env, subIndex, i, x, SplitPoint::Type::INTEGER);
-}
-
-template <int RTYPE>
-std::optional<SplitPoint> splitColumnOrdinal(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
-  return splitColumnInteger(env, subIndex, i);
-}
-
-// Function to split a column based on its type
+/**
+ * @brief Finds the best split of a single column.
+ *
+ * This function calls the split function that matches the type of the column: real, integer,
+ * logical, ordinal (a factor marked monotone) or unordered factor.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
+ * @param i The index of the column to split.
+ * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
+ */
 template<int RTYPE>
 std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<size_t> &subIndex, const size_t i) {
-  switch (TYPEOF(env->X[i])) {
+  const SEXP column = env->X[i];
+  switch (TYPEOF(column)) {
   case REALSXP:
-    return splitColumnReal(env, subIndex, i);
+    return splitColumnOrdered(env, subIndex, i, Rcpp::NumericVector(column), SplitPoint::Type::REAL);
   case INTSXP:
-    if (Rf_isFactor(env->X[i])) {
-      if (env->monotoneCols[i]) return splitColumnOrdinal(env, subIndex, i);
-      else return splitColumnFactor(env, subIndex, i);
-    } else {
-      return splitColumnInteger(env, subIndex, i);
-    }
+    if (Rf_isFactor(column) && !env->monotoneCols[i]) return splitColumnFactor(env, subIndex, i);
+    return splitColumnOrdered(env, subIndex, i, Rcpp::IntegerVector(column), SplitPoint::Type::INTEGER);
   case LGLSXP:
     return splitColumnLogical(env, subIndex, i);
   default:
@@ -559,6 +422,20 @@ std::optional<SplitPoint> splitColumn(const Env<RTYPE>* env, const std::vector<s
   }
 }
 
+/**
+ * @brief Finds the best split on a weighted sum of the monotone numeric columns.
+ *
+ * The weights are the slopes of a least squares fit of the response on the
+ * rows of the node, held at zero or more (obliqueDirection()). With such
+ * weights the sum never decreases when one of the features increases. For a
+ * classification tree the response is the number of the class. Only the
+ * columns of Env::obliqueCols that vary and are finite over the node take
+ * part, and the node needs Env::obliqueRowsPerFeature rows for each of them.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex The row indices that belong to the node.
+ * @return The best split, or an empty optional when the node is too small, fewer than two columns get a weight above zero, or no split leaves enough rows on both sides.
+ */
 template<int RTYPE>
 std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<size_t> &subIndex) {
 
@@ -627,6 +504,16 @@ std::optional<SplitPoint> splitOblique(const Env<RTYPE>* env, const std::vector<
   return splitPoint;
 }
 
+/**
+ * @brief Finds the best split across all columns for a given subset of data.
+ *
+ * This function evaluates potential splits for each column and returns the best split point across all columns.
+ * When Env::obliqueRowsPerFeature is above zero, an oblique split competes with them.
+ *
+ * @param env Pointer to the environment containing the data and configuration.
+ * @param subIndex A vector of indices representing the subset of data to consider for splitting.
+ * @return An optional SplitPoint representing the best split found, or an empty optional if no valid split is found.
+ */
 template<int RTYPE>
 std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector<size_t> &subIndex) {
   std::optional<SplitPoint> bestSplitPoint;  // Use std::optional to handle the absence of a valid split
@@ -679,8 +566,8 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
       } else {
         Rcpp::Rcout << ", column " << bestSplitPoint->colIndex;
       }
-      Rcpp::Rcout << ", left size: " << bestSplitPoint->leftSize
-            << ", right size: " << bestSplitPoint->rightSize
+      Rcpp::Rcout << ", left size: " << bestSplitPoint->bucket1.size()
+            << ", right size: " << bestSplitPoint->bucket2.size()
             << ", cost: " << bestSplitPoint->cost << std::endl;
     } else {
       Rcpp::Rcout << "No improving split found with minimum leaf size " << env->minLeafSize << std::endl;
@@ -689,6 +576,5 @@ std::optional<SplitPoint> findBestSplit(const Env<RTYPE>* env, const std::vector
 
   return bestSplitPoint;  // Return the optional, which can be checked for validity
 }
-
 
 #endif // SPLIT_LOGIC_H

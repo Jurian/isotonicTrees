@@ -13,8 +13,9 @@
 // A Tree owns its Node objects and keeps them in order of creation. Every Node
 // knows its parent and children, the split that divides it and one
 // FeatureSpace per feature, which holds the bounds of that feature within the
-// node. A SplitPoint is a candidate split: its cost, its column, its split
-// value or factor levels, and the rows of the two children.
+// node. A Split says how a node is divided: its column, its split value or
+// factor levels. A SplitPoint is a candidate split: a Split with its cost and
+// the rows of the two children.
 //
 // The non-template members are implemented in class_defs.cpp.
 
@@ -51,91 +52,23 @@ struct FeatureSpace {
 /**
  * @brief Manages the ordering of columns in a dataset.
  *
- * The SortedColumns class stores and retrieves the sorted indices for columns in a dataset.
- * It maintains a mapping of column indices to their respective sorted orderings.
+ * The SortedColumns class stores the sorted indices of every ordered column of a dataset.
  */
 class SortedColumns {
 public:
   /**
-   * @brief Maps each column index to its position in the sorted orderings.
-   *
-   * This map associates a column index with its corresponding index in the `columnOrderings` vector.
-   */
-  std::map<size_t, size_t> columnIndex;
-
-  /**
-   * @brief Stores the sorted indices for each column.
-   *
-   * This vector contains vectors of indices that represent the sorted order of the columns.
-   * Each inner vector corresponds to a specific column, as indicated by `columnIndex`.
+   * @brief Per column the row indices in sorted order. Empty for a column without an order.
    */
   std::vector<std::vector<size_t>> columnOrderings;
 
   /**
-   * @brief Stores the rank of every row within each column.
+   * @brief Per column the rank of every row. Empty for a column without an order.
    *
    * The rank of a row is its position in the sorted order of the column, so
    * `columnRanks[c][columnOrderings[c][k]]` equals `k`. Sorting a few rows by
    * their rank gives the same order as picking them from the sorted column.
    */
   std::vector<std::vector<size_t>> columnRanks;
-
-  /**
-   * @brief Retrieves the sorted indices for a specified column.
-   *
-   * This method accesses the sorted indices for the column specified by the index `i`.
-   * It uses the `columnIndex` map to find the position of the sorted indices in the `columnOrderings` vector.
-   * The vector is returned by reference, so that no copy is made for every node.
-   *
-   * @param i The index of the column for which to retrieve sorted indices.
-   * @return A vector of size_t containing the indices in sorted order.
-   *
-   * @throws std::out_of_range if the column index `i` is not found in `columnIndex`.
-   */
-  const std::vector<size_t> &getOrdering(const size_t i) const;
-
-  /**
-   * @brief Retrieves the rank of every row for a specified column.
-   *
-   * @param i The index of the column.
-   * @return A vector with the position of every row in the sorted order of the column.
-   *
-   * @throws std::out_of_range if the column index `i` is not found in `columnIndex`.
-   */
-  const std::vector<size_t> &getRanks(const size_t i) const;
-
-  /**
-   * @brief Stores the sorted order of a column together with the ranks that follow from it.
-   *
-   * @param i The index of the column.
-   * @param ordering The row indices of the column in sorted order.
-   */
-  void addOrdering(const size_t i, std::vector<size_t> ordering);
-
-  /**
-   * @brief Sort indices of a given vector in ascending order.
-   *
-   * This function sorts the indices of the input vector `x` in ascending order
-   * based on the values in `x`. The function uses a stable sort to maintain the relative
-   * order of equal elements.
-   *
-   * @param x An R vector of type NumericVector whose indices need to be sorted.
-   * @return A vector of size_t containing the sorted indices.
-   */
-  std::vector<size_t> sort_index(const Rcpp::NumericVector &x);
-
-  /**
-   * @brief Sort indices of a given vector in ascending order.
-   *
-   * This function sorts the indices of the input vector `x` in ascending order
-   * based on the values in `x`. The function uses a stable sort to maintain the relative
-   * order of equal elements.
-   *
-   * @param x An R vector of type IntegerVector whose indices need to be sorted.
-   * @return A vector of size_t containing the sorted indices.
-   */
-  std::vector<size_t> sort_index(const Rcpp::IntegerVector &x);
-
   /**
    * @brief Computes the sorted orderings of the columns of a dataset.
    *
@@ -402,48 +335,37 @@ public:
 double splitValueBetween(const double lower, const double upper);
 
 /**
- * @brief Represents a potential split point in a decision tree.
- *
- * The SplitPoint class holds the details of a split point in a decision tree,
- * including the cost of the split, the split value, the indices of the split
- * data, and the type of data being split (logical, factor, integer, or real),
- * or whether the split is on a weighted sum of columns (oblique).
+ * @brief How a node is divided: on a single column, or on a weighted sum of columns.
  */
-class SplitPoint {
-public:
+struct Split {
+
   /**
-   * @brief Enumeration of possible data types for the split.
+   * @brief The kinds of splits: one per type of column, and the split on a weighted sum.
    */
   enum class Type { LOGICAL, FACTOR, INTEGER, REAL, OBLIQUE };
 
   /**
-   * @brief The cost associated with this split.
-   *
-   * This represents the impurity reduction or loss function improvement achieved by this split.
+   * @brief The kind of this split.
    */
-  double cost;
+  Type type = Type::REAL;
 
   /**
-   * @brief The value at which the split occurs.
-   *
-   * For numerical splits, this is the value at which the data is divided.
+   * @brief The index of the column that is split. An oblique split has no single column and leaves it at 0.
    */
-  double splitValue;
+  size_t colIndex = 0;
 
   /**
-   * @brief The values for factor splits.
+   * @brief The value that is split at. Rows below it go to the first child.
    *
-   * For factor variables, this vector contains the values that determine the split.
+   * For an oblique split it is a value of the weighted sum. A split on an
+   * unordered factor does not use it.
+   */
+  double splitValue = 0.0;
+
+  /**
+   * @brief For an unordered factor: the levels, counted from 0, that go to the first child.
    */
   std::vector<size_t> factorValues;
-
-  /**
-   * @brief The index of the column being split.
-   *
-   * Indicates which column in the dataset is being split by this split point.
-   * An oblique split has no single column and leaves it at 0.
-   */
-  size_t colIndex;
 
   /**
    * @brief For an oblique split: the columns of the weighted sum.
@@ -452,82 +374,41 @@ public:
 
   /**
    * @brief For an oblique split: the weight of every column of `obliqueCols`, all above zero.
-   *
-   * `splitValue` is then a value of the weighted sum.
    */
   std::vector<double> obliqueWeights;
+};
+
+/**
+ * @brief A candidate split of a node: the split with its cost and the rows of the two children.
+ */
+struct SplitPoint : public Split {
 
   /**
-   * @brief The size of the left child after the split.
-   *
-   * This represents the number of data points that fall into the left child node after the split.
+   * @brief The average of the costs of the two children, weighted by their sizes.
    */
-  size_t leftSize;
+  double cost = 0.0;
 
   /**
-   * @brief The size of the right child after the split.
-   *
-   * This represents the number of data points that fall into the right child node after the split.
-   */
-  size_t rightSize;
-
-  /**
-   * @brief The type of the data being split.
-   *
-   * Indicates whether the data being split is logical, factor, integer, or real.
-   */
-  Type type;
-
-  /**
-   * @brief Indices of data points in the left child after the split.
-   *
-   * This vector holds the indices of data points that fall into the left child node.
+   * @brief The row indices of the first child.
    */
   std::vector<size_t> bucket1;
 
   /**
-   * @brief Indices of data points in the right child after the split.
-   *
-   * This vector holds the indices of data points that fall into the right child node.
+   * @brief The row indices of the second child.
    */
   std::vector<size_t> bucket2;
 
   /**
-   * @brief Constructs a SplitPoint with a specified type.
+   * @brief Constructs a candidate split.
    *
-   * Initializes the SplitPoint with a given type, setting all other member variables to default values.
+   * The caller sets the column and the split value or the levels.
    *
-   * @param type The type of data being split (logical, factor, integer, or real).
+   * @param type The kind of the split.
+   * @param cost The cost of the split.
+   * @param bucket1 The row indices of the first child.
+   * @param bucket2 The row indices of the second child.
    */
-  explicit SplitPoint(Type type);
-
-  /**
-   * @brief Sets the split parameters for factor data.
-   *
-   * This function configures the split by setting the cost, the values for factor variables,
-   * and the indices of the data points in the left and right child nodes.
-   *
-   * @param cost The cost associated with this split.
-   * @param factorValues The values for factor variables that define the split.
-   * @param bucket1 The indices of data points that fall into the left child node.
-   * @param bucket2 The indices of data points that fall into the right child node.
-   */
-  void setSplit(double cost, std::vector<size_t> factorValues, std::vector<size_t> bucket1, std::vector<size_t> bucket2);
-
-  /**
-   * @brief Sets the split parameters for numerical data.
-   *
-   * This function configures the split by setting the cost, the split value
-   * that splitValueBetween() gives, and the indices of the data points in the
-   * left and right child nodes.
-   *
-   * @param cost The cost associated with this split.
-   * @param leftValue The value at the left boundary of the split.
-   * @param rightValue The value at the right boundary of the split.
-   * @param bucket1 The indices of data points that fall into the left child node.
-   * @param bucket2 The indices of data points that fall into the right child node.
-   */
-  void setSplit(double cost, double leftValue, double rightValue, std::vector<size_t> bucket1, std::vector<size_t> bucket2);
+  SplitPoint(const Type type, const double cost, std::vector<size_t> bucket1, std::vector<size_t> bucket2);
 };
 
 /**
@@ -540,35 +421,24 @@ public:
 class Node {
 public:
   /**
-   * @brief Pointer to the parent node.
-   *
-   * For the root node, this pointer is null.
+   * @brief Pointer to the parent node, which is null for the root.
    */
   Node* parent;
 
   /**
-   * @brief Pointer to the first child node (left child).
-   *
-   * For leaf nodes, this pointer is null.
+   * @brief Pointer to the first child node (left child), which is null for a leaf.
    */
-  Node* child1;
+  Node* child1 = nullptr;
 
   /**
-   * @brief Pointer to the second child node (right child).
-   *
-   * For leaf nodes, this pointer is null.
+   * @brief Pointer to the second child node (right child), which is null for a leaf.
    */
-  Node* child2;
-
-  /**
-   * @brief Flag indicating if this node is the root of the tree.
-   */
-  bool isRoot;
+  Node* child2 = nullptr;
 
   /**
    * @brief Flag indicating if this node is a leaf node.
    */
-  bool isLeaf;
+  bool isLeaf = false;
 
   /**
    * @brief The number of data points that belong to this node.
@@ -585,41 +455,12 @@ public:
   /**
    * @brief The position of this node in the tree, counted from 0 in order of creation.
    */
-  size_t id;
+  size_t id = 0;
 
   /**
-   * @brief The index of the column this node is split on. Only meaningful for internal nodes.
+   * @brief The split that divides this node into its two children. Only meaningful for internal nodes.
    */
-  size_t splitCol;
-
-  /**
-   * @brief The value this node is split at. Rows below it go to the first child.
-   *
-   * Only meaningful for internal nodes that are split on an ordered column.
-   */
-  double splitValue;
-
-  /**
-   * @brief The type of the column this node is split on.
-   */
-  SplitPoint::Type splitType;
-
-  /**
-   * @brief The factor levels (counted from 0) that go to the first child.
-   *
-   * Only filled for internal nodes that are split on an unordered factor.
-   */
-  std::vector<size_t> splitLevels;
-
-  /**
-   * @brief The columns of the weighted sum. Only filled for internal nodes with an oblique split.
-   */
-  std::vector<size_t> obliqueCols;
-
-  /**
-   * @brief The weights of the columns of `obliqueCols`.
-   */
-  std::vector<double> obliqueWeights;
+  Split split;
 
   /**
    * @brief Constructor for nodes.
@@ -633,41 +474,15 @@ public:
   Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket);
 
   virtual ~Node() = default;
-
-  /**
-   * @brief Records the split that divides this node into its two children.
-   *
-   * @param splitPoint The split that was chosen for this node.
-   */
-  void setSplit(const SplitPoint& splitPoint);
 };
 
 /**
- * @brief Represents a decision tree.
- *
- * The Tree class represents a decision tree, consisting of a root node and a collection of nodes
- * connected in a tree structure. The tree manages the nodes, including adding child nodes
- * and setting leaf nodes.
+ * @brief Represents a decision tree, which owns its nodes.
  */
 class Tree {
 public:
   /**
-   * @brief Pointer to the root node of the tree.
-   */
-  const Node* root;
-
-  /**
-   * @brief The total number of nodes in the tree.
-   */
-  size_t nNodes;
-
-  /**
-   * @brief The total number of leaf nodes in the tree.
-   */
-  size_t nLeafs;
-
-  /**
-   * @brief All nodes of the tree in order of creation. The tree owns these nodes.
+   * @brief All nodes of the tree in order of creation, the root first. The tree owns these nodes.
    */
   std::vector<Node*> nodes;
 
@@ -677,47 +492,31 @@ public:
   std::vector<Node*> leaves;
 
   /**
-   * @brief Destructor. Frees all nodes of the tree.
-   */
-  ~Tree();
-
-  /**
    * @brief Constructor for the Tree.
-   *
-   * Initializes the tree with a specified root node, setting the initial count of nodes and leaf nodes.
    *
    * @param root Pointer to the root node of the tree.
    */
   explicit Tree(Node* root);
 
   /**
-   * @brief Marks a node as a leaf node.
+   * @brief Destructor. Frees all nodes of the tree.
+   */
+  ~Tree();
+
+  /**
+   * @brief Adds a node, which gets the next number. The caller links it to its parent.
    *
-   * Updates the node to be a leaf and increments the leaf count in the tree.
+   * @param node Pointer to the new node.
+   * @return The same pointer.
+   */
+  Node* addNode(Node* node);
+
+  /**
+   * @brief Marks a node as a leaf node.
    *
    * @param node Pointer to the node to be marked as a leaf.
    */
   void setLeaf(Node* node);
-
-  /**
-   * @brief Adds a left child node to a parent node.
-   *
-   * Links the child node as the left child of the specified parent node and increments the node count.
-   *
-   * @param parent Pointer to the parent node.
-   * @param child Pointer to the child node to be added as the left child.
-   */
-  void addLeftNode(Node* parent, Node* child);
-
-  /**
-   * @brief Adds a right child node to a parent node.
-   *
-   * Links the child node as the right child of the specified parent node and increments the node count.
-   *
-   * @param parent Pointer to the parent node.
-   * @param child Pointer to the child node to be added as the right child.
-   */
-  void addRightNode(Node* parent, Node* child);
 };
 
 #endif // CLASS_DEFS_H
