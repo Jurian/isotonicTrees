@@ -17,13 +17,16 @@
  * The RegressionEnv class holds the data and parameters of a regression tree
  * and supplies the mean squared error as the cost of a set of rows.
  *
- * The split search works on a standardized copy of the response, with mean 0
- * and standard deviation 1 over all rows. The member `y` of Env refers to that
- * copy. Standardizing leaves the best split of every node unchanged. It makes
- * the cost of the root equal to 1, so that the margin of the split search has
- * the same meaning for every scale of the response, and it keeps the sums of
- * squares small, which limits rounding. The mean and the sum of squared
- * errors that a node reports are computed from the response as it was given.
+ * The split search works on a standardized copy of the response, which the
+ * member `y` of Env refers to. prepareNode() gives it mean 0 and standard
+ * deviation 1 over the rows of the node that is searched. Standardizing
+ * leaves the best split of a node unchanged. It makes the squared error of
+ * every node equal to 1, so that the margin of the split search has the same
+ * meaning for every scale of the response and in every node, and it keeps the
+ * rounding of the sums of squares small. With one standardization for the
+ * whole tree a single extreme response would push the differences between all
+ * other responses below that margin. The mean and the sum of squared errors
+ * that a node reports are computed from the response as it was given.
  *
  * With GrowSettings::pinballSplits the cost of a set of rows is the pinball
  * loss of the standardized response around its quantiles, per row and
@@ -62,9 +65,10 @@ public:
   /**
    * @brief Prepares the split search of a node.
    *
-   * With the pinball loss it lists the distinct responses of the node and the
-   * position of every row among them, which the summaries refer to. With the
-   * squared error it does nothing.
+   * Standardizes the response over the rows of the node and sets `costUnit`.
+   * Responses that differ by no more than their rounding count as equal. With
+   * the pinball loss it also lists the distinct responses of the node and the
+   * position of every row among them, which the summaries refer to.
    *
    * @param bucket The row indices of the node.
    */
@@ -96,10 +100,10 @@ public:
    * @brief Constructs the environment of a regression tree.
    *
    * @param data The data that the tree is grown on, with a numeric response. The statistics of a node are computed from that response.
-   * @param standardized The response with mean 0 and standard deviation 1, used by the split search.
    * @param settings The settings that the tree is grown with.
+   * @param rootDeviation The standard deviation of the response over the rows of the root, 0 for a constant response.
    */
-  RegressionEnv(const TrainingData &data, const Rcpp::NumericVector &standardized, const GrowSettings &settings);
+  RegressionEnv(const TrainingData &data, const GrowSettings &settings, const double rootDeviation);
 
   /**
    * @brief Creates a RegressionNode.
@@ -191,6 +195,16 @@ public:
   double levelKey(const std::vector<double> &summary) const override;
 
 private:
+  /**
+   * @brief The response standardized over the node that is searched. One element per row of the data, of which only the rows of the node are valid.
+   */
+  Rcpp::NumericVector standardized;
+
+  /**
+   * @brief The standard deviation of the response over the rows of the root.
+   */
+  const double rootDeviation;
+
   /**
    * @brief Adds a row to a summary or removes it.
    *

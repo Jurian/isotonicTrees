@@ -189,3 +189,30 @@ test_that("predict on a classification tree keeps its types", {
   expect_error(predict(iris.tree, iris.X, type = "class"), "should be one of")
 })
 
+test_that("one extreme response does not hide the differences between the others", {
+  set.seed(1)
+  X <- data.frame(a = runif(200), b = runif(200))
+  y <- X$a + X$b + rnorm(200, sd = 0.1)
+  leaves <- function(extreme, ...) {
+    y[1] <- extreme
+    sum(regressionTree(X, y, c(TRUE, TRUE), 7, ...)$nodes$leaf)
+  }
+  expected <- leaves(1e3)
+  expect_gt(expected, 15)
+  for (extreme in c(1e6, 1e8, 1e10)) {
+    expect_equal(leaves(extreme), expected)
+    expect_gt(leaves(extreme, quantiles = c(0.1, 0.5, 0.9), criterion = "pinball"), 15)
+  }
+})
+
+test_that("the required improvement is a share of the squared error of the root in every node", {
+  set.seed(2)
+  X <- data.frame(a = runif(300), b = runif(300))
+  y <- 3 * X$a + X$b + rnorm(300, sd = 0.3)
+  nodes <- regressionTree(X, y, c(TRUE, TRUE), 5, minImprovement = 0.01)$nodes
+  inner <- which(!nodes$leaf)
+  sse <- function(number) nodes$sse[match(number, nodes$node)]
+  gain <- nodes$sse[inner] - sse(nodes$left[inner]) - sse(nodes$right[inner])
+  expect_gt(length(inner), 3)
+  expect_true(all(gain >= 0.01 * nodes$sse[1] * (1 - 1e-9)))
+})

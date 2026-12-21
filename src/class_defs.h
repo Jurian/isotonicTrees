@@ -269,6 +269,15 @@ public:
   double requiredGain = 0.0;
 
   /**
+   * @brief The unit of the costs of the node that is searched, as a share of that of the root.
+   *
+   * A tree type that measures the costs of every node in a unit of its own
+   * sets it in prepareNode(). Costs times this number are in the unit of
+   * `requiredGain`.
+   */
+  double costUnit = 1.0;
+
+  /**
    * @brief The columns that can take part in an oblique split: the monotone numeric and integer columns. Set by growNodes().
    */
   std::vector<size_t> obliqueCols;

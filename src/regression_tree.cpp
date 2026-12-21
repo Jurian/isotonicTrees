@@ -8,9 +8,9 @@
 //
 // The exported function regressionTree() reads its arguments into a
 // TrainingData and a GrowSettings (training_data.h) and passes all rows of the
-// data to growRegressionTree(). That function makes a standardized copy of
-// the response for the split search, wraps the data in a RegressionEnv and
-// grows the nodes with growNodes() (tree_growing.h). Every RegressionNode
+// data to growRegressionTree(). That function wraps the data in a
+// RegressionEnv, which standardizes the response per node for the split search,
+// and grows the nodes with growNodes() (tree_growing.h). Every RegressionNode
 // computes its fitted value (the mean of the response over its rows) and its
 // sum of squared errors when it is created, or its quantiles and their pinball
 // loss. The columns shared by all tree types are then extended with these, and
@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include "quantile_tree.h"
 #include "isotonic_quantiles.h"
 #include "prediction.h"
@@ -71,14 +72,35 @@ static MeanAndError meanAndError(const Rcpp::NumericVector &response, const std:
   return result;
 }
 
-RegressionEnv::RegressionEnv(const TrainingData &data, const Rcpp::NumericVector &standardized, const GrowSettings &settings)
-  : Env<REALSXP>(data, standardized, settings) {}
+RegressionEnv::RegressionEnv(const TrainingData &data, const GrowSettings &settings, const double rootDeviation)
+  : Env<REALSXP>(data, this->standardized, settings), standardized(data.X.nrow()), rootDeviation(rootDeviation) {}
 
 Node* RegressionEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
   return new RegressionNode(parent, featureSpaces, bucket, *this);
 }
 
 void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
+
+  const Rcpp::NumericVector &response = this->data.response;
+  const MeanAndError stats = meanAndError(response, bucket);
+  double deviation = std::sqrt(stats.sse / static_cast<double>(bucket.size()));
+
+  // Differences of the size of the rounding of the responses say nothing
+  double largest = 0.0;
+  for (const size_t row : bucket) {
+    largest = std::max(largest, std::fabs(response[row]));
+  }
+  if (deviation <= 2.0 * std::numeric_limits<double>::epsilon() * largest) deviation = 0.0;
+
+  for (const size_t row : bucket) {
+    this->standardized[row] = deviation > 0.0 ? (response[row] - stats.mean) / deviation : 0.0;
+  }
+
+  // The squared error is in squared units of the response, the pinball loss
+  // in units of the response
+  const double unit = this->rootDeviation > 0.0 ? deviation / this->rootDeviation : 1.0;
+  this->costUnit = this->settings.pinballSplits ? unit : unit * unit;
+
   if (!this->settings.pinballSplits) return;
 
   this->distinct.clear();
@@ -372,21 +394,15 @@ Rcpp::List regressionTree(
 
 Rcpp::List growRegressionTree(const TrainingData &data, const std::vector<size_t> &rows, const GrowSettings &settings) {
 
-  // The standardized response of the split search: mean 0 and standard
-  // deviation 1 over the rows of the tree. A constant response keeps its
-  // deviations of 0. It has one element per row of the data, of which only the
-  // rows of the tree are read.
+  // The spread of the response over the rows of the tree sets the unit of the
+  // required gain of a split
   const MeanAndError stats = meanAndError(data.response, rows);
   const double deviation = std::sqrt(stats.sse / static_cast<double>(rows.size()));
   if (!R_FINITE(deviation)) {
     Rcpp::stop("The values of y lie too far apart to compute their squared error.");
   }
-  Rcpp::NumericVector standardized(data.X.nrow());
-  for (const size_t row : rows) {
-    standardized[row] = deviation > 0.0 ? (data.response[row] - stats.mean) / deviation : 0.0;
-  }
 
-  RegressionEnv env(data, standardized, settings);
+  RegressionEnv env(data, settings, deviation);
   Tree tree;
   growNodes(env, tree, rows);
 
