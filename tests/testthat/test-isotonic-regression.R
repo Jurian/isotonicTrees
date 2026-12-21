@@ -28,6 +28,7 @@ test_that("a total order without weights gives the result of stats::isoreg()", {
 })
 
 test_that("the exact solver agrees with quadratic programming on random partial orders", {
+  skip_on_cran()
   skip_if_not_installed("quadprog")
   set.seed(12)
   largestDifference <- 0

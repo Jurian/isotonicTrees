@@ -44,6 +44,7 @@ test_that("the impurity of every node is the Gini index combined with absolute e
 })
 
 test_that("every split has the lowest cost of all admissible splits of its node", {
+  skip_on_cran()
   skipWithout("MASS")
   # And every leaf that could be split has no split that lowers its impurity
   for (benchmark in benchmarks) {

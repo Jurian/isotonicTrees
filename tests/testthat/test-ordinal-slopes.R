@@ -49,6 +49,7 @@ test_that("more classes give the proportional odds model of MASS", {
 })
 
 test_that("slopes that would be negative are held at zero, and the others are the best that remain", {
+  skip_on_cran()
   set.seed(43)
   checks <- newChecks()
   held <- 0

@@ -63,6 +63,7 @@ test_that("the default grows the tree without a stopping rule", {
 })
 
 test_that("maxDepth gives the top of the fully grown tree", {
+  skip_on_cran()
   for (regression in c(TRUE, FALSE)) {
     data <- stoppingData(600, 7)
     full <- growTree(data, regression)

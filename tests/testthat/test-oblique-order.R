@@ -4,6 +4,7 @@
 # the code of the package can be tested against it.
 
 test_that("the reference gives the order of leafOrder() on trees without oblique splits", {
+  skip_on_cran()
   skip_if_not_installed("lpSolve")
   checks <- newChecks()
   for (seed in 1:3) {
@@ -27,6 +28,7 @@ test_that("the reference gives the order of leafOrder() on trees without oblique
 })
 
 test_that("the reference agrees with a search over a grid of points in trees with two features", {
+  skip_on_cran()
   skip_if_not_installed("lpSolve")
   checks <- newChecks()
   size <- 400
@@ -92,6 +94,7 @@ followsFrom <- function(needed, given, nodes) {
 pairKeys <- function(order) paste(order$lower, order$upper)
 
 test_that("the order of a tree with oblique splits holds every pair of the reference and has no cycles", {
+  skip_on_cran()
   skip_if_not_installed("lpSolve")
   checks <- newChecks()
   surplus <- total <- 0
@@ -131,6 +134,7 @@ test_that("the order of a tree with oblique splits holds every pair of the refer
 })
 
 test_that("ict() and relabel() make a tree with oblique splits monotone under the reference", {
+  skip_on_cran()
   skip_if_not_installed("lpSolve")
   checks <- newChecks()
   changed <- 0
@@ -166,6 +170,7 @@ test_that("ict() and relabel() make a tree with oblique splits monotone under th
 })
 
 test_that("selectTree() chooses among monotone trees with oblique splits as a loop over the parts does", {
+  skip_on_cran()
   checks <- newChecks()
   for (seed in 1:2) {
     case <- obliqueData(seed, 250)

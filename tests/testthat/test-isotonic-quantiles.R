@@ -31,6 +31,7 @@ randomProblem <- function(n) {
 }
 
 test_that("the quantiles have the lowest pinball loss, and the lowest values among the best", {
+  skip_on_cran()
   set.seed(83)
   constrained <- 0
   checks <- newChecks()
@@ -63,6 +64,7 @@ test_that("without pairs every element gets its lower sample quantile", {
 })
 
 test_that("on a chain the medians agree with the loss of a search on larger problems", {
+  skip_on_cran()
   # The pairs of a chain and of a random order on more elements than the
   # search over all assignments can take: the result respects the pairs and
   # no single change of one element to a neighbouring value lowers the loss

@@ -1,21 +1,26 @@
 Package: isotonicTrees
 Title: Isotonic Classification and Regression Trees
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R:
     person("Jurian", "Baas", , "j.baas@hva.nl", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0000-0001-8689-8824"))
 Description: Grows classification and regression trees for problems in which
     the response is assumed to be monotone in some or all of the features.
-    For ordered class labels the method follows the ICT algorithm of van de
-    Kamp, Feelders and Barile (2009) <doi:10.1007/978-3-642-03915-7_35>.
-    For a numeric response the same steps are carried out with the squared
-    error: the leaves of a regression tree are relabelled by an isotonic
-    regression of their means.
+    For ordered class labels the method follows the isotonic classification
+    tree (ICT) algorithm of van de Kamp, Feelders and Barile (2009)
+    <doi:10.1007/978-3-642-03915-7_35>. For a numeric response the same steps
+    are carried out for trees that predict the mean or one or more quantiles
+    of the response. Nodes can optionally be split on a weighted sum of
+    monotone features, following the monotone oblique decision trees of
+    Al Sadawi and Feelders (2024)
+    <https://bnaic2024.sites.uu.nl/wp-content/uploads/sites/986/2024/10/Monotone-Oblique-Decision-Trees.pdf>.
 License: GPL (>= 3)
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 URL: https://github.com/Jurian/isotonicTrees
 BugReports: https://github.com/Jurian/isotonicTrees/issues
+Depends:
+    R (>= 4.3.0)
 LinkingTo: 
     Rcpp
 Imports:

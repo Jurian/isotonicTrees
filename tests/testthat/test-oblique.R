@@ -69,6 +69,7 @@ test_that("classes that a tilted line separates need one oblique split", {
 })
 
 test_that("the weights are fitted slopes of the rows of the node, and the split is the best one on their sums", {
+  skip_on_cran()
   checks <- newChecks()
   found <- 0
   ordinal <- 0
@@ -320,6 +321,7 @@ test_that("isotonicTree() grows monotone trees of every type with oblique splits
 })
 
 test_that("a method alone gives its own weights, and both take the better split", {
+  skip_on_cran()
   checks <- newChecks()
   differ <- 0
   impurity <- function(tree) {

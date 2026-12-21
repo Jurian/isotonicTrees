@@ -16,8 +16,8 @@ classes count as the numbers 1, 2, 3 and so on. \code{"logistic"} takes the
 slopes of a logistic regression, or of the proportional odds model when
 there are more than two classes, and needs a factor as the response.
 \code{"both"} tries the two in every node and keeps the better split, which
-takes about two to three times as long as least squares alone. For a numeric response \code{"both"} is
-the same as \code{"leastSquares"}.}
+takes about one and a half to three times as long as least squares alone.
+For a numeric response \code{"both"} is the same as \code{"leastSquares"}.}
 
 \item{rowsPerFeature}{The number of rows that a node needs for an oblique
 split, for each of the monotone numeric features that vary in it.}

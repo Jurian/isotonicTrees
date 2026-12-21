@@ -53,6 +53,7 @@ test_that("a tree for a quantile has the splits of the tree of means and the qua
 })
 
 test_that("relabel() gives the monotone quantiles of the responses of the leaves", {
+  skip_on_cran()
   for (seed in 1:4) {
     data <- quantileData(400, 10 + seed)
     for (level in c(0.5, 0.2, 0.75)) {
@@ -110,6 +111,7 @@ test_that("ict() merges sibling leaves with the same quantile and keeps the pred
 })
 
 test_that("the pruning sequence of a tree for a quantile works on the pinball loss", {
+  skip_on_cran()
   data <- quantileData(500, 31)
   level <- 0.5
   tree <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = level)
@@ -144,6 +146,7 @@ test_that("the pruning sequence of a tree for a quantile works on the pinball lo
 })
 
 test_that("the cross-validation of a tree for a quantile gives the pinball loss of the monotone trees per step", {
+  skip_on_cran()
   data <- quantileData(400, 41)
   for (level in c(0.5, 0.8)) {
     grown <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = level)
@@ -260,6 +263,7 @@ test_that("a tree for several levels holds the quantiles of the trees for one le
 })
 
 test_that("relabel() and ict() make every level of a tree for several levels monotone", {
+  skip_on_cran()
   for (seed in 1:3) {
     data <- quantileData(400, 80 + seed)
     levels <- c(0.1, 0.5, 0.9)
@@ -295,6 +299,7 @@ test_that("relabel() and ict() make every level of a tree for several levels mon
 })
 
 test_that("pruning and cross-validation of a tree for several levels use the mean pinball loss", {
+  skip_on_cran()
   data <- quantileData(400, 91)
   levels <- c(0.1, 0.5, 0.9)
   meanPinball <- function(y, quantiles) mean(vapply(seq_along(levels), function(j) pinball(y, quantiles[, j], levels[j]), numeric(1)))
@@ -343,6 +348,7 @@ test_that("pruning and cross-validation of a tree for several levels use the mea
 # --- how the quantiles do on the left-out rows ---------------------------------
 
 test_that("the selected tree reports the share of left-out responses at or below its quantiles", {
+  skip_on_cran()
   data <- quantileData(400, 101)
   levels <- c(0.1, 0.5, 0.9)
   set.seed(4)
@@ -381,6 +387,7 @@ test_that("the selected tree reports the share of left-out responses at or below
 })
 
 test_that("a hint names the levels that a smallest leaf answers with an extreme response", {
+  skip_on_cran()
   expect_match(extremeQuantileHint(c(0.1, 0.5, 0.9), 7),
                "smallest response as its quantile at level 0.1 and its largest response as its quantile at level 0.9")
   expect_match(extremeQuantileHint(c(0.1, 0.5, 0.9), 7), "at least 20 ")
@@ -414,6 +421,7 @@ test_that("a hint names the levels that a smallest leaf answers with an extreme 
 # --- calibration ---------------------------------------------------------------
 
 test_that("calibrate moves every level by the quantile of the left-out differences", {
+  skip_on_cran()
   data <- quantileData(500, 111)
   levels <- c(0.1, 0.5, 0.9)
   columns <- c("q10", "q50", "q90")
@@ -518,6 +526,7 @@ test_that("calibrate moves every level by the quantile of the left-out differenc
 })
 
 test_that("calibrate = \"spread\" moves every level by a factor of the standard deviation of the leaf", {
+  skip_on_cran()
   data <- quantileData(400, 141)
   levels <- c(0.1, 0.5, 0.9)
   columns <- c("q10", "q50", "q90")
@@ -636,6 +645,7 @@ test_that("calibrate is not used where there is nothing to calibrate", {
   expect_error(selectTree(sequence, data$X, data$y, calibrate = "yes"), "\"spread\", \"shift\" or \"none\"")
 })
 test_that("the plot of a tree for quantiles draws for one level, several levels and a calibrated tree", {
+  skip_on_cran()
   set.seed(31)
   n <- 300
   X <- data.frame(a = runif(n), b = runif(n))

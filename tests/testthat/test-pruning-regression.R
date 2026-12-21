@@ -78,6 +78,7 @@ regressionPruningCases <- function() {
 }
 
 test_that("the pruning sequence of a regression tree agrees with weakest-link pruning written out in R", {
+  skip_on_cran()
   for (case in regressionPruningCases()) {
     sequence <- pruneSequence(case$tree)
     reference <- referenceRegressionSequence(case$tree)
@@ -91,6 +92,7 @@ test_that("the pruning sequence of a regression tree agrees with weakest-link pr
 })
 
 test_that("the sequence of a regression tree is nested and ends with the root", {
+  skip_on_cran()
   for (case in regressionPruningCases()) {
     sequence <- pruneSequence(case$tree)
     steps <- sequence$steps
@@ -237,6 +239,7 @@ referenceRegressionCV <- function(sequence, X, y, fold) {
 }
 
 test_that("cross-validation of a regression tree agrees with a plain loop over the folds", {
+  skip_on_cran()
   set.seed(53)
   selected <- selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 5))
   prune <- selected$control$prune
@@ -308,6 +311,7 @@ test_that("wrong input to selectTree() is refused for a regression tree", {
 })
 
 test_that("the selection does not depend on the unit of the response", {
+  skip_on_cran()
   set.seed(57)
   reference <- selectTree(prr.sequence, prr.X, prr.y, prune = pruneOptions(folds = 5, se = 1))
   table <- reference$control$prune$table

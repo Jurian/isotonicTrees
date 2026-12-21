@@ -90,6 +90,7 @@ test_that("ICT on the benchmark trees agrees with Algorithm 1 written out in R",
 })
 
 test_that("ICT on random trees agrees with Algorithm 1 written out in R", {
+  skip_on_cran()
   # Noisy labels, monotone in both features or in one
   set.seed(15)
   withMerges <- 0
@@ -146,6 +147,7 @@ test_that("the direct method predicts what the relabelled tree predicts", {
 })
 
 test_that("the direct method and the original algorithm give the same tree on these trees", {
+  skip_on_cran()
   # The two methods agree on most trees, among them the trees of this test.
   # The next test shows a tree on which they differ.
   skipWithout("MASS")

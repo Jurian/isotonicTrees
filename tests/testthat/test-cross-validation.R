@@ -48,6 +48,7 @@ test_that("one call per fold gives the errors of pruning, ICT and prediction per
 })
 
 test_that("one call per fold gives the errors of pruning, ICT and prediction per step for a regression tree", {
+  skip_on_cran()
   set.seed(31)
   n <- 500
   X <- data.frame(a = runif(n), b = runif(n), c = runif(n), f = factor(sample(c("a", "b", "c"), n, replace = TRUE)))
@@ -167,6 +168,7 @@ test_that("all folds in one call give the error sums of one tree per fold for a 
 })
 
 test_that("selectTree() selects the step of the loop over the folds and reports its errors", {
+  skip_on_cran()
   skipWithout("MASS")
   for (name in c("boston", "cpus")) {
     case <- benchmarks[[name]]
@@ -293,6 +295,7 @@ test_that("the table of selectTree() holds the leaves and the error of every ste
 # decreasing order make it solve every step on its own.
 
 test_that("carrying the isotonic regression from step to step gives the result of every step on its own", {
+  skip_on_cran()
   set.seed(73)
   for (case in 1:6) {
     n <- c(300, 600, 1200)[(case - 1) %% 3 + 1]
@@ -321,6 +324,7 @@ test_that("carrying the isotonic regression from step to step gives the result o
 })
 
 test_that("carrying the leaves that reach one half from step to step gives the labels of every step on its own", {
+  skip_on_cran()
   set.seed(79)
   for (case in 1:12) {
     n <- c(300, 600, 1200)[(case - 1) %% 3 + 1]
@@ -356,6 +360,7 @@ test_that("carrying the leaves that reach one half from step to step gives the l
 # level on its own. The solver gives the same numbers either way.
 
 test_that("carrying the monotone quantiles from step to step gives the result of every step on its own", {
+  skip_on_cran()
   set.seed(83)
   for (case in 1:12) {
     n <- c(300, 600, 1200)[(case - 1) %% 3 + 1]

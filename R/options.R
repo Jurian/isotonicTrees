@@ -95,8 +95,8 @@ pruneOptions <- function(method = c("cv", "none"), folds = 10, se = 0) {
 #'   slopes of a logistic regression, or of the proportional odds model when
 #'   there are more than two classes, and needs a factor as the response.
 #'   `"both"` tries the two in every node and keeps the better split, which
-#'   takes about two to three times as long as least squares alone. For a numeric response `"both"` is
-#'   the same as `"leastSquares"`.
+#'   takes about one and a half to three times as long as least squares alone.
+#'   For a numeric response `"both"` is the same as `"leastSquares"`.
 #' @param rowsPerFeature The number of rows that a node needs for an oblique
 #'   split, for each of the monotone numeric features that vary in it.
 #' @return An object of class `obliqueOptions`.

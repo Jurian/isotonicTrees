@@ -66,6 +66,7 @@ pruningCases <- function() {
 }
 
 test_that("the pruning sequence agrees with weakest-link pruning written out in R", {
+  skip_on_cran()
   for (case in pruningCases()) {
     sequence <- pruneSequence(case$tree)
     reference <- referenceSequence(case$tree)
@@ -79,6 +80,7 @@ test_that("the pruning sequence agrees with weakest-link pruning written out in 
 })
 
 test_that("the sequence is nested and ends with the root", {
+  skip_on_cran()
   for (case in pruningCases()) {
     steps <- pruneSequence(case$tree)$steps
     expect_identical(steps$alpha[1], 0)
@@ -91,6 +93,7 @@ test_that("the sequence is nested and ends with the root", {
 })
 
 test_that("a pruned tree is a consistent tree that ICT can make monotone", {
+  skip_on_cran()
   checks <- newChecks()
   cases <- pruningCases()
   for (name in names(cases)) {
@@ -144,6 +147,7 @@ referenceCV <- function(sequence, X, y, fold) {
 }
 
 test_that("cross-validation agrees with a plain loop over the folds", {
+  skip_on_cran()
   skipWithout("MASS")
   for (name in c("boston", "cpus", "rooms")) {
     case <- benchmarks[[name]]

@@ -110,6 +110,7 @@ test_that("a regression tree for quantiles gets the quantiles of the reference",
 })
 
 test_that("a tree with oblique splits gets the labels, the means and the quantiles of the reference", {
+  skip_on_cran()
   skip_if_not_installed("quadprog")
   checks <- newChecks()
   changed <- 0
@@ -149,6 +150,7 @@ test_that("the benchmark trees and the trees built by hand get the labels of the
 })
 
 test_that("one maximum flow per class threshold gives the labels of the full regression", {
+  skip_on_cran()
   # relabel() finds the leaves whose adjusted share reaches one half with one
   # maximum flow. Here the adjusted shares themselves are computed. Small
   # leaves and few classes give many shares of exactly one half.

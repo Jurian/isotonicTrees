@@ -118,6 +118,7 @@ test_that("a grown tree keeps the reduction of the order that leafOrder() comput
 })
 
 test_that("the pairs that a tree keeps after pruning and after ICT give the order of its leaves", {
+  skip_on_cran()
   for (tree in reduction.trees) {
     sequence <- pruneSequence(tree)
     middle <- sequence$steps$alpha[ceiling(nrow(sequence$steps) / 2)]
@@ -148,6 +149,7 @@ test_that("printing and the violations of a tree count all pairs of the order", 
 })
 
 test_that("the isotonic regression on the reduced pairs equals that on all pairs", {
+  skip_on_cran()
   set.seed(32)
   for (tree in reduction.trees) {
     leaves <- tree$nodes[tree$nodes$leaf, ]

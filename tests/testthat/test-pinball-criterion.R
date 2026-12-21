@@ -44,6 +44,7 @@ rowsOfNodes <- function(tree, X) {
 }
 
 test_that("every split on the pinball loss is the best one of a full search", {
+  skip_on_cran()
   checks <- newChecks()
   for (case in list(list(seed = 1, levels = 0.5), list(seed = 2, levels = c(0.1, 0.5, 0.9)), list(seed = 3, levels = 0.9),
                     list(seed = 4, levels = c(0.25, 0.75)))) {
@@ -73,6 +74,7 @@ test_that("every split on the pinball loss is the best one of a full search", {
 })
 
 test_that("of splits with the same pinball loss the first one is taken", {
+  skip_on_cran()
   ties <- 0
   for (case in list(list(seed = 5, levels = 0.5), list(seed = 6, levels = c(0.1, 0.5, 0.9)), list(seed = 7, levels = c(0.25, 0.75)))) {
     data <- pinballData(250, case$seed)
@@ -106,6 +108,7 @@ test_that("of splits with the same pinball loss the first one is taken", {
 })
 
 test_that("a tree grown on the pinball loss differs from the tree grown on the squared error and passes through the package", {
+  skip_on_cran()
   data <- pinballData(400, 11)
   levels <- c(0.1, 0.5, 0.9)
   squared <- regressionTree(data$X, data$y, data$monotone, 6, quantiles = levels)
@@ -161,6 +164,7 @@ test_that("a tree grown on the pinball loss differs from the tree grown on the s
 })
 
 test_that("isotonicTree() grows on the pinball loss when asked", {
+  skip_on_cran()
   data <- pinballData(300, 21)
   levels <- c(0.1, 0.5, 0.9)
   set.seed(9)

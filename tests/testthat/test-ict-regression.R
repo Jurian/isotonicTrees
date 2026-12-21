@@ -153,6 +153,7 @@ test_that("the values of the result are the isotonic regression of the means of 
 })
 
 test_that("predictions follow the pruned tree", {
+  skip_on_cran()
   at <- predict(ictr.tree, ictr.X, type = "node")
   leaves <- ictr.tree$nodes[ictr.tree$nodes$leaf, ]
   expect_true(all(at %in% leaves$node))
@@ -196,6 +197,7 @@ test_that("ICT on its own result and on a relabelled tree gives the same tree", 
 })
 
 test_that("ICT predicts the same values as the first relabelling of its input tree", {
+  skip_on_cran()
   # ICT prunes in nodes whose leaves were pooled by the isotonic regression,
   # and a pruned node keeps the value of its leaves, so the result is the
   # relabelled tree in a smaller form.
@@ -216,6 +218,7 @@ test_that("ICT predicts the same values as the first relabelling of its input tr
 })
 
 test_that("ICT predicts the same values as the first relabelling on the benchmark data", {
+  skip_on_cran()
   skipWithout("MASS")
   cases <- list(list(X = boston.X, y = boston.response, monotone = rep(TRUE, ncol(boston.X))),
                 list(X = boston.X, y = boston.response, monotone = rep(c(TRUE, FALSE), length.out = ncol(boston.X))),
