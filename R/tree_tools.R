@@ -617,6 +617,8 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
                      formatValues(leaves[[levelColumns[length(levelColumns)]]]))
   }
   centres <- t(vapply(areas, areaCentre, numeric(2)))
+  cx <- centres[, 1]
+  cy <- centres[, 2]
   recordGraphics(
     {
       dx <- strwidth("o", cex = 0.85) * 0.18
@@ -626,7 +628,7 @@ plotPartition <- function(tree, X, y, corners = FALSE, violations = FALSE, main 
       }
       text(cx, cy, labels, cex = 0.85, col = "#191919", font = 2)
     },
-    list(cx = centres[, 1], cy = centres[, 2], labels = labels),
+    list(cx = cx, cy = cy, labels = labels),
     getNamespace("graphics")
   )
 

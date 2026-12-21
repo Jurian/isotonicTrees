@@ -33,7 +33,8 @@
 # the level 0.1 to the level 0.9 held 80 to 82 percent of the left-out
 # responses for the oblique trees on nine data sets and 84 percent on mpg,
 # about as for the ordinary trees. The repeats use the same rows, so their
-# spread says nothing about other samples.#
+# spread says nothing about other samples.
+#
 # Usage, from the folder of the package, with the package installed:
 #   Rscript tryout/comparisons/oblique_quantiles.R <data set> [repeats] [file for the results]
 
