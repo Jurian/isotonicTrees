@@ -30,6 +30,7 @@
 
 #include <Rcpp.h>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace {
@@ -489,29 +490,34 @@ static std::vector<std::pair<size_t, size_t>> readPairs(const Rcpp::RObject &pai
   std::vector<std::pair<size_t, size_t>> result;
   if (pairs.isNULL()) return result;
 
-  Rcpp::IntegerVector lower, upper;
+  // Read as real numbers, so that a position that is not whole is noticed
+  Rcpp::NumericVector lower, upper;
 
   if (Rf_isMatrix(pairs) && (TYPEOF(pairs) == INTSXP || TYPEOF(pairs) == REALSXP)) {
-    const Rcpp::IntegerMatrix matrix = Rcpp::as<Rcpp::IntegerMatrix>(pairs);
+    const Rcpp::NumericMatrix matrix = Rcpp::as<Rcpp::NumericMatrix>(pairs);
     if (matrix.ncol() != 2) Rcpp::stop("pairs must have two columns.");
     lower = matrix(Rcpp::_, 0);
     upper = matrix(Rcpp::_, 1);
   } else if (Rf_inherits(pairs, "data.frame")) {
     const Rcpp::List columns(pairs);
     if (columns.size() != 2) Rcpp::stop("pairs must have two columns.");
-    lower = Rcpp::as<Rcpp::IntegerVector>(columns[0]);
-    upper = Rcpp::as<Rcpp::IntegerVector>(columns[1]);
+    lower = Rcpp::as<Rcpp::NumericVector>(columns[0]);
+    upper = Rcpp::as<Rcpp::NumericVector>(columns[1]);
   } else {
     Rcpp::stop("pairs must be a matrix or a data frame with two columns.");
   }
 
+  // A missing value fails the first comparison
+  auto isPosition = [&](const double x) {
+    return x >= 1.0 && x <= static_cast<double>(n) && x == std::floor(x);
+  };
+
   result.reserve(lower.length());
   for (R_xlen_t k = 0; k < lower.length(); k++) {
-    const int a = lower[k], b = upper[k];
-    if (a == NA_INTEGER || b == NA_INTEGER || a < 1 || b < 1 || static_cast<size_t>(a) > n || static_cast<size_t>(b) > n) {
-      Rcpp::stop("pairs must hold positions between 1 and the number of values.");
+    if (!isPosition(lower[k]) || !isPosition(upper[k])) {
+      Rcpp::stop("pairs must hold whole numbers between 1 and the number of values.");
     }
-    result.emplace_back(static_cast<size_t>(a - 1), static_cast<size_t>(b - 1));
+    result.emplace_back(static_cast<size_t>(lower[k]) - 1, static_cast<size_t>(upper[k]) - 1);
   }
 
   return result;
@@ -613,7 +619,32 @@ Rcpp::NumericVector isotonicRegression(
     valueValues[i] = values[i];
   }
 
-  const std::vector<double> fitted = solveIsotonicRegression(valueValues, weightValues, readPairs(pairs, n));
+  // Very large numbers are divided by a power of two when a sum over them
+  // could overflow, which leaves their digits as they are
+  double largestValue = 0.0, largestWeight = 0.0;
+  for (size_t i = 0; i < n; i++) {
+    largestValue = std::max(largestValue, std::fabs(valueValues[i]));
+    largestWeight = std::max(largestWeight, weightValues[i]);
+  }
+  const bool rescale = !std::isfinite(2.0 * static_cast<double>(n) * std::max(largestWeight, 1.0) * std::max(largestValue, 1.0));
+  int valueExponent = 0, weightExponent = 0;
+  if (rescale) {
+    std::frexp(largestValue, &valueExponent);
+    std::frexp(largestWeight, &weightExponent);
+    for (size_t i = 0; i < n; i++) {
+      valueValues[i] = std::ldexp(valueValues[i], -valueExponent);
+      // A weight must stay above zero
+      weightValues[i] = std::max(std::ldexp(weightValues[i], -weightExponent), std::numeric_limits<double>::min());
+    }
+  }
+
+  std::vector<double> fitted = solveIsotonicRegression(valueValues, weightValues, readPairs(pairs, n));
+  if (rescale) {
+    // Rounding must not carry a fitted value beyond the largest value
+    for (double &value : fitted) {
+      value = std::max(-largestValue, std::min(largestValue, std::ldexp(value, valueExponent)));
+    }
+  }
 
   Rcpp::NumericVector result(fitted.begin(), fitted.end());
   if (values.hasAttribute("names")) result.attr("names") = values.attr("names");

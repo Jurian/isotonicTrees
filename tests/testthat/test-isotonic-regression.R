@@ -60,3 +60,24 @@ test_that("groups that no pair links do not influence each other", {
   }, TRUE)
   expect_true(all(equal))
 })
+
+test_that("positions that are not whole numbers of an element are refused", {
+  for (pair in list(c(1.9, 2.9), c(0, 1), c(1, 4), c(NA, 1), c(1, Inf), c(-1, 2))) {
+    expect_error(isotonicRegression(3:1, NULL, matrix(pair, 1)), "whole numbers between 1")
+    expect_error(isotonicRegression(3:1, NULL, data.frame(lower = pair[1], upper = pair[2])), "whole numbers between 1")
+  }
+  expect_equal(isotonicRegression(3:1, NULL, cbind(1, 2)), isotonicRegression(3:1, NULL, cbind(1L, 2L)))
+})
+
+test_that("values and weights near the largest number do not overflow", {
+  expect_equal(isotonicRegression(c(1.7e308, 1e308), NULL, cbind(1, 2)), c(1.35e308, 1.35e308))
+  expect_equal(isotonicRegression(c(3, 1, 7), c(1e308, 1e308, 1e308), cbind(1, 2)), c(2, 2, 7))
+  largest <- .Machine$double.xmax
+  expect_equal(isotonicRegression(c(largest, -largest), NULL, cbind(1, 2)), c(0, 0))
+
+  # The same digits as for values of an ordinary size
+  set.seed(14)
+  values <- rnorm(30)
+  pairs <- randomOrder(30)
+  expect_identical(isotonicRegression(values * 2^1021, NULL, pairs), isotonicRegression(values, NULL, pairs) * 2^1021)
+})
