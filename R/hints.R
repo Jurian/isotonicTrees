@@ -66,7 +66,7 @@ dominantRowHint <- function(y) {
     return(character(0))
   }
   paste0("Row ", row, " holds ", floor(100 * share), " percent of the squared error of y, with the value ",
-         format(unname(y[row]), digits = 6), ". This one response can keep the tree from finding the differences between ",
+         format(unname(y[row]), digits = 10), ". This one response can keep the tree from finding the differences between ",
          "the other rows. Check the value, or set quantiles = 0.5 for a tree that predicts the median, which a ",
          "single response hardly changes.")
 }

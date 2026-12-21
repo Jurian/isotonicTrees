@@ -145,6 +145,7 @@ test_that("a hint names the one response that decides a tree for the mean", {
   expect_no_message(isotonicTree(X, itr.y, prune = "none"))
 
   # The unit does not matter, and an ordinary, constant or invalid response gives no hint
+  expect_match(dominantRowHint(replace(itr.y, 17, 99999999)), "value 99999999\\.")
   expect_match(dominantRowHint(y * 1e150), "Row 17 ")
   expect_match(dominantRowHint(-y * 1e-150), "Row 17 ")
   expect_identical(dominantRowHint(itr.y), character(0))
