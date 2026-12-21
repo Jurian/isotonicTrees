@@ -101,7 +101,10 @@ ClassificationNode::ClassificationNode(
 //' which goes to the left child, and the best subset is searched exactly. Only
 //' the \eqn{m} levels that occur in a node take part, and a level that does not
 //' occur goes to the right child. With two classes the search sorts the levels
-//' by their share of the first class and tries \eqn{m - 1} subsets. With more
+//' by their share of the first class and tries \eqn{m - 1} subsets. Levels with
+//' the same share keep the sequence of the factor levels. When `minLeafSize`
+//' rules out the best of these subsets, a subset that lies across the sorted
+//' levels could be better than the one that is found. With more
 //' classes it tries all \eqn{2^{m-1} - 1} subsets, so the time doubles with every
 //' level: about a second per node at 24 levels. [isotonicTree()] gives a
 //' hint before growing when a factor has more than 20 levels, and a factor

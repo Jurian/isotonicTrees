@@ -128,3 +128,14 @@ test_that("a factor with 64 or more levels is refused before growing with more t
   narrow <- data.frame(f = factor(paste0("l", rep(1:10, 21)), levels = paste0("l", 1:70)))
   expect_s3_class(classificationTree(narrow, three, FALSE, 5), "isotonicTree")
 })
+
+test_that("rounding does not decide the split when factor levels have equal means", {
+  # The levels a and f have the same mean of 9
+  y <- c(14, 7, 9, 9, 4, 11, 11, 12, 14, 9, 8)
+  X <- data.frame(f = factor(c("d", "a", "f", "c", "c", "d", "c", "a", "d", "f", "a")))
+  for (scale in c(1, 0.1, 3, 1 / 7)) {
+    for (shift in c(0, 0.1, 1 / 3, 1000)) {
+      expect_identical(regressionTree(X, y * scale + shift, FALSE, 4)$nodes$splitLevels[1], "a,c")
+    }
+  }
+})

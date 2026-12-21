@@ -243,7 +243,9 @@ std::optional<SplitPoint> splitColumnLogical(const Env<RTYPE>* env, const std::v
  * levels that occur in the node take part. When the tree type has an order on
  * the levels (Env::hasLevelOrder(): two classes, or a numeric response), the
  * best subset is found among the m - 1 splits along the levels sorted by
- * Env::levelKey(). Otherwise all 2^(m-1) - 1 subsets are tried in Gray-code
+ * Env::levelKey(), with equal keys in the sequence of the levels. The minimum
+ * leaf size can rule out the best of these splits, and a subset that lies
+ * across the sorted levels is then not tried. Otherwise all 2^(m-1) - 1 subsets are tried in Gray-code
  * order, each at the cost of an update of the summary. The left side of the
  * returned split holds at most half of the present levels, and a level that
  * is absent from the node goes to the right. Trying every subset needs fewer
@@ -339,6 +341,16 @@ std::optional<SplitPoint> splitColumnFactor(const Env<RTYPE>* env, const std::ve
     std::vector<size_t> order(m);
     for (size_t j = 0; j < m; j++) order[j] = j;
     std::sort(order.begin(), order.end(), [&key](const size_t a, const size_t b) { return key[a] < key[b]; });
+
+    // Levels whose keys are equal up to rounding follow the sequence of the
+    // factor levels, so that rounding does not decide which split is found
+    const double margin = 1e-12;
+    size_t start = 0;
+    for (size_t j = 1; j <= m; j++) {
+      if (j < m && key[order[j]] - key[order[j - 1]] <= margin) continue;
+      std::sort(order.begin() + start, order.begin() + j);
+      start = j;
+    }
 
     for (size_t j = 0; j + 1 < m; j++) moveLevel(order[j]);
 

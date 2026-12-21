@@ -276,7 +276,10 @@ RegressionNode::RegressionNode(
 //' A factor that is not marked monotone is split by a subset of its levels,
 //' which goes to the left child. The best subset is one of the splits along
 //' the levels sorted by their mean response, so a factor with many levels is
-//' searched quickly. Only the levels that occur in a node take part, and a
+//' searched quickly. Levels with the same mean keep the sequence of the factor
+//' levels. When `minLeafSize` rules out the best of these splits, a subset that
+//' lies across the sorted levels could be better than the one that is found.
+//' Only the levels that occur in a node take part, and a
 //' level that does not occur goes to the right child. A factor marked
 //' monotone is split along the order of its levels.
 //'

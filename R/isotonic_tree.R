@@ -55,8 +55,10 @@
 #'
 #' A split on a plain factor sends a subset of its levels to the left child,
 #' and the best subset is searched exactly. With two classes, and in a
-#' regression tree, that takes one pass over the levels. With more classes
-#' every subset of the levels that
+#' regression tree, that takes one pass over the levels, sorted by their share
+#' of the first class or their mean response. When the minimum leaf size rules
+#' out the best split of that pass, the best split that is left may be missed.
+#' With more classes every subset of the levels that
 #' occur in a node is tried, \eqn{2^{m-1} - 1} for \eqn{m} levels, so the time
 #' doubles with every level. A factor with more than 20 levels can make growing
 #' the tree slow, and a hint says so before the tree is grown. Converting
