@@ -24,7 +24,7 @@
 // Rcpp::Function with the pairs as a matrix counted from 1, and its result is
 // checked before it is used.
 //
-// relabelLeaves() reads the leaves, their class counts and the order on them
+// relabelLabels() reads the leaves, their class counts and the order on them
 // from the tree object of the R side and calls monotoneLabels(). It is called
 // from relabel() in R, which keeps the labels from growing next to the new
 // ones. The rounds of ICT in ict.cpp call monotoneLabels() directly.
@@ -275,7 +275,7 @@ std::vector<std::vector<double>> leafMonotoneQuantiles(
   return fitted;
 }
 // [[Rcpp::export]]
-Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver) {
+Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree, const Rcpp::RObject &solver) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];

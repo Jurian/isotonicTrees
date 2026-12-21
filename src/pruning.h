@@ -3,7 +3,7 @@
 // Cost-complexity pruning of a grown tree (Breiman et al., 1984), with the
 // absolute error as risk, as the ICT paper uses it (section 4.4).
 // pruningSequence() works on the tree object of the R side, like
-// relabelLeaves() in relabel.h, and returns the sequence in compact form: the
+// relabelLabels() in relabel.h, and returns the sequence in compact form: the
 // complexity at which every internal node is pruned, and one row per tree of
 // the sequence. pruneTree() in R cuts the tree back from that.
 // pruningSequenceRegression() does the same for a regression tree, with the

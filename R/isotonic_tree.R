@@ -544,7 +544,7 @@ ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
     }
   } else {
     nodes <- withGrownLabel(tree$nodes)
-    result <- ictRounds(tree, if (is.function(solver)) solver else NULL, method == "direct")
+    result <- ictRoundsClassification(tree, if (is.function(solver)) solver else NULL, method == "direct")
     nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
   }
 
@@ -739,7 +739,7 @@ relabel <- function(tree, solver = "maxflow") {
     } else if (regression) {
       nodes$value <- relabelValues(tree, if (is.function(solver)) solver else NULL)
     } else {
-      codes <- relabelLeaves(tree, if (is.function(solver)) solver else NULL)
+      codes <- relabelLabels(tree, if (is.function(solver)) solver else NULL)
       nodes$label <- factor(tree$classes[codes], levels = tree$classes)
     }
   }

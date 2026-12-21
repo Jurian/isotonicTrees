@@ -115,8 +115,8 @@ growOnRows <- function(X, y, rows, monotoneCols, minLeafSize) {
     .Call(`_isotonicTrees_growOnRows`, X, y, rows, monotoneCols, minLeafSize)
 }
 
-ictRounds <- function(tree, solver, direct) {
-    .Call(`_isotonicTrees_ictRounds`, tree, solver, direct)
+ictRoundsClassification <- function(tree, solver, direct) {
+    .Call(`_isotonicTrees_ictRoundsClassification`, tree, solver, direct)
 }
 
 ictRoundsRegression <- function(tree, solver) {
@@ -349,8 +349,8 @@ regressionTree <- function(X, y, monotoneCols, minLeafSize, verbose = FALSE, max
     .Call(`_isotonicTrees_regressionTree`, X, y, monotoneCols, minLeafSize, verbose, maxDepth, minImprovement, quantiles, criterion)
 }
 
-relabelLeaves <- function(tree, solver) {
-    .Call(`_isotonicTrees_relabelLeaves`, tree, solver)
+relabelLabels <- function(tree, solver) {
+    .Call(`_isotonicTrees_relabelLabels`, tree, solver)
 }
 
 relabelValues <- function(tree, solver) {

@@ -24,7 +24,7 @@
 // how a merged parent is labelled. ictLabels() supplies them for class labels,
 // with monotoneLabels() from relabel.h and the smallest median of the class
 // counts. ictValues() supplies them for fitted values, with
-// monotoneValues(). ictRounds() and ictRoundsRegression() read the tree
+// monotoneValues(). ictRoundsClassification() and ictRoundsRegression() read the tree
 // object, call them and describe the result for the R side.
 //
 // The label of a merged parent decides how many rounds there are. In the
@@ -32,7 +32,7 @@
 // which can violate the order again, so that a further round follows. In the
 // direct version the parent keeps the label that its two children share. The
 // pruned tree then predicts what the relabelled tree predicted, so it is
-// monotone and one round is enough. ictRounds() offers both, and
+// monotone and one round is enough. ictRoundsClassification() offers both, and
 // ictRoundsRegression() always works directly: for the squared error the
 // relabelling is unique, and both versions end with the same tree unless a
 // mean of a merged parent happens to equal the value of its sibling.
@@ -379,7 +379,7 @@ std::vector<std::vector<double>> ictQuantiles(
 }
 
 // [[Rcpp::export]]
-Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
+Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];

@@ -2,12 +2,21 @@
 //
 // The ICT algorithm (Algorithm 1 of the ICT paper): relabel the leaves of a
 // tree, prune sibling leaves that end up with the same label, and repeat
-// until the tree is monotone. ictRounds() works on the tree object of the R
-// side, like relabelLeaves() in relabel.h, and uses monotoneLabels() from
-// there for the relabelling. It also offers a direct version that needs one
-// round. ictRoundsRegression() runs the direct version on a regression tree,
-// with fitted values in the place of labels. ictLabels() and ictValues() run
-// the same rounds on an IctState that the caller built, which the
+// until the tree is monotone. ICT stands for isotonic classification tree.
+// The algorithm here serves every tree type: classification trees, regression
+// trees for the mean and regression trees for quantiles.
+//
+// It is the top one of three layers. The solvers of isotonic_regression.h and
+// isotonic_quantiles.h fit values under a partial order and know nothing about
+// trees. relabel.h uses them to give the leaves of a tree monotone labels,
+// means or quantiles. This file adds the pruning of sibling leaves and the
+// rounds.
+//
+// ictRoundsClassification() and ictRoundsRegression() work on the tree object
+// of the R side. The first offers the algorithm as published and a direct
+// version that needs one round. The second always runs the direct version, on
+// fitted values or on quantiles. ictLabels(), ictValues() and ictQuantiles()
+// run the same rounds on an IctState that the caller built, which the
 // cross-validation of cross_validation.h uses for every pruned tree of a
 // fold. The implementation is in ict.cpp.
 
@@ -93,7 +102,7 @@ std::vector<int> currentLeaves(const IctState &state);
 /**
  * @brief Run the rounds of ICT on the state of a classification tree.
  *
- * The rounds that ictRounds() describes, on a state that the caller built.
+ * The rounds that ictRoundsClassification() describes, on a state that the caller built.
  * The state is updated: after the call it tells which nodes are part of the
  * tree, which are leaves, and the order on those leaves.
  *
@@ -212,12 +221,12 @@ std::vector<std::vector<double>> ictQuantiles(
  *   order on the leaves, `rounds`, the number of relabelling rounds, and
  *   `merged`, the number of pruned nodes.
  */
-Rcpp::List ictRounds(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct);
+Rcpp::List ictRoundsClassification(const Rcpp::List &tree, const Rcpp::RObject &solver, const bool direct);
 
 /**
  * @brief Run the ICT algorithm on a regression tree.
  *
- * The same rounds as the direct version of ictRounds(), with the fitted values of
+ * The same rounds as the direct version of ictRoundsClassification(), with the fitted values of
  * the leaves in the place of the labels. While the tree violates
  * monotonicity, the leaves are relabelled with monotoneValues(), which starts
  * from the mean of every current leaf. Then every internal node whose two

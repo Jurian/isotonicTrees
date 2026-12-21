@@ -120,7 +120,7 @@ public:
    * @param solver `NULL` for the built-in solver, or an R function with the
    *   signature of isotonicRegression().
    * @param direct The version of ICT for a classification tree, as in
-   *   ictRounds(). Not used for a regression tree.
+   *   ictRoundsClassification(). Not used for a regression tree.
    */
   SequenceTree(
     const Rcpp::List &tree,
@@ -412,7 +412,7 @@ private:
  * @param solver `NULL` for the built-in solver, or an R function with the
  *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
- *   ictRounds(). Not used for a regression tree.
+ *   ictRoundsClassification(). Not used for a regression tree.
  * @param maxDepth The largest depth of a node of the trees, with the root at
  *   depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the
@@ -549,7 +549,7 @@ Rcpp::NumericMatrix leftOutValues(
  * @param solver `NULL` for the built-in solver, or an R function with the
  *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
- *   ictRounds(). Not used for a regression tree.
+ *   ictRoundsClassification(). Not used for a regression tree.
  * @return A list with, per step, `leaves`, the number of leaves of the
  *   monotone tree, and `error`, its error on the training data.
  */
@@ -593,7 +593,7 @@ Rcpp::List sequenceTable(
  * @param solver `NULL` for the built-in solver, or an R function with the
  *   signature of isotonicRegression().
  * @param direct The version of ICT for a classification tree, as in
- *   ictRounds(). Not used for a regression tree.
+ *   ictRoundsClassification(). Not used for a regression tree.
  * @return A matrix with one row per left-out row and one column per
  *   complexity in `at`, holding the errors.
  */

@@ -3,7 +3,7 @@
 // Relabelling of the leaves of a finished tree, so that the tree becomes
 // monotone (section 4.2 of the ICT paper). monotoneLabels() holds the method
 // itself, on plain vectors, so that the rounds of ICT in ict.h can use it as well.
-// relabelLeaves() applies it to the tree object of the R side, like
+// relabelLabels() applies it to the tree object of the R side, like
 // predictLeaves() in prediction.h, so it needs no Tree or Node objects. The
 // isotonic regression is computed by the solver of isotonic_regression.h, or
 // by a solver written in R that the user supplies. The implementation is in
@@ -232,7 +232,7 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree, const Rcpp::RObject &s
  * @return The label of every node as a class code counted from 1, in the
  *   order of the node table.
  */
-Rcpp::IntegerVector relabelLeaves(const Rcpp::List &tree, const Rcpp::RObject &solver);
+Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree, const Rcpp::RObject &solver);
 
 /**
  * @brief Compute the monotone quantiles of the leaves of a regression tree for quantiles.
