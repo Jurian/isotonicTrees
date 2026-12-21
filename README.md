@@ -109,10 +109,10 @@ own: `classificationTree()` and `regressionTree()` grow a tree,
 `pruneSequence()` and `pruneTree()`
 give its cost-complexity pruning sequence and the trees in it, `selectTree()`
 selects one by cross-validation, `relabel()` relabels the leaves of a tree,
-and `ict()` relabels and prunes them. The arguments `quantiles`, `prune` and
-`ict` of `isotonicTree()` take a plain value for the common case and the
-result of `quantileOptions()`, `pruneOptions()` or `ictOptions()` for the
-further choices, such as the number of parts of the cross-validation in
+and `ict()` relabels and prunes them. The arguments `quantiles` and `prune`
+of `isotonicTree()` take a plain value for the common case and the result of
+`quantileOptions()` or `pruneOptions()` for the further choices, such as the
+number of parts of the cross-validation in
 `prune = pruneOptions(folds = 5)`. A tree can also be selected on a
 separate validation set, as in the paper, by predicting that set with the
 ICT version of every tree of the sequence.
