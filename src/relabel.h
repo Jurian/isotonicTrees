@@ -47,10 +47,11 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  * For a class threshold i the cumulative share F_i of a leaf is replaced by
  * its antitonic regression over the order on the leaves, as monotoneLabels()
  * describes. This function gives the leaves for which that adjusted share is
- * at least 0.5, with one maximum flow per threshold
- * (isotonicLevelSet() of isotonic_regression.h), and does not compute the
- * adjusted shares. A leaf gets the first class at whose threshold it is
- * found, and the last class when it is found at none.
+ * at least 0.5. The built-in solver finds them with one maximum flow per
+ * threshold (isotonicLevelSet() of isotonic_regression.h) and does not compute
+ * the adjusted shares. A solver written in R computes the shares. A leaf gets
+ * the first class at whose threshold it is found, and the last class when it
+ * is found at none, see firstReached().
  *
  * @param counts The class counts of every leaf: counts[l][c] is the number of
  *   observations of class c + 1 in leaf l. Every leaf must hold at least one
@@ -59,14 +60,39 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  *   counted from 0, in which leaf a precedes leaf b.
  * @param needed Per class threshold, of which there is one less than there
  *   are classes, whether it is to be computed.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
  * @return Per class threshold, for every leaf whether its adjusted share
  *   reaches one half. A threshold that was not needed has an empty vector.
  */
 std::vector<std::vector<bool>> monotoneThresholds(
     const std::vector<std::vector<double>> &counts,
     const std::vector<std::pair<size_t, size_t>> &order,
-    const std::vector<bool> &needed);
+    const std::vector<bool> &needed,
+    const Rcpp::RObject &solver);
 
+/**
+ * @brief The label of a leaf: the first class at whose threshold its adjusted share reaches one half.
+ *
+ * @param reaches Per class threshold, for every leaf whether its adjusted share reaches one half.
+ * @param leaf The position of the leaf in those vectors.
+ * @return The class, counted from 1. The last class when the share reaches one half at no threshold.
+ */
+template <typename Marks>
+int firstReached(const std::vector<Marks> &reaches, const size_t leaf) {
+  size_t c = 0;
+  while (c < reaches.size() && !reaches[c][leaf]) c++;
+  return static_cast<int>(c + 1);
+}
+
+/**
+ * @brief The class counts of some leaves, as monotoneLabels() and monotoneThresholds() need them.
+ *
+ * @param counts One vector per class, with the count of that class in every node.
+ * @param rows The rows of the leaves in the node table.
+ * @return Per leaf, in the order of `rows`, the count of every class.
+ */
+std::vector<std::vector<double>> leafClassCounts(const std::vector<Rcpp::NumericVector> &counts, const std::vector<int> &rows);
 /**
  * @brief Compute the monotone labels of a set of leaves.
  *
@@ -142,6 +168,40 @@ std::vector<double> monotoneValues(
     const std::vector<double> &weights,
     const std::vector<std::pair<size_t, size_t>> &order,
     const Rcpp::RObject &solver);
+
+/**
+ * @brief Compute the monotone fitted values of some leaves of a node table with monotoneValues().
+ *
+ * @param mean The mean of the observations of every node.
+ * @param size The number of observations of every node.
+ * @param rows The rows of the leaves in the node table.
+ * @param order The order on those leaves, as pairs of positions in `rows`.
+ * @param solver `NULL` for the built-in solver, or an R function with the
+ *   signature of isotonicRegression().
+ * @return The monotone fitted value of every leaf, in the order of `rows`.
+ */
+std::vector<double> leafMonotoneValues(
+    const Rcpp::NumericVector &mean,
+    const Rcpp::NumericVector &size,
+    const std::vector<int> &rows,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const Rcpp::RObject &solver);
+
+/**
+ * @brief Compute the monotone quantiles of some leaves of a node table with solveIsotonicQuantiles().
+ *
+ * @param observations The responses of the leaf in every row, in increasing
+ *   order. They are lent to the solver and are unchanged afterwards.
+ * @param rows The rows of the leaves in the node table.
+ * @param order The order on those leaves, as pairs of positions in `rows`.
+ * @param percents The levels in hundredths, which are fitted one by one.
+ * @return Per level the monotone quantile of every leaf, in the order of `rows`.
+ */
+std::vector<std::vector<double>> leafMonotoneQuantiles(
+    std::vector<std::vector<double>> &observations,
+    const std::vector<int> &rows,
+    const std::vector<std::pair<size_t, size_t>> &order,
+    const std::vector<int> &percents);
 
 /**
  * @brief Compute the monotone fitted values of the leaves of a regression tree.

@@ -372,15 +372,6 @@ private:
       const std::vector<double> &earlier,
       const std::function<double(int)> &own,
       const std::function<std::vector<double>(const std::vector<int>&, const std::vector<std::pair<int, int>>&)> &solve) const;
-
-  /**
-   * @brief Compute the isotonic regression of the means of some leaves.
-   *
-   * @param rows The rows of the leaves, in increasing order.
-   * @param pairs The order on those leaves, as pairs of rows.
-   * @return The fitted value of every leaf, in the order of `rows`.
-   */
-  std::vector<double> fitRows(const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) const;
 };
 
 /**

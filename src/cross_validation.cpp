@@ -46,7 +46,6 @@
 #include "prediction.h"
 #include "pruning.h"
 #include "relabel.h"
-#include "isotonic_quantiles.h"
 #include "quantile_tree.h"
 
 SequenceTree::SequenceTree(
@@ -255,21 +254,6 @@ double SequenceTree::pinballOf(const double response, const int leaf, const doub
   return loss / static_cast<double>(this->percents.size());
 }
 
-std::vector<double> SequenceTree::fitRows(
-    const std::vector<int> &rows,
-    const std::vector<std::pair<int, int>> &pairs) const {
-
-  // The leaves and the pairs reach the solver as the rounds of ICT pass them:
-  // the leaves in the sequence of the node table, the pairs sorted
-  std::vector<double> leafMeans(rows.size()), leafSizes(rows.size());
-  for (size_t l = 0; l < rows.size(); l++) {
-    leafMeans[l] = this->mean[rows[l]];
-    leafSizes[l] = this->size[rows[l]];
-  }
-
-  return monotoneValues(leafMeans, leafSizes, LeafPositions(rows, this->nNodes).pairsOf(pairs), this->solver);
-}
-
 void SequenceTree::updateFit(const IctState &state, const bool incremental) {
 
   std::vector<int> leaves;
@@ -280,7 +264,9 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
   std::vector<double> newFit = this->carryFit(
     state, leaves, incremental, this->fit,
     [this](const int k) { return static_cast<double>(this->mean[k]); },
-    [this](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) { return this->fitRows(rows, pairs); });
+    [this](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
+      return leafMonotoneValues(this->mean, this->size, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs), this->solver);
+    });
 
   this->fit.swap(newFit);
   this->fitLeaves.swap(leaves);
@@ -302,17 +288,7 @@ void SequenceTree::updateQuantileFit(const IctState &state, const bool increment
       state, leaves, incremental, this->quantileFit[j],
       [this, j](const int k) { return this->grownQuantiles[j][k]; },
       [this, percent, &observations](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
-        // The responses are lent to the solver and taken back
-        std::vector<std::vector<double>> groups(rows.size());
-        for (size_t l = 0; l < rows.size(); l++) {
-          groups[l].swap(observations[rows[l]]);
-        }
-        const std::vector<double> solved =
-          solveIsotonicQuantiles(groups, LeafPositions(rows, this->nNodes).pairsOf(pairs), percent);
-        for (size_t l = 0; l < rows.size(); l++) {
-          groups[l].swap(observations[rows[l]]);
-        }
-        return solved;
+        return leafMonotoneQuantiles(observations, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs), {percent})[0];
       });
     this->quantileFit[j].swap(newFit);
   }
@@ -470,15 +446,8 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
 
   if (any) {
     // The leaves and the pairs reach the solver as the rounds of ICT pass them
-    std::vector<std::vector<double>> leafCounts(leaves.size(), std::vector<double>(nClasses, 0.0));
-    for (size_t l = 0; l < leaves.size(); l++) {
-      for (size_t c = 0; c < nClasses; c++) {
-        leafCounts[l][c] = this->counts[c][leaves[l]];
-      }
-    }
-
-    const std::vector<std::vector<bool>> computed =
-      monotoneThresholds(leafCounts, LeafPositions(leaves, this->nNodes).pairsOf(state.pairs), needed);
+    const std::vector<std::vector<bool>> computed = monotoneThresholds(
+      leafClassCounts(this->counts, leaves), LeafPositions(leaves, this->nNodes).pairsOf(state.pairs), needed, R_NilValue);
     for (size_t c = 0; c < nThresholds; c++) {
       if (!needed[c]) continue;
       for (size_t l = 0; l < leaves.size(); l++) {
@@ -490,13 +459,7 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   // A leaf gets the first class at whose threshold its share reaches one half
   std::vector<int> newLabel(this->nNodes, 0);
   for (const int k : leaves) {
-    newLabel[k] = static_cast<int>(nClasses);
-    for (size_t c = 0; c < nThresholds; c++) {
-      if (newReach[c][k]) {
-        newLabel[k] = static_cast<int>(c + 1);
-        break;
-      }
-    }
+    newLabel[k] = firstReached(newReach, k);
   }
 
   this->reach.swap(newReach);

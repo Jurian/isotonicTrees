@@ -47,7 +47,6 @@
 #include "ict.h"
 #include "node_table.h"
 #include "relabel.h"
-#include "isotonic_quantiles.h"
 #include "quantile_tree.h"
 
 IctState readState(const Rcpp::List &tree) {
@@ -217,17 +216,7 @@ std::vector<int> ictLabels(
     const bool direct,
     const std::vector<int>* relabelled) {
 
-  const size_t nClasses = counts.size();
   std::vector<int> labelOf(label);
-
-  // The class counts of the node in a row
-  auto ownCounts = [&](const int k) {
-    std::vector<double> own(nClasses, 0.0);
-    for (size_t c = 0; c < nClasses; c++) {
-      own[c] = counts[c][k];
-    }
-    return own;
-  };
 
   runRounds(
     state,
@@ -241,12 +230,7 @@ std::vector<int> ictLabels(
         return;
       }
 
-      std::vector<std::vector<double>> leafCounts;
-      leafCounts.reserve(leafRows.size());
-      for (const int k : leafRows) {
-        leafCounts.push_back(ownCounts(k));
-      }
-      const std::vector<int> newLabels = monotoneLabels(leafCounts, leafPairs, solver);
+      const std::vector<int> newLabels = monotoneLabels(leafClassCounts(counts, leafRows), leafPairs, solver);
       for (size_t l = 0; l < leafRows.size(); l++) {
         labelOf[leafRows[l]] = newLabels[l];
       }
@@ -255,7 +239,7 @@ std::vector<int> ictLabels(
     [&](const int k) {
       // The direct version keeps the label that the two children share. The
       // tree then stays monotone, and this round is the last.
-      labelOf[k] = direct ? labelOf[state.leftRow[k]] : smallestMedian(ownCounts(k));
+      labelOf[k] = direct ? labelOf[state.leftRow[k]] : smallestMedian(leafClassCounts(counts, {k})[0]);
     }
   );
 
@@ -300,12 +284,7 @@ std::vector<double> ictValues(
         return;
       }
 
-      std::vector<double> leafMeans(leafRows.size()), leafSizes(leafRows.size());
-      for (size_t l = 0; l < leafRows.size(); l++) {
-        leafMeans[l] = mean[leafRows[l]];
-        leafSizes[l] = size[leafRows[l]];
-      }
-      const std::vector<double> newValues = monotoneValues(leafMeans, leafSizes, leafPairs, solver);
+      const std::vector<double> newValues = leafMonotoneValues(mean, size, leafRows, leafPairs, solver);
       for (size_t l = 0; l < leafRows.size(); l++) {
         valueOf[leafRows[l]] = newValues[l];
       }
@@ -361,19 +340,11 @@ std::vector<std::vector<double>> ictQuantiles(
         return;
       }
 
-      // The responses are lent to the solver and taken back
-      std::vector<std::vector<double>> groups(leafRows.size());
-      for (size_t l = 0; l < leafRows.size(); l++) {
-        groups[l].swap(observations[leafRows[l]]);
-      }
+      const std::vector<std::vector<double>> newValues = leafMonotoneQuantiles(observations, leafRows, leafPairs, percents);
       for (size_t j = 0; j < nLevels; j++) {
-        const std::vector<double> newValues = solveIsotonicQuantiles(groups, leafPairs, percents[j]);
         for (size_t l = 0; l < leafRows.size(); l++) {
-          valueOf[j][leafRows[l]] = newValues[l];
+          valueOf[j][leafRows[l]] = newValues[j][l];
         }
-      }
-      for (size_t l = 0; l < leafRows.size(); l++) {
-        groups[l].swap(observations[leafRows[l]]);
       }
     },
     [&](const int l, const int r) {
