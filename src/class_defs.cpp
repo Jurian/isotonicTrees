@@ -14,6 +14,8 @@
 //
 // Env is a class template, so its constructor is defined in class_defs.h.
 
+#include <cmath>
+#include <limits>
 #include "class_defs.h"
 
 FeatureSpace::FeatureSpace() : isInfLeft(true), isInfRight(true), min(0), max(0) {}
@@ -82,6 +84,27 @@ std::vector<size_t> SortedColumns::sort_index(const Rcpp::IntegerVector &x) {
 
 // The Env constructor is defined in class_defs.h, since Env is a template.
 
+double splitValueBetween(const double lower, const double upper) {
+
+  auto separates = [&](const double value) { return lower < value && value <= upper; };
+
+  double middle = (lower + upper) / 2;
+  if (std::isfinite(middle) && separates(middle)) return middle;
+
+  // The sum of two very large values overflows, that of their halves does not
+  middle = lower / 2 + upper / 2;
+  if (std::isfinite(middle) && separates(middle)) return middle;
+
+  // An infinite value on one side or on both. A finite split value leaves room
+  // for the infinite value in the region above it.
+  if (separates(0.0) && std::isinf(lower) && std::isinf(upper)) return 0.0;
+  const double largest = std::numeric_limits<double>::max();
+  if (std::isinf(upper) && separates(largest)) return largest;
+
+  // No number lies between the two values, or the lower one is infinite
+  return upper;
+}
+
 // Definition of SplitPoint constructor with type
 SplitPoint::SplitPoint(Type type) : cost(0), splitValue(0), colIndex(0), leftSize(0), rightSize(0), type(type) {}
 
@@ -98,7 +121,7 @@ void SplitPoint::setSplit(double cost, std::vector<size_t> factorValues, std::ve
 // Definition of SplitPoint::setSplit with split values
 void SplitPoint::setSplit(double cost, double leftValue, double rightValue, std::vector<size_t> bucket1, std::vector<size_t> bucket2) {
   this->cost = cost;
-  this->splitValue = (leftValue + rightValue) / 2;
+  this->splitValue = splitValueBetween(leftValue, rightValue);
   this->leftSize = bucket1.size();
   this->rightSize = bucket2.size();
   this->bucket1 = std::move(bucket1);

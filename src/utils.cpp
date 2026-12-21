@@ -14,6 +14,8 @@
 
 #include <climits>
 #include <cmath>
+#include <set>
+#include <string>
 #include "utils.h"
 
 void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames) {
@@ -203,6 +205,15 @@ void checkFeatures(const Rcpp::DataFrame &X) {
   const R_xlen_t nFeatures = X.ncol();
   if (nFeatures == 0) return;
   const Rcpp::CharacterVector colNames = X.names();
+
+  // The node table and the prediction find a feature by its name
+  std::set<std::string> seen;
+  for (R_xlen_t i = 0; i < nFeatures; i++) {
+    const std::string name = Rcpp::as<std::string>(colNames[i]);
+    if (!seen.insert(name).second) {
+      Rcpp::stop("Every feature needs a name of its own, but '" + name + "' occurs more than once.");
+    }
+  }
 
   for (R_xlen_t i = 0; i < nFeatures; i++) {
     const SEXP column = X[i];

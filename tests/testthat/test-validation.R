@@ -58,6 +58,13 @@ test_that("a feature of an unsupported type is refused", {
   expect_s3_class(classificationTree(valid.X, valid.y, c(TRUE, TRUE), 5), "isotonicTree")
 })
 
+test_that("two features with the same name are refused", {
+  X <- valid.X
+  names(X) <- c("u", "u")
+  expect_error(classificationTree(X, valid.y, c(TRUE, TRUE), 5), "'u' occurs more than once")
+  expect_error(isotonicTree(X, valid.y, prune = "none"), "'u' occurs more than once")
+})
+
 test_that("the class labels must be a factor with one label per row", {
   expect_error(classificationTree(valid.X, as.character(valid.y), c(TRUE, TRUE), 5), "y must be a factor")
   expect_error(classificationTree(valid.X, as.integer(valid.y), c(TRUE, TRUE), 5), "y must be a factor")

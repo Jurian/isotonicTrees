@@ -51,6 +51,34 @@ test_that("print() summarises the tree", {
   expect_output(print(rooms.tree), "Violating leaf pairs")
 })
 
+test_that("the split value separates every two values", {
+  eps <- .Machine$double.eps
+  largest <- .Machine$double.xmax
+  cases <- list(
+    ordinary = c(1, 2), neighbours = c(1, 1 + eps), nextNeighbours = c(1 + eps, 1 + 2 * eps), tiny = c(0, 5e-324),
+    large = c(1e308, 1.7e308), negative = c(-1.7e308, -1e308), widest = c(-largest, largest),
+    lowInfinite = c(-Inf, 1), highInfinite = c(1, Inf), bothInfinite = c(-Inf, Inf), top = c(largest, Inf), bottom = c(-Inf, -largest)
+  )
+  response <- rep(c(0, 1), each = 10)
+  for (case in names(cases)) {
+    X <- data.frame(x = rep(cases[[case]], each = 10))
+    tree <- regressionTree(X, response, TRUE, 5)
+    expect_identical(predict(tree, X), response, info = case)
+    expect_false(is.nan(tree$nodes$splitValue[1]), info = case)
+  }
+  expect_identical(regressionTree(data.frame(x = rep(1:2, each = 10)), response, TRUE, 5)$nodes$splitValue[1], 1.5)
+})
+
+test_that("leaves that hold an infinite value keep their place in the order", {
+  # Both features matter, and one of them is infinite in half of the rows
+  X <- expand.grid(x = c(1, Inf), z = 1:2, copy = 1:10)[, 1:2]
+  tree <- regressionTree(X, ifelse(is.infinite(X$x), 10, 0) - X$z, c(TRUE, TRUE), 5)
+  expect_equal(sum(tree$nodes$leaf), 4)
+  expect_equal(nrow(monotoneViolations(tree)), 2)
+  expect_equal(nrow(monotoneViolations(ict(tree))), 0)
+  expect_true(all(diff(predict(ict(tree), data.frame(x = Inf, z = 1:2))) >= 0))
+})
+
 # A tree grown on some of the rows of the data must be the tree grown on a
 # data frame that holds only those rows. The features are rounded, so that
 # many rows share a value.

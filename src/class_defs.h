@@ -386,6 +386,22 @@ public:
 };
 
 /**
+ * @brief The value at which two neighbouring values of an ordered column are split.
+ *
+ * A row goes to the first child when its value lies strictly below the split
+ * value (goesLeft() of prediction.h), so the result always lies above `lower`
+ * and is at most `upper`. It is the middle of the two values when a finite
+ * number can be found there. Two values without a number between them are
+ * split at the upper one. An infinite value is separated from its neighbour
+ * by a finite number where there is one.
+ *
+ * @param lower The largest value of the first child.
+ * @param upper The smallest value of the second child, larger than `lower`.
+ * @return The split value.
+ */
+double splitValueBetween(const double lower, const double upper);
+
+/**
  * @brief Represents a potential split point in a decision tree.
  *
  * The SplitPoint class holds the details of a split point in a decision tree,
@@ -501,8 +517,9 @@ public:
   /**
    * @brief Sets the split parameters for numerical data.
    *
-   * This function configures the split by setting the cost, the split value,
-   * and the indices of the data points in the left and right child nodes.
+   * This function configures the split by setting the cost, the split value
+   * that splitValueBetween() gives, and the indices of the data points in the
+   * left and right child nodes.
    *
    * @param cost The cost associated with this split.
    * @param leftValue The value at the left boundary of the split.

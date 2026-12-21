@@ -106,7 +106,8 @@ std::string affectedRows(const R_xlen_t affected, const R_xlen_t nRows, const bo
 /**
  * @brief Stop with a clear message when the features cannot be used to grow a tree.
  *
- * Every column must be a numeric, integer or logical vector or a factor, and
+ * Every column must have a name of its own. It
+ * must be a numeric, integer or logical vector or a factor, and
  * must be free of missing values. A column of another class, such as a date,
  * is refused, since the tree would treat it as a plain number while new data
  * of that class could not be predicted. The level codes of a factor must lie
