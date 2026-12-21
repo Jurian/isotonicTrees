@@ -192,7 +192,6 @@
 #'
 #' Such a tree keeps the responses of the training data, since a quantile
 #' cannot be updated from sums, so the object grows with the number of rows.
-#' The quantiles are computed by the built-in solver.
 #'
 #' @references
 #' Henzi, A., Ziegel, J. F. and Gneiting, T. (2021). Isotonic distributional
@@ -248,9 +247,8 @@
 #'   parts and the selection rule of the cross-validation as well. When the
 #'   data has fewer rows than parts, one part per row is used and a hint says
 #'   so.
-#' @param ict How the tree is made monotone: `"direct"` or `"original"` for
-#'   the `method` of [ict()], or the result of [ictOptions()], which takes the
-#'   solver of the isotonic regression as well.
+#' @param ict How the tree is made monotone: `"direct"` or `"original"`, the
+#'   `method` of [ict()].
 #' @param ... Not used.
 #' @inheritParams relabel
 #' @return An object of class `isotonicTree`, as described for
@@ -306,7 +304,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
   type <- responseType(y, stated)
   quantiles <- asQuantileOptions(quantiles)
   prune <- asPruneOptions(prune)
-  ict <- asIctOptions(ict)
+  checkIctMethod(ict)
   levels <- quantiles$levels
   monotoneCols <- monotoneColumns(x, monotone)
   rows <- nrow(x)
@@ -314,9 +312,6 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
     if (type != "regression") {
       stop("quantiles needs a numeric response: a classification tree already predicts the median class.",
            call. = FALSE)
-    }
-    if (is.function(ict$solver)) {
-      stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".", call. = FALSE)
     }
   }
 
@@ -343,7 +338,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
 
   # Cross-validation needs at least two rows and at most one part per row
   if (prune$method == "none" || rows < 2) {
-    return(ictWith(grown, ict$solver, ict$method))
+    return(ictWith(grown, ict))
   }
   if (prune$folds > rows) prune$folds <- rows
   selectTree(pruneSequence(grown), x, y, prune = prune, ict = ict, calibrate = if (is.null(quantiles)) "none" else quantiles$calibrate)
@@ -495,8 +490,7 @@ formulaResponse <- function(formula, data) {
 #' has the lowest squared error on the training data of all monotone
 #' relabellings of the tree. Two values count as
 #' the same when they differ by at most one millionth of the range of the leaf
-#' means, so that a solver with that accuracy gives the same tree as the exact
-#' one.
+#' means.
 #'
 #' @inheritParams relabel
 #' @param method How a pruned node of a classification tree is labelled:
@@ -508,8 +502,8 @@ formulaResponse <- function(formula, data) {
 #'   labels, the column `grownLabel` the labels from growing. For a regression
 #'   tree the columns are `value` and `grownValue`. A node that
 #'   became a leaf has no split any more. `leafOrder` holds the pairs that the
-#'   tree keeps of the order on the remaining leaves (see [leafOrder()]). The element `control` records `relabelled = TRUE`, the
-#'   solver, and `ict`, a list with the number of relabelling `rounds`, the
+#'   tree keeps of the order on the remaining leaves (see [leafOrder()]). The element `control` records `relabelled = TRUE`
+#'   and `ict`, a list with the number of relabelling `rounds`, the
 #'   number of pruned nodes, `merged`, and the `method`.
 #' @examples
 #' # Noisy labels that increase with a and b on average
@@ -523,9 +517,8 @@ formulaResponse <- function(formula, data) {
 #' pruned
 #' monotoneViolations(pruned)
 #' @export
-ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
+ict <- function(tree, method = c("direct", "original")) {
   checkTree(tree)
-  checkSolver(solver)
   stated <- !missing(method)
   method <- match.arg(method)
 
@@ -535,7 +528,7 @@ ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
                        "used. The method can be chosen for a classification tree."))
     }
     nodes <- withGrownLabel(tree$nodes, "value", "grownValue")
-    result <- ictRoundsRegression(tree, if (is.function(solver)) solver else NULL)
+    result <- ictRoundsRegression(tree, NULL)
     nodes$value <- result$value
     # A tree for quantiles has a column per level, kept like the value
     for (column in quantileColumns(tree)) {
@@ -544,7 +537,7 @@ ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
     }
   } else {
     nodes <- withGrownLabel(tree$nodes)
-    result <- ictRoundsClassification(tree, if (is.function(solver)) solver else NULL, method == "direct")
+    result <- ictRoundsClassification(tree, NULL, method == "direct")
     nodes$label <- factor(tree$classes[result$label], levels = tree$classes)
   }
 
@@ -555,7 +548,6 @@ ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
   tree$nodes <- nodes
   tree$leafOrder <- data.frame(lower = result$lower, upper = result$upper)
   tree$control$relabelled <- TRUE
-  tree$control$solver <- if (is.function(solver)) "custom" else solver
   tree$control$ict <- list(rounds = result$rounds, merged = result$merged,
                            method = if (treeType(tree) == "regression") "direct" else method)
   tree
@@ -563,11 +555,11 @@ ict <- function(tree, solver = "maxflow", method = c("direct", "original")) {
 
 # Runs ict() with the method that a caller chose for classification trees. A
 # regression tree has a single method, so the choice is left out for it.
-ictWith <- function(tree, solver, ictMethod) {
+ictWith <- function(tree, ictMethod) {
   if (treeType(tree) == "regression") {
-    return(ict(tree, solver = solver))
+    return(ict(tree))
   }
-  ict(tree, solver = solver, method = ictMethod)
+  ict(tree, method = ictMethod)
 }
 
 # Turns the rows of a node table marked by becomesLeaf into leaves: they lose
@@ -597,15 +589,6 @@ withGrownLabel <- function(nodes, column = "label", grown = "grownLabel") {
   at <- match(column, names(nodes))
   others <- setdiff(names(nodes), c(names(nodes)[seq_len(at)], grown))
   nodes[c(names(nodes)[seq_len(at)], grown, others)]
-}
-
-# Stops unless solver names a built-in solver or is a function.
-checkSolver <- function(solver) {
-  if (!is.function(solver) && !identical(solver, "maxflow")) {
-    stop("solver must be \"maxflow\" or a function with the arguments (values, weights, pairs) of ",
-         "isotonicRegression().", call. = FALSE)
-  }
-  invisible(solver)
 }
 
 # Turns the argument monotone of isotonicTree() into one logical value per
@@ -661,9 +644,7 @@ monotoneColumns <- function(X, monotone) {
 #' leaves (see [leafOrder()]), with the leaf sizes as weights. Every leaf is
 #' then allocated to the smallest median of its adjusted class distribution,
 #' the smallest class whose adjusted share reaches one half (equation 7 of the
-#' paper). The comparison allows a margin of `1 / (4n)` for `n` observations.
-#' No exact share lies within that margin below one half, so the labels are
-#' those of the paper, while rounding errors cannot move a share across. A
+#' paper). The comparison is made in whole numbers, so it is exact. A
 #' tree that is already monotone keeps its labels.
 #'
 #' The tree is not pruned. Two sibling leaves can therefore end up with the
@@ -674,32 +655,18 @@ monotoneColumns <- function(X, monotone) {
 #' the leaves, with the leaf sizes as weights. Among all sets of leaf values
 #' that respect the order, the result has the lowest squared error on the
 #' training data. Leaves that the regression pools get exactly the same value.
-#' The solver is called once. A solver that breaks the order by a rounding
-#' error is corrected by raising the later leaf of such a pair, and a larger
-#' break is an error.
 #'
-#' The antitonic regression is computed by the exact solver of
-#' [isotonicRegression()] unless another solver is given. A solver is a
-#' function with the arguments `values`, `weights` and `pairs` of
-#' [isotonicRegression()] that returns one fitted value per element. The
-#' examples of [isotonicRegression()] show one written in R. It is called
-#' once per class threshold, with
-#' `pairs` as a two-column matrix of element positions counted from 1. The
-#' pairs it receives are a part of the order on the leaves: a pair that
-#' follows from two other pairs, as the pair of leaves `a` and `c` follows
-#' from the pairs of `a` and `b` and of `b` and `c`, is left out. The
-#' regression has the same solution on the remaining pairs, and on a large
-#' tree they are a small fraction of all pairs. A
-#' solver that is accurate to within `1 / (4n)` gives the same labels as the
-#' exact one. A less accurate solver can give a different labelling.
-#'
-#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
-#' @param solver The isotonic regression solver: `"maxflow"` for the built-in
-#'   exact solver, or a function as described above.
+#' Both regressions are computed exactly, by the method of
+#' [isotonicRegression()]. They leave out the pairs of the order that follow
+#' from two other pairs, which does not change the solution. For a regression
+#' tree for quantiles every level is fitted in the same way, with the lowest
+#' pinball loss in the place of the lowest squared error.
+#'#' @param tree A tree returned by [classificationTree()] or [regressionTree()].
+
 #' @return The tree with the new labels of the leaves in the column `label` of
 #'   `nodes`. The column `grownLabel` holds the labels from growing. Internal
 #'   nodes keep their labels. The element `control` records
-#'   `relabelled = TRUE` and the solver: `"maxflow"` or `"custom"`.
+#'   `relabelled = TRUE`.
 #'
 #'   For a regression tree the columns are `value` and `grownValue`. The
 #'   column `sse` keeps the squared error of every node around its own mean,
@@ -715,9 +682,8 @@ monotoneColumns <- function(X, monotone) {
 #' leaves <- relabelled$nodes[relabelled$nodes$leaf, c("node", "grownLabel", "label")]
 #' leaves[leaves$grownLabel != leaves$label, ]
 #' @export
-relabel <- function(tree, solver = "maxflow") {
+relabel <- function(tree) {
   checkTree(tree)
-  checkSolver(solver)
   regression <- treeType(tree) == "regression"
   # The labels from growing are kept once, also when a tree is relabelled again
   nodes <- if (regression) withGrownLabel(tree$nodes, "value", "grownValue") else withGrownLabel(tree$nodes)
@@ -728,24 +694,20 @@ relabel <- function(tree, solver = "maxflow") {
 
   if (!isMonotone(tree)) {
     if (!is.null(tree$quantiles)) {
-      if (is.function(solver)) {
-        stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".", call. = FALSE)
-      }
       fitted <- relabelQuantiles(tree)
       for (column in names(fitted)) {
         nodes[[column]] <- fitted[[column]]
       }
       nodes$value <- fitted[[mainQuantileColumn(tree)]]
     } else if (regression) {
-      nodes$value <- relabelValues(tree, if (is.function(solver)) solver else NULL)
+      nodes$value <- relabelValues(tree, NULL)
     } else {
-      codes <- relabelLabels(tree, if (is.function(solver)) solver else NULL)
+      codes <- relabelLabels(tree, NULL)
       nodes$label <- factor(tree$classes[codes], levels = tree$classes)
     }
   }
 
   tree$nodes <- nodes
   tree$control$relabelled <- TRUE
-  tree$control$solver <- if (is.function(solver)) "custom" else solver
   tree
 }

@@ -28,7 +28,6 @@ test_that("the grown regression tree violates monotonicity and the relabelled tr
   expect_gt(nrow(monotoneViolations(iso.grown)), 10)
   expect_equal(nrow(monotoneViolations(iso.relabelled)), 0)
   expect_true(iso.relabelled$control$relabelled)
-  expect_identical(iso.relabelled$control$solver, "maxflow")
   expect_identical(iso.relabelled$type, "regression")
 })
 
@@ -65,28 +64,6 @@ test_that("no monotone set of leaf values has a lower squared error", {
   expect_lte(cost(values), cost(reference) * (1 + 1e-8))
   expect_equal(squaredError(iso.relabelled), sum(problem$leaves$sse) + cost(values))
   expect_gt(squaredError(iso.relabelled), squaredError(iso.grown))
-})
-
-test_that("a solver written in R gives a tree that is exactly monotone", {
-  skipWithout("quadprog")
-  calls <- 0
-  solver <- function(values, weights, pairs) {
-    calls <<- calls + 1
-    isotonicRegressionQP(values, weights, pairs)
-  }
-  custom <- relabel(iso.grown, solver = solver)
-  expect_equal(calls, 1)
-  expect_identical(custom$control$solver, "custom")
-  expect_equal(nrow(monotoneViolations(custom)), 0)
-  expect_equal(custom$nodes$value, iso.relabelled$nodes$value, tolerance = 1e-6)
-})
-
-test_that("a solver that breaks the order or returns the wrong shape is refused", {
-  expect_error(relabel(iso.grown, solver = function(values, weights, pairs) values), "break the order")
-  expect_error(relabel(iso.grown, solver = function(values, weights, pairs) values[-1]), "one value per leaf")
-  expect_error(relabel(iso.grown, solver = function(values, weights, pairs) rep(NA_real_, length(values))),
-               "missing or not finite")
-  expect_error(relabel(iso.grown, solver = "other"), "solver must be")
 })
 
 test_that("a monotone regression tree keeps its values", {

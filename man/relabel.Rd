@@ -4,19 +4,13 @@
 \alias{relabel}
 \title{Make a tree monotone by relabelling its leaves}
 \usage{
-relabel(tree, solver = "maxflow")
-}
-\arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
-
-\item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
-exact solver, or a function as described above.}
+relabel(tree)
 }
 \value{
 The tree with the new labels of the leaves in the column \code{label} of
 \code{nodes}. The column \code{grownLabel} holds the labels from growing. Internal
 nodes keep their labels. The element \code{control} records
-\code{relabelled = TRUE} and the solver: \code{"maxflow"} or \code{"custom"}.
+\code{relabelled = TRUE}.
 
 For a regression tree the columns are \code{value} and \code{grownValue}. The
 column \code{sse} keeps the squared error of every node around its own mean,
@@ -35,9 +29,7 @@ the threshold is adjusted by an antitonic regression over the order on the
 leaves (see \code{\link[=leafOrder]{leafOrder()}}), with the leaf sizes as weights. Every leaf is
 then allocated to the smallest median of its adjusted class distribution,
 the smallest class whose adjusted share reaches one half (equation 7 of the
-paper). The comparison allows a margin of \verb{1 / (4n)} for \code{n} observations.
-No exact share lies within that margin below one half, so the labels are
-those of the paper, while rounding errors cannot move a share across. A
+paper). The comparison is made in whole numbers, so it is exact. A
 tree that is already monotone keeps its labels.
 
 The tree is not pruned. Two sibling leaves can therefore end up with the
@@ -48,24 +40,13 @@ labels. They are replaced by their isotonic regression over the order on
 the leaves, with the leaf sizes as weights. Among all sets of leaf values
 that respect the order, the result has the lowest squared error on the
 training data. Leaves that the regression pools get exactly the same value.
-The solver is called once. A solver that breaks the order by a rounding
-error is corrected by raising the later leaf of such a pair, and a larger
-break is an error.
 
-The antitonic regression is computed by the exact solver of
-\code{\link[=isotonicRegression]{isotonicRegression()}} unless another solver is given. A solver is a
-function with the arguments \code{values}, \code{weights} and \code{pairs} of
-\code{\link[=isotonicRegression]{isotonicRegression()}} that returns one fitted value per element. The
-examples of \code{\link[=isotonicRegression]{isotonicRegression()}} show one written in R. It is called
-once per class threshold, with
-\code{pairs} as a two-column matrix of element positions counted from 1. The
-pairs it receives are a part of the order on the leaves: a pair that
-follows from two other pairs, as the pair of leaves \code{a} and \code{c} follows
-from the pairs of \code{a} and \code{b} and of \code{b} and \code{c}, is left out. The
-regression has the same solution on the remaining pairs, and on a large
-tree they are a small fraction of all pairs. A
-solver that is accurate to within \verb{1 / (4n)} gives the same labels as the
-exact one. A less accurate solver can give a different labelling.
+Both regressions are computed exactly, by the method of
+\code{\link[=isotonicRegression]{isotonicRegression()}}. They leave out the pairs of the order that follow
+from two other pairs, which does not change the solution. For a regression
+tree for quantiles every level is fitted in the same way, with the lowest
+pinball loss in the place of the lowest squared error.
+#' @param tree A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.
 }
 \examples{
 set.seed(1)

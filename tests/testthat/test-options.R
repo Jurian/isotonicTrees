@@ -18,11 +18,6 @@ test_that("the option objects hold what they were given and refuse what cannot b
   expect_error(pruneOptions(folds = 1), "folds must be")
   expect_error(pruneOptions(folds = 2.5), "folds must be")
   expect_error(pruneOptions(se = -1), "se must be")
-
-  expect_identical(unclass(ictOptions()), list(solver = "maxflow", method = "direct"))
-  expect_identical(ictOptions(method = "original")$method, "original")
-  expect_error(ictOptions(solver = 42), "solver must be")
-  expect_error(ictOptions(method = "other"), "should be one of")
 })
 
 test_that("isotonicTree() takes a plain value or the option object in the same argument", {
@@ -37,12 +32,12 @@ test_that("isotonicTree() takes a plain value or the option object in the same a
   set.seed(1); expect_identical(isotonicTree(X, y, quantiles = quantileOptions(levels)), plain)
   set.seed(1); expect_identical(isotonicTree(X, y, quantiles = levels, prune = "cv"), plain)
   set.seed(1); expect_identical(isotonicTree(X, y, quantiles = levels, prune = pruneOptions()), plain)
-  set.seed(1); expect_identical(isotonicTree(X, y, quantiles = levels, ict = ictOptions()), plain)
+  set.seed(1); expect_identical(isotonicTree(X, y, quantiles = levels, ict = "direct"), plain)
   expect_true(plain$control$prune$calibrated)
 
   expect_identical(isotonicTree(X, y, prune = pruneOptions("none")), isotonicTree(X, y, prune = "none"))
-  expect_identical(isotonicTree(X, classes, prune = "none", ict = ictOptions(method = "original")),
-                   isotonicTree(X, classes, prune = "none", ict = "original"))
+  expect_identical(isotonicTree(X, classes, prune = "none", ict = "original"),
+                   ict(classificationTree(X, classes, c(TRUE, TRUE), 7), method = "original"))
   set.seed(2); few <- isotonicTree(X, y, prune = pruneOptions(folds = 4, se = 1))
   expect_identical(few$control$prune$folds, 4)
   expect_identical(few$control$prune$se, 1)

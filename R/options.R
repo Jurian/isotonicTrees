@@ -25,7 +25,7 @@
 #'   every level by one number for all leaves. `"none"` keeps the quantiles
 #'   of the training data.
 #' @return An object of class `quantileOptions`.
-#' @seealso [pruneOptions()], [ictOptions()]
+#' @seealso [pruneOptions()]
 #' @examples
 #' set.seed(1)
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
@@ -64,7 +64,7 @@ asCalibrate <- function(calibrate) {
 #'   of standard errors of the selection rule, as described for
 #'   [selectTree()]. Used only with `method = "cv"`.
 #' @return An object of class `pruneOptions`.
-#' @seealso [quantileOptions()], [ictOptions()]
+#' @seealso [quantileOptions()]
 #' @examples
 #' set.seed(1)
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3,
@@ -79,32 +79,6 @@ pruneOptions <- function(method = c("cv", "none"), folds = 10, se = 0) {
     stop("se must be a single number of at least 0.", call. = FALSE)
   }
   structure(list(method = method, folds = folds, se = se), class = "pruneOptions")
-}
-
-#' Options for making a tree monotone
-#'
-#' Collects how [ict()] makes a tree monotone, for the argument `ict` of
-#' [isotonicTree()]. The plain values `ict = "direct"` and `ict = "original"`
-#' stand for `ictOptions(method = "direct")` and
-#' `ictOptions(method = "original")`.
-#'
-#' @param solver The solver of the isotonic regression, as described for
-#'   [relabel()].
-#' @param method The `method` of [ict()] for a classification tree:
-#'   `"direct"` for a single relabelling, which is the default, or
-#'   `"original"` for the algorithm as published, which is slower. Not used
-#'   for a regression tree.
-#' @return An object of class `ictOptions`.
-#' @seealso [quantileOptions()], [pruneOptions()]
-#' @examples
-#' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
-#' isotonicTree(trees[c("Girth", "Height")], volume, minLeafSize = 3, prune = "none",
-#'              ict = ictOptions(method = "original"))
-#' @export
-ictOptions <- function(solver = "maxflow", method = c("direct", "original")) {
-  checkSolver(solver)
-  method <- match.arg(method)
-  structure(list(solver = solver, method = method), class = "ictOptions")
 }
 
 # The options for the quantiles behind the argument quantiles of
@@ -134,15 +108,11 @@ asPruneOptions <- function(prune) {
   pruneOptions(prune)
 }
 
-# The options for the monotone step behind the argument ict of
-# isotonicTree(): the options for a plain "direct" or "original", or the
-# options as they were given.
-asIctOptions <- function(ict) {
-  if (inherits(ict, "ictOptions")) {
-    return(ict)
-  }
+# Stops unless the argument ict of isotonicTree() or selectTree() names a
+# method of ict().
+checkIctMethod <- function(ict) {
   if (!is.character(ict) || length(ict) != 1 || !(ict %in% c("direct", "original"))) {
-    stop("ict must be \"direct\", \"original\" or the result of ictOptions().", call. = FALSE)
+    stop("ict must be \"direct\" or \"original\".", call. = FALSE)
   }
-  ictOptions(method = ict)
+  invisible(ict)
 }

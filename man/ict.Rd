@@ -4,14 +4,9 @@
 \alias{ict}
 \title{Make a tree monotone with the ICT algorithm}
 \usage{
-ict(tree, solver = "maxflow", method = c("direct", "original"))
+ict(tree, method = c("direct", "original"))
 }
 \arguments{
-\item{tree}{A tree returned by \code{\link[=classificationTree]{classificationTree()}} or \code{\link[=regressionTree]{regressionTree()}}.}
-
-\item{solver}{The isotonic regression solver: \code{"maxflow"} for the built-in
-exact solver, or a function as described above.}
-
 \item{method}{How a pruned node of a classification tree is labelled:
 \code{"direct"} for a single relabelling, where the node keeps the label of its
 children, or \code{"original"} for the algorithm as published, where the node gets
@@ -23,8 +18,8 @@ The tree after ICT. The column \code{label} of \code{nodes} holds the new
 labels, the column \code{grownLabel} the labels from growing. For a regression
 tree the columns are \code{value} and \code{grownValue}. A node that
 became a leaf has no split any more. \code{leafOrder} holds the pairs that the
-tree keeps of the order on the remaining leaves (see \code{\link[=leafOrder]{leafOrder()}}). The element \code{control} records \code{relabelled = TRUE}, the
-solver, and \code{ict}, a list with the number of relabelling \code{rounds}, the
+tree keeps of the order on the remaining leaves (see \code{\link[=leafOrder]{leafOrder()}}). The element \code{control} records \code{relabelled = TRUE}
+and \code{ict}, a list with the number of relabelling \code{rounds}, the
 number of pruned nodes, \code{merged}, and the \code{method}.
 }
 \description{
@@ -80,8 +75,7 @@ of its sibling. The result predicts what the relabelled tree predicts and
 has the lowest squared error on the training data of all monotone
 relabellings of the tree. Two values count as
 the same when they differ by at most one millionth of the range of the leaf
-means, so that a solver with that accuracy gives the same tree as the exact
-one.
+means.
 }
 \examples{
 # Noisy labels that increase with a and b on average

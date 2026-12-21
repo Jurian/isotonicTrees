@@ -210,11 +210,7 @@ test_that("wrong use of quantiles is refused", {
   expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = c(0.1, 0.9, 0.1)), "every level once")
   expect_error(regressionTree(data$X, data$y, data$monotone, 5, quantiles = "0.5"), "quantiles must be NULL or quantile levels")
   expect_error(isotonicTree(data$X, classes, quantiles = 0.5), "needs a numeric response")
-  solver <- function(values, weights, pairs) isotonicRegression(values, weights, pairs)
-  expect_error(isotonicTree(data$X, data$y, quantiles = 0.5, ict = ictOptions(solver = solver)), "built-in solver")
   tree <- regressionTree(data$X, data$y, data$monotone, 5, quantiles = 0.5)
-  expect_error(relabel(tree, solver = solver), "built-in solver")
-  expect_error(ict(tree, solver = solver), "built-in solver")
   broken <- tree
   broken$training <- NULL
   expect_error(ict(broken), "does not hold its training responses")

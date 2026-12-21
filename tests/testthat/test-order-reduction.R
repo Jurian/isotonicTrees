@@ -163,19 +163,17 @@ test_that("the isotonic regression on the reduced pairs equals that on all pairs
   }
 })
 
-test_that("a solver receives the reduced pairs and gives the tree of all pairs", {
+test_that("a tree is relabelled from the reduced pairs as from all pairs", {
   for (tree in reduction.trees) {
-    received <- integer(0)
-    # Solves on all pairs of the order, whatever it receives
+    leaves <- tree$nodes$leaf
     allPairs <- leafPairs(tree)
-    regression <- tree$type == "regression"
-    onAllPairs <- function(values, weights, pairs) {
-      received <<- c(received, nrow(pairs))
-      isotonicRegression(values, weights, if (regression) allPairs else allPairs[, 2:1])
+    expect_lt(nrow(tree$leafOrder), 0.5 * nrow(allPairs))
+    if (tree$type == "regression") {
+      expected <- isotonicRegression(tree$nodes$value[leaves], tree$nodes$n[leaves], allPairs)
+      expect_equal(relabel(tree)$nodes$value[leaves], expected, tolerance = 1e-12)
+    } else {
+      expect_identical(relabel(tree)$nodes$label[leaves], referenceLabels(tree, allPairs, isotonicRegression))
     }
-
-    expect_equal(relabel(tree, solver = onAllPairs)$nodes, relabel(tree)$nodes, tolerance = 1e-12)
-    expect_true(all(received < nrow(allPairs) / 2))
   }
 })
 

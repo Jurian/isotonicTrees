@@ -27,9 +27,8 @@ lowest cross-validated error: 0 selects the lowest error, 1 applies the
 one-standard-error rule. Its \code{method} is not used, since this function
 always cross-validates.}
 
-\item{ict}{How the trees are made monotone: \code{"direct"} or \code{"original"} for
-the \code{method} of \code{\link[=ict]{ict()}}, or the result of \code{\link[=ictOptions]{ictOptions()}}, which takes the
-solver of the isotonic regression as well.}
+\item{ict}{How the trees are made monotone: \code{"direct"} or \code{"original"}, the
+\code{method} of \code{\link[=ict]{ict()}}.}
 
 \item{calibrate}{For a tree for quantiles: how the quantiles of the
 selected tree are moved so that they hold on the left-out rows of the

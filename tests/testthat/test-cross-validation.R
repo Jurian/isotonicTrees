@@ -3,13 +3,13 @@
 
 # The errors of the left-out rows for every complexity, with one tree object
 # per step
-foldErrorsInR <- function(grown, at, X, y, solver, method) {
+foldErrorsInR <- function(grown, at, X, y, method) {
   sequence <- pruneSequence(grown)
   regression <- identical(grown$type, "regression")
   errors <- matrix(NA_real_, nrow(X), length(at))
   for (k in seq_along(at)) {
     pruned <- pruneTree(sequence, if (is.finite(at[k])) at[k] else .Machine$double.xmax)
-    pruned <- if (regression) ict(pruned, solver = solver) else ict(pruned, solver = solver, method = method)
+    pruned <- if (regression) ict(pruned) else ict(pruned, method = method)
     predicted <- predict(pruned, X)
     errors[, k] <- if (regression) (predicted - y)^2 else abs(as.integer(predicted) - as.integer(y))
   }
@@ -17,12 +17,12 @@ foldErrorsInR <- function(grown, at, X, y, solver, method) {
 }
 
 # The same errors from one call
-foldErrorsInOneCall <- function(grown, at, X, y, solver, method) {
+foldErrorsInOneCall <- function(grown, at, X, y, method) {
   sequence <- pruneSequence(grown)
   regression <- identical(grown$type, "regression")
   leafRow <- match(predict(grown, X, type = "node"), grown$nodes$node)
   cvFoldErrors(grown, sequence$pruneAlpha, sequence$steps$alpha, at, leafRow,
-               if (regression) y else as.integer(y), if (is.function(solver)) solver else NULL, method == "direct")
+               if (regression) y else as.integer(y), NULL, method == "direct")
 }
 
 # Complexities at, between and beyond the steps of a sequence
@@ -31,8 +31,6 @@ complexitiesAround <- function(grown) {
   between <- sqrt(alpha[-length(alpha)]) * sqrt(alpha[-1])
   c(alpha, between, max(alpha) * 2, Inf)
 }
-
-solverInR <- function(values, weights, pairs) isotonicRegression(values, weights, pairs)
 
 test_that("one call per fold gives the errors of pruning, ICT and prediction per step for a classification tree", {
   skipWithout("MASS")
@@ -43,11 +41,9 @@ test_that("one call per fold gives the errors of pruning, ICT and prediction per
     grown <- classificationTree(case$X[!out, ], case$y[!out], unname(case$tree$monotone), case$tree$control$minLeafSize)
     at <- complexitiesAround(grown)
     for (method in c("direct", "original")) {
-      expected <- foldErrorsInR(grown, at, case$X[out, ], case$y[out], "maxflow", method)
-      expect_identical(foldErrorsInOneCall(grown, at, case$X[out, ], case$y[out], "maxflow", method), expected)
+      expected <- foldErrorsInR(grown, at, case$X[out, ], case$y[out], method)
+      expect_identical(foldErrorsInOneCall(grown, at, case$X[out, ], case$y[out], method), expected)
     }
-    expected <- foldErrorsInR(grown, at, case$X[out, ], case$y[out], solverInR, "direct")
-    expect_identical(foldErrorsInOneCall(grown, at, case$X[out, ], case$y[out], solverInR, "direct"), expected)
   }
 })
 
@@ -60,14 +56,10 @@ test_that("one call per fold gives the errors of pruning, ICT and prediction per
   for (monotone in list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE, FALSE))) {
     grown <- regressionTree(X[!out, ], y[!out], monotone, 6)
     at <- complexitiesAround(grown)
-    # A solver written in R solves every step on its own, as the loop in R
-    # does. The built-in solver carries its solution from step to step and
-    # sums the means of pooled leaves in another sequence, so the errors agree
-    # up to rounding.
-    expected <- foldErrorsInR(grown, at, X[out, ], y[out], solverInR, "direct")
-    expect_identical(foldErrorsInOneCall(grown, at, X[out, ], y[out], solverInR, "direct"), expected)
-    expected <- foldErrorsInR(grown, at, X[out, ], y[out], "maxflow", "direct")
-    expect_equal(foldErrorsInOneCall(grown, at, X[out, ], y[out], "maxflow", "direct"), expected, tolerance = 1e-12)
+    # The one call carries the solution from step to step and sums the means
+    # of pooled leaves in another sequence, so the errors agree up to rounding
+    expected <- foldErrorsInR(grown, at, X[out, ], y[out], "direct")
+    expect_equal(foldErrorsInOneCall(grown, at, X[out, ], y[out], "direct"), expected, tolerance = 1e-12)
   }
 })
 
@@ -76,7 +68,7 @@ test_that("a tree that is a single leaf gives the error of its label at every co
   y <- factor(c("lo", "lo", "hi", "lo"), levels = c("lo", "hi"))
   root <- classificationTree(X, y, TRUE, 4)
   expect_identical(nrow(root$nodes), 1L)
-  errors <- foldErrorsInOneCall(root, c(0, 1, Inf), X, y, "maxflow", "direct")
+  errors <- foldErrorsInOneCall(root, c(0, 1, Inf), X, y, "direct")
   expect_identical(errors, matrix(c(0, 0, 1, 0), 4, 3))
 })
 
@@ -111,14 +103,14 @@ cutPoints <- function(sequence, regression) {
 }
 
 # The errors of all rows for every step, from one tree per fold
-errorsPerFold <- function(X, y, fold, monotone, minLeafSize, at, solver, method) {
+errorsPerFold <- function(X, y, fold, monotone, minLeafSize, at, method) {
   regression <- is.numeric(y)
   errors <- matrix(0, nrow(X), length(at))
   for (v in sort(unique(fold))) {
     out <- fold == v
     grow <- if (regression) regressionTree else classificationTree
     grown <- grow(X[!out, , drop = FALSE], y[!out], monotone, minLeafSize)
-    errors[out, ] <- foldErrorsInOneCall(grown, at, X[out, , drop = FALSE], y[out], solver, method)
+    errors[out, ] <- foldErrorsInOneCall(grown, at, X[out, , drop = FALSE], y[out], method)
   }
   errors
 }
@@ -148,15 +140,13 @@ test_that("all folds in one call give the error sums of one tree per fold for a 
     set.seed(41)
     fold <- sample(rep_len(1:5, n))
     for (method in c("direct", "original")) {
-      errors <- errorsPerFold(case$X, case$y, fold, monotone, minLeafSize, at, "maxflow", method)
+      errors <- errorsPerFold(case$X, case$y, fold, monotone, minLeafSize, at, method)
       cv <- cvErrors(case$X, case$y, fold, monotone, minLeafSize, at, NULL, method == "direct")
       # Sums of whole numbers are exact
       expect_identical(cv$total, colSums(errors))
       expect_equal(cv$se, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-12)
       expect_identical(cv$scale, 1)
     }
-    errors <- errorsPerFold(case$X, case$y, fold, monotone, minLeafSize, at, solverInR, "direct")
-    expect_identical(cvErrors(case$X, case$y, fold, monotone, minLeafSize, at, solverInR, TRUE)$total, colSums(errors))
   }
 })
 
@@ -168,7 +158,7 @@ test_that("all folds in one call give the error sums of one tree per fold for a 
   fold <- sample(rep_len(1:5, n))
   for (monotone in list(c(TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE))) {
     at <- cutPoints(pruneSequence(regressionTree(X, y, monotone, 6)), TRUE)
-    errors <- errorsPerFold(X, y, fold, monotone, 6, at, "maxflow", "direct")
+    errors <- errorsPerFold(X, y, fold, monotone, 6, at, "direct")
     cv <- cvErrors(X, y, fold, monotone, 6, at, NULL, TRUE)
     expect_identical(cv$scale, diff(range(y)))
     expect_equal(cv$total * cv$scale^2, colSums(errors), tolerance = 1e-12)
@@ -186,7 +176,7 @@ test_that("selectTree() selects the step of the loop over the folds and reports 
       selected <- selectTree(sequence, case$X, case$y, prune = pruneOptions(folds = 5, se = se))
       prune <- selected$control$prune
       errors <- errorsPerFold(case$X, case$y, prune$fold, unname(case$tree$monotone), case$tree$control$minLeafSize,
-                              cutPoints(sequence, FALSE), "maxflow", "direct")
+                              cutPoints(sequence, FALSE), "direct")
       expect_identical(which(prune$table$selected), selectedInR(errors, FALSE, se))
       expect_equal(prune$table$cvError, colMeans(errors), tolerance = 1e-12)
       expect_equal(prune$table$cvSE, apply(errors, 2, sd) / sqrt(nrow(errors)), tolerance = 1e-12)
@@ -205,7 +195,7 @@ test_that("selectTree() selects the step of the loop over the folds and reports 
       prune <- selected$control$prune
       # The squared errors are computed on a response of ordinary size
       errors <- errorsPerFold(X, y / unit, prune$fold, c(TRUE, TRUE), 6, cutPoints(sequence, TRUE) / unit^2,
-                              "maxflow", "direct")
+                              "direct")
       expect_identical(which(prune$table$selected), selectedInR(errors, TRUE, se))
       expect_equal(prune$table$cvError / unit^2, colMeans(errors), tolerance = 1e-9)
       expect_equal(prune$table$cvSE / unit^2, apply(errors, 2, sd) / sqrt(n), tolerance = 1e-9)
@@ -243,19 +233,18 @@ treeError <- function(tree) {
 }
 
 # The leaves and the error of every step, with one tree object per step
-tableInR <- function(sequence, solver, method) {
+tableInR <- function(sequence, method) {
   regression <- identical(sequence$tree$type, "regression")
   trees <- lapply(sequence$steps$alpha, function(alpha) {
     pruned <- pruneTree(sequence, alpha)
-    if (regression) ict(pruned, solver = solver) else ict(pruned, solver = solver, method = method)
+    if (regression) ict(pruned) else ict(pruned, method = method)
   })
   list(leaves = vapply(trees, function(t) sum(t$nodes$leaf), integer(1)),
        error = vapply(trees, treeError, numeric(1)))
 }
 
-tableInOneCall <- function(sequence, solver, method) {
-  sequenceTable(sequence$tree, sequence$pruneAlpha, sequence$steps$alpha, if (is.function(solver)) solver else NULL,
-                method == "direct")
+tableInOneCall <- function(sequence, method) {
+  sequenceTable(sequence$tree, sequence$pruneAlpha, sequence$steps$alpha, NULL, method == "direct")
 }
 
 test_that("one call describes the monotone tree of every step of a classification tree", {
@@ -263,9 +252,8 @@ test_that("one call describes the monotone tree of every step of a classificatio
   for (name in c("boston", "cpus", "rooms")) {
     sequence <- pruneSequence(benchmarks[[name]]$tree)
     for (method in c("direct", "original")) {
-      expect_identical(tableInOneCall(sequence, "maxflow", method), tableInR(sequence, "maxflow", method))
+      expect_identical(tableInOneCall(sequence, method), tableInR(sequence, method))
     }
-    expect_identical(tableInOneCall(sequence, solverInR, "direct"), tableInR(sequence, solverInR, "direct"))
   }
 })
 
@@ -276,10 +264,9 @@ test_that("one call describes the monotone tree of every step of a regression tr
   y <- X$a + X$b + (X$f == "a") * 0.5 + rnorm(n, sd = 0.5)
   for (monotone in list(c(TRUE, TRUE, FALSE, FALSE), c(TRUE, TRUE, TRUE, FALSE), c(FALSE, FALSE, FALSE, FALSE))) {
     sequence <- pruneSequence(regressionTree(X, y, monotone, 6))
-    # The errors of the built-in solver agree up to rounding, see above
-    expect_identical(tableInOneCall(sequence, solverInR, "direct"), tableInR(sequence, solverInR, "direct"))
-    described <- tableInOneCall(sequence, "maxflow", "direct")
-    expected <- tableInR(sequence, "maxflow", "direct")
+    # The errors agree up to rounding, see above
+    described <- tableInOneCall(sequence, "direct")
+    expected <- tableInR(sequence, "direct")
     expect_identical(described$leaves, expected$leaves)
     expect_equal(described$error, expected$error, tolerance = 1e-12)
   }
@@ -291,7 +278,7 @@ test_that("the table of selectTree() holds the leaves and the error of every ste
   set.seed(67)
   selected <- selectTree(sequence, boston.X, boston.y, prune = pruneOptions(folds = 5))
   prune <- selected$control$prune
-  expected <- tableInR(sequence, "maxflow", "direct")
+  expected <- tableInR(sequence, "direct")
   expect_identical(prune$table$ictLeaves, expected$leaves)
   expect_identical(prune$table$error, expected$error)
   built <- ict(pruneTree(sequence, prune$alpha))
@@ -329,7 +316,7 @@ test_that("carrying the isotonic regression from step to step gives the result o
     expect_equal(carried, alone[, rev(seq_along(some))], tolerance = 1e-12)
 
     expect_equal(sequenceTable(grown, sequence$pruneAlpha, alpha, NULL, TRUE),
-                 tableInR(sequence, "maxflow", "direct"), tolerance = 1e-12)
+                 tableInR(sequence, "direct"), tolerance = 1e-12)
   }
 })
 
@@ -360,7 +347,7 @@ test_that("carrying the leaves that reach one half from step to step gives the l
       alone <- cvFoldErrors(grown, sequence$pruneAlpha, alpha, rev(some), leafRow, as.integer(y[out]), NULL, direct)
       expect_identical(carried, alone[, rev(seq_along(some)), drop = FALSE])
 
-      expect_identical(tableInOneCall(sequence, "maxflow", method), tableInR(sequence, "maxflow", method))
+      expect_identical(tableInOneCall(sequence, method), tableInR(sequence, method))
     }
   }
 })

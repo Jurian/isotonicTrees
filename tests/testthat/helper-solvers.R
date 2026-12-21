@@ -1,6 +1,5 @@
 # A second isotonic regression solver, used as an independent reference for
-# the exact solver and as a solver written in R that is given to relabel(),
-# ict() and isotonicTree(). It has the arguments and the return value of
+# the exact solver. It has the arguments and the return value of
 # isotonicRegression() and solves the regression as a quadratic program with
 # the quadprog package. A test that uses it skips when quadprog is missing.
 isotonicRegressionQP <- function(values, weights, pairs) {

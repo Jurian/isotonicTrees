@@ -80,9 +80,8 @@ parts and the selection rule of the cross-validation as well. When the
 data has fewer rows than parts, one part per row is used and a hint says
 so.}
 
-\item{ict}{How the tree is made monotone: \code{"direct"} or \code{"original"} for
-the \code{method} of \code{\link[=ict]{ict()}}, or the result of \code{\link[=ictOptions]{ictOptions()}}, which takes the
-solver of the isotonic regression as well.}
+\item{ict}{How the tree is made monotone: \code{"direct"} or \code{"original"}, the
+\code{method} of \code{\link[=ict]{ict()}}.}
 
 \item{data}{A data frame that holds the columns of the formula. New data
 for \code{\link[=predict]{predict()}} needs the features only.}
@@ -288,7 +287,6 @@ scale of \code{y} that was no lower.
 
 Such a tree keeps the responses of the training data, since a quantile
 cannot be updated from sums, so the object grows with the number of rows.
-The quantiles are computed by the built-in solver.
 }
 
 \section{Hints}{

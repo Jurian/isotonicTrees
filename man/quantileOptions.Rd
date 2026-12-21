@@ -48,5 +48,5 @@ isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
              quantiles = quantileOptions(c(0.1, 0.5, 0.9), criterion = "pinball"))
 }
 \seealso{
-\code{\link[=pruneOptions]{pruneOptions()}}, \code{\link[=ictOptions]{ictOptions()}}
+\code{\link[=pruneOptions]{pruneOptions()}}
 }

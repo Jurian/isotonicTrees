@@ -84,7 +84,6 @@ test_that("ICT makes a regression tree monotone and prunes it", {
   expect_equal(nrow(monotoneViolations(ictr.tree)), 0)
   expect_identical(ictr.tree$type, "regression")
   expect_true(ictr.tree$control$relabelled)
-  expect_identical(ictr.tree$control$solver, "maxflow")
 
   steps <- ictr.tree$control$ict
   expect_gt(steps$merged, 0)
@@ -228,17 +227,6 @@ test_that("ICT predicts the same values as the first relabelling on the benchmar
       expect_equal(predict(ict(tree), case$X), predict(relabel(tree), case$X))
     }
   }
-})
-
-test_that("a solver written in R gives the same tree as the exact solver", {
-  skipWithout("quadprog")
-  custom <- ict(ictr.grown, solver = isotonicRegressionQP)
-  expect_identical(custom$control$solver, "custom")
-  expect_identical(custom$nodes$node, ictr.tree$nodes$node)
-  expect_identical(custom$nodes$leaf, ictr.tree$nodes$leaf)
-  expect_equal(custom$nodes$value, ictr.tree$nodes$value, tolerance = 1e-6)
-  expect_identical(custom$control$ict, ictr.tree$control$ict)
-  expect_equal(nrow(monotoneViolations(custom)), 0)
 })
 
 test_that("an ICT regression tree prints its title and its steps", {

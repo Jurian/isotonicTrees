@@ -190,9 +190,8 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   lowest cross-validated error: 0 selects the lowest error, 1 applies the
 #'   one-standard-error rule. Its `method` is not used, since this function
 #'   always cross-validates.
-#' @param ict How the trees are made monotone: `"direct"` or `"original"` for
-#'   the `method` of [ict()], or the result of [ictOptions()], which takes the
-#'   solver of the isotonic regression as well.
+#' @param ict How the trees are made monotone: `"direct"` or `"original"`, the
+#'   `method` of [ict()].
 #' @param calibrate For a tree for quantiles: how the quantiles of the
 #'   selected tree are moved so that they hold on the left-out rows of the
 #'   cross-validation, `"spread"`, `"shift"` or `"none"`. Not used for any
@@ -285,11 +284,9 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
     stop("sequence must be a pruning sequence returned by pruneSequence().", call. = FALSE)
   }
   prune <- asPruneOptions(prune)
-  ict <- asIctOptions(ict)
+  checkIctMethod(ict)
   folds <- prune$folds
   se <- prune$se
-  solver <- ict$solver
-  ictMethod <- ict$method
   tree <- sequence$tree
   regression <- treeType(tree) == "regression"
   features <- names(tree$features)
@@ -335,7 +332,7 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   # A tree with oblique splits says how many rows per feature a node needs for one
   oblique <- if (is.null(tree$control$obliqueRowsPerFeature)) 0 else tree$control$obliqueRowsPerFeature
   cv <- cvErrors(X, y, fold, unname(tree$monotone), tree$control$minLeafSize, at,
-                 if (is.function(solver)) solver else NULL, ictMethod == "direct",
+                 NULL, ict == "direct",
                  tree$control$maxDepth, minImprovement, tree$quantiles, criterion, calibrate != "none", oblique)
 
   # The sums of the absolute errors are whole numbers, so ties between steps
@@ -363,9 +360,8 @@ selectTree <- function(sequence, X, y, prune = pruneOptions(), ict = "direct", c
   }
   # The monotone tree of every step is described in one call, and only the
   # selected one is built as a tree object
-  described <- sequenceTable(tree, sequence$pruneAlpha, steps$alpha, if (is.function(solver)) solver else NULL,
-                             ictMethod == "direct")
-  result <- ictWith(pruneTree(sequence, steps$alpha[selected]), solver, ictMethod)
+  described <- sequenceTable(tree, sequence$pruneAlpha, steps$alpha, NULL, ict == "direct")
+  result <- ictWith(pruneTree(sequence, steps$alpha[selected]), ict)
   result$control$prune <- list(
     method = "cv",
     folds = folds,
