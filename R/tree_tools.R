@@ -19,6 +19,12 @@
 #' pairs from the bounds of the leaves in the node table. The number of pairs
 #' can grow with the square of the number of leaves.
 #'
+#' In a tree with oblique splits (see [isotonicTree()]) the leaves have slanted
+#' sides, which the bounds do not describe. The order of such a tree holds
+#' every pair in which the first leaf precedes the second, and it can hold some
+#' pairs of leaves that are not comparable. They only add constraints, so a
+#' tree without violations is monotone.
+#'
 #' @param tree A tree returned by [classificationTree()] or [regressionTree()].
 #' @param reduced Whether to return the pairs that the tree object keeps
 #'   in place of all pairs.
@@ -178,7 +184,9 @@ partitionTitle <- function(tree) {
 #' table: the structure, the size, the split, the label and the class counts of
 #' every node. For a regression tree the table shows the fitted value and the
 #' sum of squared errors of every node in place of the label and the class
-#' counts, each with four significant digits. For a relabelled tree (see [relabel()]) it also reports how many
+#' counts, each with four significant digits. A split on a weighted sum of
+#' features (see the argument `oblique` of [isotonicTree()]) is shown as that
+#' sum, and rows with a sum below `splitValue` go to the left child. For a relabelled tree (see [relabel()]) it also reports how many
 #' leaves changed their label and shows the labels from growing. The complete
 #' node table, which also holds the bounds of every node, is the element
 #' `nodes` of the tree.

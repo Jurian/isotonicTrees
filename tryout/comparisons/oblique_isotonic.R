@@ -99,13 +99,8 @@ scale <- featureScales(X)
 named <- stats::setNames(monotone, names(X))
 
 grow <- function(X, y, oblique) {
-  if (oblique) {
-    internal$growOblique(X, y, monotone, leafSize, 5)
-  } else if (is.factor(y)) {
-    classificationTree(X, y, monotone, leafSize)
-  } else {
-    regressionTree(X, y, monotone, leafSize)
-  }
+  growKind <- if (is.factor(y)) classificationTree else regressionTree
+  growKind(X, y, monotone, leafSize, oblique = if (oblique) 5 else FALSE)
 }
 
 # The error of a tree on the rows of X, summed

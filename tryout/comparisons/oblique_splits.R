@@ -1,7 +1,7 @@
 # Compares trees with oblique splits with ordinary trees on rows that were not
 # used to grow them, on the ten data sets with at least two monotone numeric
 # features. An oblique split is one on a weighted sum of these features. The
-# oblique trees are grown by the internal function growOblique(), with 5, 10 or
+# oblique trees are grown with the argument oblique set to 5, 10 or
 # 20 rows per feature as the least that a node needs for an oblique split.
 #
 # No tree is made monotone here, since that does not work yet for oblique
@@ -45,7 +45,7 @@
 # -11.0 / -10.3 / -8.9 at 20. The repeats use the same rows, so their standard
 # errors say nothing about other samples.
 #
-# After this run the default of growOblique() went from 10 to 5 rows per
+# After this run the default for an oblique tree went from 10 to 5 rows per
 # feature. Two follow-up tests were run on the same day in copies of the
 # package, with the same folds, and are not part of this script. Their numbers
 # are means over 40 cases: the ten data sets, numbers and four classes,
@@ -174,13 +174,8 @@ kinds <- c(ordinary = NA, oblique5 = 5, oblique10 = 10, oblique20 = 20)
 sizes <- c(2, 3, 4, 6, 8, 12, 16, 24, 32)
 
 grow <- function(X, y, rowsPerFeature, maxDepth = NULL) {
-  if (!is.na(rowsPerFeature)) {
-    internal$growOblique(X, y, monotone, leafSize, rowsPerFeature, maxDepth)
-  } else if (is.factor(y)) {
-    classificationTree(X, y, monotone, leafSize, maxDepth = maxDepth)
-  } else {
-    regressionTree(X, y, monotone, leafSize, maxDepth = maxDepth)
-  }
+  growKind <- if (is.factor(y)) classificationTree else regressionTree
+  growKind(X, y, monotone, leafSize, maxDepth = maxDepth, oblique = if (is.na(rowsPerFeature)) FALSE else rowsPerFeature)
 }
 
 pruning <- function(tree) if (is.factor(y)) internal$pruningSequence(tree) else internal$pruningSequenceRegression(tree)

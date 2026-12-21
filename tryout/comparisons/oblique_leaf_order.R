@@ -2,7 +2,7 @@
 # on the leaves can be settled: by quick checks or by a linear programme. The
 # count decides how the pair test of the package should be built.
 #
-# Per data set a tree is grown on all rows with growOblique() (5 rows per
+# Per data set a tree is grown on all rows with oblique splits (5 rows per
 # feature), for a numeric response. Two trees are looked at: the grown tree,
 # and the tree whose size is chosen by 5-fold cross-validation. Every pair
 # (a, b) of different leaves goes through these checks in turn, and is counted
@@ -91,7 +91,7 @@ chooseAlpha <- function(X, y, monotone, sequence) {
   part <- sample(rep_len(1:5, nrow(X)))
   total <- numeric(steps)
   for (v in 1:5) {
-    tree <- growOblique(X[part != v, , drop = FALSE], y[part != v], monotone, leafSize, 5)
+    tree <- regressionTree(X[part != v, , drop = FALSE], y[part != v], monotone, leafSize, oblique = 5)
     foldSequence <- pruningSequenceRegression(tree)
     row <- match(predict(tree, X[part == v, , drop = FALSE], type = "node"), tree$nodes$node)
     for (k in seq_len(steps)) {
@@ -206,7 +206,7 @@ for (name in chosen) {
   set.seed(1)
   set <- sets[[name]]()
   X <- set$X
-  tree <- growOblique(X, set$y, set$monotone, leafSize, 5)
+  tree <- regressionTree(X, set$y, set$monotone, leafSize, oblique = 5)
   sequence <- pruningSequenceRegression(tree)
   below <- rowsBelow(X, set$monotone)
   row <- match(predict(tree, X, type = "node"), tree$nodes$node)

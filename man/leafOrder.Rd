@@ -36,6 +36,12 @@ is left out. The kept pairs are enough to make a tree monotone and to test
 whether it is, and there are far fewer of them. \code{leafOrder()} computes all
 pairs from the bounds of the leaves in the node table. The number of pairs
 can grow with the square of the number of leaves.
+
+In a tree with oblique splits (see \code{\link[=isotonicTree]{isotonicTree()}}) the leaves have slanted
+sides, which the bounds do not describe. The order of such a tree holds
+every pair in which the first leaf precedes the second, and it can hold some
+pairs of leaves that are not comparable. They only add constraints, so a
+tree without violations is monotone.
 }
 \examples{
 # The volume of a tree increases with its girth and its height
