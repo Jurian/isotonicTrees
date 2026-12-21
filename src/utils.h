@@ -35,21 +35,18 @@ void printFeatureSpace(const Node* node, const Rcpp::CharacterVector &colNames);
  *
  * Both children inherit the feature space of the parent. A split on an ordered
  * column moves the upper bound of the first child and the lower bound of the
- * second child to the split value. A split on an unordered factor divides the
- * levels that can occur between the two children. An oblique split leaves both
- * children with the bounds of the parent, which still hold for their rows but
- * do not describe their regions completely.
+ * second child to the split value. A split on an unordered factor and an
+ * oblique split leave both children with the bounds of the parent, which
+ * still hold for their rows but do not describe their regions completely.
  *
  * @param parent The node that is split.
  * @param split The split that was chosen for the node.
- * @param X The feature data. It supplies the number of levels of factor columns.
  * @param left Receives the feature space of the first child.
  * @param right Receives the feature space of the second child.
  */
 void childFeatureSpaces(
     const Node* parent,
-    const SplitPoint &split,
-    const Rcpp::DataFrame &X,
+    const Split &split,
     std::vector<FeatureSpace> &left,
     std::vector<FeatureSpace> &right);
 
@@ -73,14 +70,6 @@ void childFeatureSpaces(
  * @return A named list of equally long vectors.
  */
 Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X);
-
-/**
- * @brief Whether one of the nodes of a tree has an oblique split.
- *
- * @param tree The tree.
- * @return True when there is such a node.
- */
-bool hasObliqueSplit(const Tree* tree);
 
 /**
  * @brief Turn a named list of equally long vectors into a data frame.

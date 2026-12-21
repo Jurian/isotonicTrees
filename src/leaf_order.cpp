@@ -1,25 +1,22 @@
 // leaf_order.cpp
 //
 // Computes the partial order on the leaves of a tree that follows from the
-// monotonicity constraint. The order is derived from the feature-space bounds
-// of the leaves alone, so it serves every tree type.
+// monotonicity constraint. The order is derived from the node table alone, so
+// it serves every tree type, before and after pruning.
 //
 // Leaf a precedes leaf b when a holds points that lie below some points of b.
-// precedes() checks this per feature: in every monotone feature the lower
-// bound of a must lie strictly below the upper bound of b, and in every other
-// feature the two leaves must overlap. leafOrderFrame() compares all pairs of
-// distinct leaves, which is quadratic in the number of leaves, with the same
-// test on the bounds of the leaves laid side by side, and keeps the
-// pairs that do not follow from two other pairs (order_reduction.h). It
-// returns them as a data frame with 1-based node numbers, which is the order
-// that a tree object carries.
+// LeafRegions reads the regions of the current leaves from the node table, and
+// its function precedes() checks this per feature: in every monotone feature
+// the lower bound of a must lie strictly below the upper bound of b, and in
+// every other feature the two leaves must overlap. Two leaves overlap in an
+// unordered factor that the tree splits on when they share a level.
 //
-// The second half of the file computes the same order from a tree object of
-// the R side, so that the object does not have to carry all pairs. LeafRegions
-// reads the regions of the current leaves from the node table and applies the
-// test of precedes() to them. nodeLeafOrder() returns all pairs, and
-// nodeViolations() returns the pairs that violate monotonicity together with
-// the number of pairs.
+// leafOrderFrame() compares all pairs of leaves, which is quadratic in the
+// number of leaves, and keeps the pairs that do not follow from two other
+// pairs (order_reduction.h). The grower stores these in the tree object.
+// nodeLeafOrder() returns all pairs, so that the object does not have to carry
+// them, and nodeViolations() returns the pairs that violate monotonicity
+// together with the number of pairs.
 //
 // A tree with oblique splits gets an order that can hold more pairs than the
 // true one. The leaves below an oblique split are no boxes, and the bounds
@@ -35,182 +32,108 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 #include "leaf_order.h"
 #include "node_table.h"
 #include "order_reduction.h"
 #include "utils.h"
 
-// True when the lower bound of a lies strictly below the upper bound of b
-static bool startsBelowEnd(const FeatureSpace &a, const FeatureSpace &b) {
-  return a.isInfLeft || b.isInfRight || a.min < b.max;
-}
+namespace {
 
-// True when the two feature spaces have values in common
-static bool overlap(const FeatureSpace &a, const FeatureSpace &b) {
+/**
+ * The regions of the current leaves of a tree, read from its node table: the
+ * bounds of every leaf in every feature, and for an unordered factor that the
+ * tree splits on, the levels that can occur in the leaf. The leaves are
+ * numbered from 0 in the order of the node table.
+ */
+class LeafRegions {
+public:
+  LeafRegions(const Rcpp::List &nodes, const Rcpp::List &features, const Rcpp::LogicalVector &monotoneCols)
+    : nFeatures(features.length()), monotone(monotoneCols.begin(), monotoneCols.end()), hasLevels(features.length(), false),
+      leafRows(readLeaves(nodes)), oblique(nodes.containsElementNamed("splitWeights")) {
 
-  // Unordered factor: the two nodes must share a level
-  if (!a.levels.empty() && !b.levels.empty()) {
-    for (size_t level = 0; level < a.levels.size(); level++) {
-      if (a.levels[level] && b.levels[level]) return true;
+    if (this->monotone.size() != this->nFeatures) {
+      Rcpp::stop("The tree must state for every feature whether it is monotone.");
+    }
+    this->anyMonotone = std::find(this->monotone.begin(), this->monotone.end(), true) != this->monotone.end();
+
+    const Rcpp::IntegerVector node = nodes["node"];
+    for (const int k : this->leafRows) {
+      this->leafNode.push_back(node[k]);
+    }
+
+    this->readBounds(nodes, features);
+    this->readLevels(nodes, features);
+  }
+
+  size_t size() const {
+    return this->leafRows.size();
+  }
+
+  // The row of the node table that holds a leaf
+  int rowOf(size_t l) const {
+    return this->leafRows[l];
+  }
+
+  // The node number of a leaf
+  int nodeOf(size_t l) const {
+    return this->leafNode[l];
+  }
+
+  // Whether leaf a precedes leaf b
+  bool precedes(size_t a, size_t b) const {
+
+    if (!this->anyMonotone) return false;
+
+    // In a tree with oblique splits a leaf precedes only leaves to its right.
+    // Nodes are numbered in the order of their creation, the left subtree
+    // before the right one, so these are the leaves with a higher number.
+    if (this->oblique && this->leafNode[a] >= this->leafNode[b]) return false;
+
+    const double* lowerA = &this->lower[a * this->nFeatures];
+    const double* upperA = &this->upper[a * this->nFeatures];
+    const double* lowerB = &this->lower[b * this->nFeatures];
+    const double* upperB = &this->upper[b * this->nFeatures];
+
+    for (size_t i = 0; i < this->nFeatures; i++) {
+      if (!(lowerA[i] < upperB[i])) return false;
+      if (this->monotone[i]) continue;
+
+      if (!(lowerB[i] < upperA[i])) return false;
+      if (this->hasLevels[i] && !this->shareLevel(a * this->nFeatures + i, b * this->nFeatures + i)) return false;
+    }
+    return true;
+  }
+
+private:
+  size_t nFeatures;                         // The number of features
+  std::vector<bool> monotone;               // Per feature whether it is monotone
+  bool anyMonotone;                         // Whether one of them is
+  std::vector<bool> hasLevels;              // Per feature whether it is an unordered factor that the tree splits on
+  std::vector<int> leafRows;                // The row of every leaf in the node table
+  std::vector<int> leafNode;                // The node number of every leaf
+  bool oblique;                             // Whether the tree has oblique splits
+  std::vector<double> lower, upper;         // The bounds, leaf after leaf
+  std::vector<std::vector<bool>> levels;    // The levels that can occur, laid out as the bounds. Empty when all can.
+
+  // Whether two leaves share a level of an unordered factor
+  bool shareLevel(size_t atA, size_t atB) const {
+    const std::vector<bool> &levelsA = this->levels[atA];
+    const std::vector<bool> &levelsB = this->levels[atB];
+    if (levelsA.empty() || levelsB.empty()) return true;
+
+    for (size_t level = 0; level < levelsA.size(); level++) {
+      if (levelsA[level] && levelsB[level]) return true;
     }
     return false;
   }
 
-  // Ordered column: the two intervals must intersect
-  return startsBelowEnd(a, b) && startsBelowEnd(b, a);
-}
+  void readBounds(const Rcpp::List &nodes, const Rcpp::List &features) {
 
-// The position of every leaf of tree->leaves when the leaves of the tree are
-// read from left to right
-static std::vector<size_t> leftToRight(const Tree* tree) {
-  std::vector<size_t> positionOf(tree->nodes.size(), 0);
-  size_t next = 0;
-  std::vector<const Node*> pending(1, tree->nodes[0]);
-  while (!pending.empty()) {
-    const Node* node = pending.back();
-    pending.pop_back();
-    if (node->isLeaf) {
-      positionOf[node->id] = next++;
-      continue;
-    }
-    pending.push_back(node->child2);
-    pending.push_back(node->child1);
-  }
-
-  std::vector<size_t> position(tree->leaves.size());
-  for (size_t l = 0; l < tree->leaves.size(); l++) {
-    position[l] = positionOf[tree->leaves[l]->id];
-  }
-  return position;
-}
-
-bool precedes(const Node* a, const Node* b, const Rcpp::LogicalVector &monotoneCols) {
-
-  bool anyMonotone = false;
-
-  for (size_t i = 0; i < a->featureSpaces.size(); i++) {
-    const FeatureSpace &spaceA = a->featureSpaces[i];
-    const FeatureSpace &spaceB = b->featureSpaces[i];
-
-    if (monotoneCols[i]) {
-      anyMonotone = true;
-      if (!startsBelowEnd(spaceA, spaceB)) return false;
-    } else {
-      if (!overlap(spaceA, spaceB)) return false;
-    }
-  }
-
-  return anyMonotone;
-}
-
-Rcpp::List leafOrderFrame(const Tree* tree, const Rcpp::LogicalVector &monotoneCols) {
-
-  const std::vector<Node*> &leaves = tree->leaves;
-  const size_t nLeaves = leaves.size();
-  const size_t nFeatures = monotoneCols.length();
-
-  // The bounds of every leaf in every feature, side by side, with infinity
-  // for a side without a bound. The test of precedes() runs for every pair of
-  // leaves, and reads these in place of the nodes. A lower bound lies
-  // strictly below an upper bound exactly when startsBelowEnd() holds.
-  std::vector<double> lowerBound(nLeaves * nFeatures), upperBound(nLeaves * nFeatures);
-  std::vector<bool> monotone(nFeatures), hasLevels(nFeatures, false);
-  for (size_t i = 0; i < nFeatures; i++) {
-    monotone[i] = monotoneCols[i];
-  }
-  for (size_t l = 0; l < nLeaves; l++) {
-    for (size_t i = 0; i < nFeatures; i++) {
-      const FeatureSpace &space = leaves[l]->featureSpaces[i];
-      lowerBound[l * nFeatures + i] = space.isInfLeft ? R_NegInf : space.min;
-      upperBound[l * nFeatures + i] = space.isInfRight ? R_PosInf : space.max;
-      if (!space.levels.empty()) hasLevels[i] = true;
-    }
-  }
-  bool anyMonotone = false;
-  for (size_t i = 0; i < nFeatures; i++) {
-    if (monotone[i]) anyMonotone = true;
-  }
-
-  // In a tree with oblique splits a leaf precedes only leaves to its right
-  const bool oblique = hasObliqueSplit(tree);
-  const std::vector<size_t> position = oblique ? leftToRight(tree) : std::vector<size_t>();
-
-  const std::vector<std::pair<size_t, size_t>> pairs = reducedOrder(
-    nLeaves,
-    [&](const size_t a, const size_t b) {
-      if (!anyMonotone) return false;
-      if (oblique && position[a] >= position[b]) return false;
-
-      const double* lowerA = &lowerBound[a * nFeatures];
-      const double* upperA = &upperBound[a * nFeatures];
-      const double* lowerB = &lowerBound[b * nFeatures];
-      const double* upperB = &upperBound[b * nFeatures];
-
-      for (size_t i = 0; i < nFeatures; i++) {
-        if (monotone[i]) {
-          if (!(lowerA[i] < upperB[i])) return false;
-        } else if (hasLevels[i]) {
-          // An unordered factor that the tree splits on: the levels decide
-          if (!overlap(leaves[a]->featureSpaces[i], leaves[b]->featureSpaces[i])) return false;
-        } else {
-          if (!(lowerA[i] < upperB[i] && lowerB[i] < upperA[i])) return false;
-        }
-      }
-      return true;
-    }
-  );
-  const size_t n = pairs.size();
-
-  Rcpp::IntegerVector lower(n), upper(n);
-  for (size_t k = 0; k < n; k++) {
-    // Node numbers are counted from 1 on the R side
-    lower[k] = leaves[pairs[k].first]->id + 1;
-    upper[k] = leaves[pairs[k].second]->id + 1;
-  }
-
-  Rcpp::List columns;
-  columns["lower"] = lower;
-  columns["upper"] = upper;
-
-  return asDataFrame(columns, n);
-}
-
-namespace {
-
-/**
- * The regions of the current leaves of a tree object, read from its node
- * table: the bounds of every leaf in every feature, and for an unordered
- * factor that the tree splits on, the levels that can occur in the leaf.
- */
-class LeafRegions {
-public:
-  explicit LeafRegions(const Rcpp::List &tree) {
-
-    const Rcpp::List nodes = tree["nodes"];
-    const Rcpp::List features = tree["features"];
-    const Rcpp::LogicalVector monotoneCols = tree["monotone"];
     const Rcpp::CharacterVector featureNames = features.names();
-    this->nFeatures = features.length();
+    this->lower.assign(this->size() * this->nFeatures, 0.0);
+    this->upper.assign(this->size() * this->nFeatures, 0.0);
 
-    if (static_cast<size_t>(monotoneCols.length()) != this->nFeatures) {
-      Rcpp::stop("The tree must state for every feature whether it is monotone.");
-    }
-    this->monotone.assign(monotoneCols.begin(), monotoneCols.end());
-
-    const Rcpp::IntegerVector node = nodes["node"];
-    const Rcpp::LogicalVector leaf = nodes["leaf"];
-    const int nNodes = node.length();
-
-    // The leaves, in the order of the node table
-    const std::vector<int> leafRows = readLeaves(nodes);
-    const size_t nLeaves = leafRows.size();
-    for (const int k : leafRows) {
-      this->leafNode.push_back(node[k]);
-    }
-
-    // The bounds of every leaf in every feature
-    this->lower.assign(nLeaves * this->nFeatures, 0.0);
-    this->upper.assign(nLeaves * this->nFeatures, 0.0);
     for (size_t i = 0; i < this->nFeatures; i++) {
       const std::string name = Rcpp::as<std::string>(featureNames[i]);
       const std::string lowerName = name + "_min";
@@ -221,25 +144,24 @@ public:
 
       const Rcpp::NumericVector lowerColumn = nodes[lowerName];
       const Rcpp::NumericVector upperColumn = nodes[upperName];
-      for (size_t l = 0; l < nLeaves; l++) {
-        this->lower[l * this->nFeatures + i] = lowerColumn[leafRows[l]];
-        this->upper[l * this->nFeatures + i] = upperColumn[leafRows[l]];
+      for (size_t l = 0; l < this->size(); l++) {
+        this->lower[l * this->nFeatures + i] = lowerColumn[this->leafRows[l]];
+        this->upper[l * this->nFeatures + i] = upperColumn[this->leafRows[l]];
       }
     }
+  }
 
-    // The levels of every leaf stay empty in a tree without a split on an
-    // unordered factor
-    this->levels.assign(nLeaves * this->nFeatures, std::vector<bool>());
+  // Reads the levels of every leaf. Nothing is stored for a tree without a
+  // split on an unordered factor.
+  void readLevels(const Rcpp::List &nodes, const Rcpp::List &features) {
 
-    // In a tree with oblique splits a leaf precedes only leaves to its right
-    if (nodes.containsElementNamed("splitWeights")) {
-      this->oblique = true;
-      this->readPositions(nodes, leafRows);
-    }
     if (!nodes.containsElementNamed("splitCodes") || !nodes.containsElementNamed("splitVar")) return;
 
+    const Rcpp::CharacterVector featureNames = features.names();
+    const Rcpp::LogicalVector leaf = nodes["leaf"];
     const Rcpp::List splitCodes = nodes["splitCodes"];
     const Rcpp::CharacterVector splitVar = nodes["splitVar"];
+    const int nNodes = leaf.length();
 
     bool anyFactorSplit = false;
     for (int k = 0; k < nNodes; k++) {
@@ -247,15 +169,14 @@ public:
     }
     if (!anyFactorSplit) return;
 
-    const int root = readRoot(nodes);
     const ChildRows children = readChildren(nodes, NodeRows(nodes));
 
     // The levels of every node, passed down from the root. A split on an
     // unordered factor divides the levels of its node between the children.
     std::vector<std::vector<std::vector<bool>>> levelsOf(nNodes);
-    levelsOf[root].assign(this->nFeatures, std::vector<bool>());
+    std::vector<int> pending(1, readRoot(nodes));
+    levelsOf[pending[0]].resize(this->nFeatures);
 
-    std::vector<int> pending(1, root);
     while (!pending.empty()) {
       const int k = pending.back();
       pending.pop_back();
@@ -271,24 +192,23 @@ public:
         size_t i = 0;
         while (i < this->nFeatures && Rcpp::as<std::string>(featureNames[i]) != splitName) i++;
         if (i == this->nFeatures) Rcpp::stop("The tree is split on a feature that it does not describe.");
+        this->hasLevels[i] = true;
 
         const Rcpp::List info = features[i];
         const size_t nLevels = Rf_xlength(info["levels"]);
+        std::vector<bool> own = levelsOf[k][i];
+        if (own.empty()) own.assign(nLevels, true);
+
+        std::vector<bool> inLeft(nLevels, false);
         const Rcpp::IntegerVector codes(splitCodes[k]);
-
-        std::vector<bool> goesLeft(nLevels, false);
         for (const int code : codes) {
-          if (code >= 1 && static_cast<size_t>(code) <= nLevels) goesLeft[code - 1] = true;
+          if (code >= 1 && static_cast<size_t>(code) <= nLevels && own[code - 1]) inLeft[code - 1] = true;
         }
-
-        const std::vector<bool> &own = levelsOf[k][i];
-        levelsOf[l][i].assign(nLevels, false);
-        levelsOf[r][i].assign(nLevels, false);
         for (size_t level = 0; level < nLevels; level++) {
-          const bool inNode = own.empty() || own[level];
-          levelsOf[l][i][level] = inNode && goesLeft[level];
-          levelsOf[r][i][level] = inNode && !goesLeft[level];
+          if (inLeft[level]) own[level] = false;
         }
+        levelsOf[l][i] = inLeft;
+        levelsOf[r][i] = own;
       }
 
       // The levels of this node are not needed any more
@@ -297,108 +217,44 @@ public:
       pending.push_back(r);
     }
 
-    for (size_t l = 0; l < nLeaves; l++) {
-      if (levelsOf[leafRows[l]].empty()) continue;
-      for (size_t i = 0; i < this->nFeatures; i++) {
-        this->levels[l * this->nFeatures + i] = levelsOf[leafRows[l]][i];
-      }
-    }
-  }
-
-  size_t size() const {
-    return this->leafNode.size();
-  }
-
-  // The node number of a leaf
-  int nodeOf(size_t l) const {
-    return this->leafNode[l];
-  }
-
-  // Whether leaf a precedes leaf b, by the test of precedes() for nodes. In a
-  // tree with oblique splits, a must also lie to the left of b.
-  bool precedes(size_t a, size_t b) const {
-    bool anyMonotone = false;
-    if (this->oblique && this->position[a] >= this->position[b]) return false;
-
-    for (size_t i = 0; i < this->nFeatures; i++) {
-      const size_t atA = a * this->nFeatures + i;
-      const size_t atB = b * this->nFeatures + i;
-
-      if (this->monotone[i]) {
-        anyMonotone = true;
-        if (!(this->lower[atA] < this->upper[atB])) return false;
-        continue;
-      }
-
-      // Unordered factor: the two leaves must share a level
-      const std::vector<bool> &levelsA = this->levels[atA];
-      const std::vector<bool> &levelsB = this->levels[atB];
-      if (!levelsA.empty() && !levelsB.empty()) {
-        bool shared = false;
-        for (size_t level = 0; level < levelsA.size() && !shared; level++) {
-          shared = levelsA[level] && levelsB[level];
-        }
-        if (!shared) return false;
-        continue;
-      }
-
-      // Ordered column: the two intervals must intersect
-      if (!(this->lower[atA] < this->upper[atB]) || !(this->lower[atB] < this->upper[atA])) return false;
-    }
-
-    return anyMonotone;
-  }
-
-private:
-  size_t nFeatures;
-  std::vector<bool> monotone;
-  std::vector<int> leafNode;
-  std::vector<double> lower, upper;
-  std::vector<std::vector<bool>> levels;
-  bool oblique = false;
-  std::vector<size_t> position;
-
-  // Fills `position`: the place of every leaf when the leaves of the node
-  // table are read from left to right
-  void readPositions(const Rcpp::List &nodes, const std::vector<int> &leafRows) {
-
-    const int root = readRoot(nodes);
-    const ChildRows children = readChildren(nodes, NodeRows(nodes));
-
-    std::vector<size_t> positionOfRow(children.left.size(), 0);
-    size_t next = 0;
-    std::vector<int> pending(1, root);
-    while (!pending.empty()) {
-      const int k = pending.back();
-      pending.pop_back();
-      if (children.left[k] < 0) {
-        positionOfRow[k] = next++;
-        continue;
-      }
-      pending.push_back(children.right[k]);
-      pending.push_back(children.left[k]);
-    }
-
-    this->position.clear();
-    for (const int k : leafRows) {
-      this->position.push_back(positionOfRow[k]);
+    this->levels.resize(this->size() * this->nFeatures);
+    for (size_t l = 0; l < this->size(); l++) {
+      const std::vector<std::vector<bool>> &own = levelsOf[this->leafRows[l]];
+      std::copy(own.begin(), own.end(), this->levels.begin() + l * this->nFeatures);
     }
   }
 };
 
 } // namespace
 
+Rcpp::List leafOrderFrame(const Rcpp::List &nodes, const Rcpp::List &features, const Rcpp::LogicalVector &monotoneCols) {
+
+  const LeafRegions regions(nodes, features, monotoneCols);
+  const std::vector<std::pair<size_t, size_t>> pairs =
+    reducedOrder(regions.size(), [&](const size_t a, const size_t b) { return regions.precedes(a, b); });
+
+  Rcpp::IntegerVector lower(pairs.size()), upper(pairs.size());
+  for (size_t p = 0; p < pairs.size(); p++) {
+    lower[p] = regions.nodeOf(pairs[p].first);
+    upper[p] = regions.nodeOf(pairs[p].second);
+  }
+
+  Rcpp::List columns;
+  columns["lower"] = lower;
+  columns["upper"] = upper;
+  return asDataFrame(columns, pairs.size());
+}
+
 // [[Rcpp::export]]
 Rcpp::List nodeLeafOrder(const Rcpp::List &tree) {
 
-  const LeafRegions regions(tree);
-  const size_t nLeaves = regions.size();
+  const LeafRegions regions(tree["nodes"], tree["features"], tree["monotone"]);
 
   std::vector<int> lower, upper;
-  for (size_t a = 0; a < nLeaves; a++) {
+  for (size_t a = 0; a < regions.size(); a++) {
     Rcpp::checkUserInterrupt();
 
-    for (size_t b = 0; b < nLeaves; b++) {
+    for (size_t b = 0; b < regions.size(); b++) {
       if (a != b && regions.precedes(a, b)) {
         lower.push_back(regions.nodeOf(a));
         upper.push_back(regions.nodeOf(b));
@@ -406,49 +262,33 @@ Rcpp::List nodeLeafOrder(const Rcpp::List &tree) {
     }
   }
 
-  return Rcpp::List::create(
-    Rcpp::Named("lower") = Rcpp::IntegerVector(lower.begin(), lower.end()),
-    Rcpp::Named("upper") = Rcpp::IntegerVector(upper.begin(), upper.end())
-  );
+  return Rcpp::List::create(Rcpp::Named("lower") = lower, Rcpp::Named("upper") = upper);
 }
 
 // [[Rcpp::export]]
 Rcpp::List nodeViolations(const Rcpp::List &tree, const Rcpp::NumericVector &rank) {
 
-  const LeafRegions regions(tree);
-  const size_t nLeaves = regions.size();
-
   const Rcpp::List nodes = tree["nodes"];
-  const Rcpp::LogicalVector leaf = nodes["leaf"];
-  if (rank.length() != leaf.length()) {
+  const LeafRegions regions(nodes, tree["features"], tree["monotone"]);
+  if (rank.length() != Rf_xlength(nodes["leaf"])) {
     Rcpp::stop("rank must hold one number per row of the node table.");
-  }
-
-  // The rank of every leaf, in the order of the node table
-  std::vector<double> leafRank;
-  for (R_xlen_t k = 0; k < leaf.length(); k++) {
-    if (leaf[k]) leafRank.push_back(rank[k]);
   }
 
   std::vector<int> lower, upper;
   double pairs = 0.0;
-  for (size_t a = 0; a < nLeaves; a++) {
+  for (size_t a = 0; a < regions.size(); a++) {
     Rcpp::checkUserInterrupt();
 
-    for (size_t b = 0; b < nLeaves; b++) {
+    for (size_t b = 0; b < regions.size(); b++) {
       if (a == b || !regions.precedes(a, b)) continue;
 
       pairs += 1.0;
-      if (leafRank[a] > leafRank[b]) {
+      if (rank[regions.rowOf(a)] > rank[regions.rowOf(b)]) {
         lower.push_back(regions.nodeOf(a));
         upper.push_back(regions.nodeOf(b));
       }
     }
   }
 
-  return Rcpp::List::create(
-    Rcpp::Named("lower") = Rcpp::IntegerVector(lower.begin(), lower.end()),
-    Rcpp::Named("upper") = Rcpp::IntegerVector(upper.begin(), upper.end()),
-    Rcpp::Named("pairs") = pairs
-  );
+  return Rcpp::List::create(Rcpp::Named("lower") = lower, Rcpp::Named("upper") = upper, Rcpp::Named("pairs") = pairs);
 }

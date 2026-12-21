@@ -287,7 +287,7 @@ void buildRegressionTree(Tree* tree, Node* parent, const std::vector<size_t> &su
 
   std::vector<FeatureSpace> leftDomains;
   std::vector<FeatureSpace> rightDomains;
-  childFeatureSpaces(parent, *bestSplit, env->X, leftDomains, rightDomains);
+  childFeatureSpaces(parent, *bestSplit, leftDomains, rightDomains);
 
   Node* nodeLeft = tree->addNode(new RegressionNode(parent, leftDomains, bestSplit->bucket1));
   parent->child1 = nodeLeft;
@@ -553,13 +553,15 @@ Rcpp::List growRegressionTree(
   Rcpp::LogicalVector monotone = Rcpp::clone(monotoneCols);
   monotone.names() = X.names();
 
+  const Rcpp::List features = featureInfo(X);
+
   // The tree object: the node table and everything needed to interpret it
   Rcpp::List result;
   result["type"] = "regression";
   result["nodes"] = asDataFrame(columns, nNodes);
-  result["leafOrder"] = leafOrderFrame(&tree, monotoneCols);
+  result["leafOrder"] = leafOrderFrame(result["nodes"], features, monotoneCols);
   result["monotone"] = monotone;
-  result["features"] = featureInfo(X);
+  result["features"] = features;
   result["control"] = Rcpp::List::create(
     Rcpp::Named("minLeafSize") = static_cast<int>(minLeafSize),
     Rcpp::Named("maxDepth") = maxDepth,

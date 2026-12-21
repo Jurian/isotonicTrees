@@ -3,7 +3,7 @@
 // Implements the data structures that every tree type shares. They are
 // declared and documented in class_defs.h.
 //
-// FeatureSpace holds the bounds of one feature within a node. SortedColumns
+// SortedColumns
 // computes the ascending row order of every ordered column once per data set, so
 // that the split search can walk a column without sorting it again. Unordered
 // factors have no such order and are skipped. splitValueBetween() finds the
@@ -18,8 +18,6 @@
 #include <cmath>
 #include <limits>
 #include "class_defs.h"
-
-FeatureSpace::FeatureSpace() : isInfLeft(true), isInfRight(true), min(0), max(0) {}
 
 // The row indices of a column in ascending order. The sort is stable, so rows
 // with the same value keep the sequence of the data.

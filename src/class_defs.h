@@ -25,30 +25,14 @@
 #include <Rcpp.h>
 
 /**
- * @brief Represents the range of a feature for a node in a decision tree.
+ * @brief The range of a feature for a node in a decision tree, unbounded until a split bounds it.
  *
- * This struct holds information about the minimum and maximum values of a feature,
- * along with flags indicating whether the range is considered infinite on the left or right side.
+ * A split on an unordered factor or on a weighted sum of features leaves the range as it is.
  */
 struct FeatureSpace {
-  bool isInfLeft;  // Indicates if the left bound is infinite.
-  bool isInfRight; // Indicates if the right bound is infinite.
-  double min;      // The minimum value of the feature.
-  double max;      // The maximum value of the feature.
-
-  // For an unordered factor: one flag per level that tells whether the level can
-  // occur in the node. An empty vector means that every level can occur.
-  std::vector<bool> levels;
-
-  /**
-   * @brief Default constructor for the FeatureSpace struct.
-   *
-   * Initializes a FeatureSpace object with the left and right bounds marked as infinite
-   * (`isInfLeft` and `isInfRight` are set to true), and the minimum and maximum values set to 0.
-   */
-  FeatureSpace();
+  double min = R_NegInf;  // The lower bound of the feature.
+  double max = R_PosInf;  // The upper bound of the feature.
 };
-
 /**
  * @brief Manages the ordering of columns in a dataset.
  *
