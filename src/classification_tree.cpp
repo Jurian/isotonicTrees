@@ -22,8 +22,8 @@
 ClassificationEnv::ClassificationEnv(const TrainingData &data, const GrowSettings &settings)
   : Env<INTSXP>(data, data.labels, settings), nClasses(data.classes.length()) {}
 
-Node* ClassificationEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
-  return new ClassificationNode(parent, featureSpaces, bucket, *this);
+std::unique_ptr<Node> ClassificationEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
+  return std::make_unique<ClassificationNode>(parent, featureSpaces, bucket, *this);
 }
 
 std::vector<double> ClassificationEnv::emptySummary() const {
@@ -207,7 +207,7 @@ Rcpp::List growClassificationTree(const TrainingData &data, const std::vector<si
   }
 
   for (size_t k = 0; k < nNodes; k++) {
-    const ClassificationNode* node = static_cast<const ClassificationNode*>(tree.nodes[k]);
+    const ClassificationNode* node = static_cast<const ClassificationNode*>(tree.nodes[k].get());
     label[k] = node->label;
     gini[k] = node->impurity;
     for (size_t c = 0; c < env.nClasses; c++) {

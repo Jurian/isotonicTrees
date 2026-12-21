@@ -402,8 +402,7 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
   const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
 
   // The mean of every node. A relabelled tree keeps it next to the new value.
-  const Rcpp::NumericVector mean = nodes.containsElementNamed("grownValue") ?
-    Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
+  const Rcpp::NumericVector mean = readGrownValues(nodes);
 
   IctState state = readState(tree);
 
@@ -411,9 +410,7 @@ Rcpp::List ictRoundsRegression(const Rcpp::List &tree, const Rcpp::RObject &solv
   // every level. Its value is the quantile of the main level.
   const std::vector<int> percents = treePercents(tree);
   if (!percents.empty()) {
-    if (!solver.isNULL()) {
-      Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
-    }
+    checkQuantileSolver(solver);
     std::vector<std::vector<double>> observations = leafObservations(tree);
     const std::vector<std::vector<double>> quantileOf =
       ictQuantiles(state, readQuantileColumns(nodes, percents), observations, percents);

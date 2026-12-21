@@ -81,6 +81,17 @@ ChildRows readChildren(const Rcpp::List &nodes, const NodeRows &nodeRows);
 int readRoot(const Rcpp::List &nodes);
 
 /**
+ * @brief Read the mean of the observations of every node of a regression tree.
+ *
+ * A relabelled tree keeps the means in the column `grownValue`, next to its
+ * new values. In any other tree they are the column `value`.
+ *
+ * @param nodes The node table.
+ * @return The mean of every node.
+ */
+Rcpp::NumericVector readGrownValues(const Rcpp::List &nodes);
+
+/**
  * @brief Find the leaves.
  *
  * @param nodes The node table, with the column `leaf`.

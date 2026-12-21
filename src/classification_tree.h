@@ -41,7 +41,7 @@ public:
    * @param bucket The row indices that belong to the node.
    * @return The new node.
    */
-  Node* createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const override;
+  std::unique_ptr<Node> createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const override;
 
   /**
    * @brief Returns the summary of an empty set of rows: a count of 0 for every class.

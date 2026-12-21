@@ -46,7 +46,7 @@ void buildTree(Env<RTYPE> &env, Tree &tree, Node* parent, const std::vector<size
   }
 
   if (!bestSplit.has_value()) {
-    tree.setLeaf(parent);
+    parent->isLeaf = true;
 
     if (env.settings.verbose) {
       Rcpp::Rcout << "Leaf of size " << parent->size << std::endl;

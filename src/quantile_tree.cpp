@@ -9,13 +9,13 @@
 #include <vector>
 #include "quantile_tree.h"
 #include "isotonic_quantiles.h"
+#include "training_data.h"
 
 std::vector<int> quantilesPercents(const Rcpp::RObject &quantiles) {
   std::vector<int> percents;
   if (quantiles.isNULL()) return percents;
 
-  const bool isNumber = (TYPEOF(quantiles) == REALSXP || TYPEOF(quantiles) == INTSXP) && !Rf_isObject(quantiles);
-  if (!isNumber || Rf_xlength(quantiles) < 1) {
+  if (!isPlainNumber(quantiles) || Rf_xlength(quantiles) < 1) {
     Rcpp::stop("quantiles must be NULL or quantile levels, multiples of 0.01 from 0.01 to 0.99.");
   }
   const Rcpp::NumericVector levels = Rcpp::as<Rcpp::NumericVector>(quantiles);
@@ -54,6 +54,11 @@ bool pinballCriterion(const std::string &criterion, const std::vector<int> &perc
   return true;
 }
 
+void checkQuantileSolver(const Rcpp::RObject &solver) {
+  if (!solver.isNULL()) {
+    Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
+  }
+}
 
 std::string quantileColumn(const int percent) {
   return "q" + std::to_string(percent);

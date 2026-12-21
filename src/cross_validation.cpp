@@ -118,13 +118,11 @@ SequenceTree::SequenceTree(
   if (this->regression) {
     const Rcpp::NumericVector value = nodes["value"];
     this->grownValue.assign(value.begin(), value.end());
-    this->mean = nodes.containsElementNamed("grownValue") ? Rcpp::as<Rcpp::NumericVector>(nodes["grownValue"]) : value;
+    this->mean = readGrownValues(nodes);
     this->size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
     this->percents = treePercents(tree);
     if (!this->percents.empty()) {
-      if (!solver.isNULL()) {
-        Rcpp::stop("The quantiles of a tree are computed by the built-in solver, so solver must be \"maxflow\".");
-      }
+      checkQuantileSolver(solver);
       this->grownObservations = leafObservations(tree);
       this->grownQuantiles = readQuantileColumns(nodes, this->percents);
     }
@@ -491,6 +489,14 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   this->reachLabel.swap(newLabel);
 }
 
+// The leaf of the tree that was cut back for a left-out row, which falls in
+// the given row of the node table
+static int leafOfLeftOut(const SequenceTree &steps, const int leafRow) {
+  const int leaf = steps.leafOf[leafRow];
+  if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
+  return leaf;
+}
+
 // [[Rcpp::export]]
 Rcpp::List cvErrors(
     const Rcpp::DataFrame &X,
@@ -593,8 +599,7 @@ Rcpp::List cvErrors(
       steps.cutBack(at[s]);
 
       for (size_t i = 0; i < out.size(); i++) {
-        const int leaf = steps.leafOf[leafRow[i]];
-        if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
+        const int leaf = leafOfLeftOut(steps, leafRow[i]);
 
         // The error of a numeric response is a share of its range
         const double actual = regression ? response[out[i]] : static_cast<double>(labels[out[i]]);
@@ -692,16 +697,14 @@ Rcpp::NumericMatrix leftOutValues(
         }
       }
       for (size_t i = 0; i < out.size(); i++) {
-        const int leaf = steps.leafOf[leafRow[i]];
-        if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
+        const int leaf = leafOfLeftOut(steps, leafRow[i]);
         result(out[i], 0) = responses[leaf].deviation();
       }
       continue;
     }
 
     for (size_t i = 0; i < out.size(); i++) {
-      const int leaf = steps.leafOf[leafRow[i]];
-      if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
+      const int leaf = leafOfLeftOut(steps, leafRow[i]);
       for (R_xlen_t j = 0; j < result.ncol(); j++) {
         result(out[i], j) = steps.quantileOf[j][leaf];
       }

@@ -73,6 +73,12 @@ std::string quantileColumn(const int percent);
  */
 bool pinballCriterion(const std::string &criterion, const std::vector<int> &percents);
 
+/**
+ * @brief Stop when a tree for quantiles is given a solver of the user.
+ *
+ * @param solver The argument `solver` as it was passed from R, `NULL` for the built-in solver.
+ */
+void checkQuantileSolver(const Rcpp::RObject &solver);
 
 /**
  * @brief Read the quantiles of every node from a node table.

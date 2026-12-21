@@ -75,8 +75,8 @@ static MeanAndError meanAndError(const Rcpp::NumericVector &response, const std:
 RegressionEnv::RegressionEnv(const TrainingData &data, const GrowSettings &settings, const double rootDeviation)
   : Env<REALSXP>(data, this->standardized, settings), standardized(data.X.nrow()), rootDeviation(rootDeviation) {}
 
-Node* RegressionEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
-  return new RegressionNode(parent, featureSpaces, bucket, *this);
+std::unique_ptr<Node> RegressionEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
+  return std::make_unique<RegressionNode>(parent, featureSpaces, bucket, *this);
 }
 
 void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
@@ -418,7 +418,7 @@ Rcpp::List growRegressionTree(const TrainingData &data, const std::vector<size_t
     quantiles.push_back(Rcpp::NumericVector(nNodes));
   }
   for (size_t k = 0; k < nNodes; k++) {
-    const RegressionNode* node = static_cast<const RegressionNode*>(tree.nodes[k]);
+    const RegressionNode* node = static_cast<const RegressionNode*>(tree.nodes[k].get());
     value[k] = node->value;
     error[k] = node->error;
     for (size_t j = 0; j < percents.size(); j++) {

@@ -9,10 +9,6 @@
 #ifndef PREDICTION_H
 #define PREDICTION_H
 
-#include <algorithm>
-#include <numeric>
-#include <string>
-#include <unordered_map>
 #include <vector>
 #include <Rcpp.h>
 

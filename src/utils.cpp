@@ -73,7 +73,7 @@ Rcpp::List nodeColumns(const Tree* tree, const Rcpp::DataFrame &X) {
   bool anyOblique = false;
 
   for (size_t k = 0; k < n; k++) {
-    const Node* nd = tree->nodes[k];
+    const Node* nd = tree->nodes[k].get();
 
     // Node numbers are counted from 1 on the R side
     node[k] = nd->id + 1;

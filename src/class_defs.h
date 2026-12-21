@@ -22,6 +22,7 @@
 #ifndef CLASS_DEFS_H
 #define CLASS_DEFS_H
 
+#include <memory>
 #include <vector>
 #include <Rcpp.h>
 #include "training_data.h"
@@ -202,32 +203,15 @@ public:
   /**
    * @brief All nodes of the tree in order of creation, the root first. The tree owns these nodes.
    */
-  std::vector<Node*> nodes;
-
-  /**
-   * @brief The leaf nodes of the tree.
-   */
-  std::vector<Node*> leaves;
-
-  /**
-   * @brief Destructor. Frees all nodes of the tree.
-   */
-  ~Tree();
+  std::vector<std::unique_ptr<Node>> nodes;
 
   /**
    * @brief Adds a node, which gets the next number. The caller links it to its parent.
    *
-   * @param node Pointer to the new node.
-   * @return The same pointer.
+   * @param node The new node, which the tree owns from here on.
+   * @return A pointer to the node, valid as long as the tree exists.
    */
-  Node* addNode(Node* node);
-
-  /**
-   * @brief Marks a node as a leaf node.
-   *
-   * @param node Pointer to the node to be marked as a leaf.
-   */
-  void setLeaf(Node* node);
+  Node* addNode(std::unique_ptr<Node> node);
 };
 
 /**
@@ -301,7 +285,7 @@ public:
    * @param bucket The row indices that belong to the node.
    * @return The new node, which the caller hands to a Tree.
    */
-  virtual Node* createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const = 0;
+  virtual std::unique_ptr<Node> createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const = 0;
 
   /**
    * @brief Prepares the split search of a node, for a tree type whose summaries depend on the node.

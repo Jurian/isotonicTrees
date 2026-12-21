@@ -64,6 +64,10 @@ int readRoot(const Rcpp::List &nodes) {
   return root;
 }
 
+Rcpp::NumericVector readGrownValues(const Rcpp::List &nodes) {
+  return nodes[nodes.containsElementNamed("grownValue") ? "grownValue" : "value"];
+}
+
 std::vector<int> readLeaves(const Rcpp::List &nodes) {
 
   const Rcpp::LogicalVector leaf = nodes["leaf"];

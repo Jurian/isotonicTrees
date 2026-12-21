@@ -6,9 +6,8 @@
 // splitValueBetween() finds the value at which two neighbouring values are
 // split. SplitPoint stores a candidate split together with the rows of its two
 // children. Node stores the place of a node in the tree and the split that
-// divides it. Tree keeps all nodes in order of creation, numbers them and
-// frees them in its destructor, so the tree owns every node that is added to
-// it.
+// divides it. Tree owns every node that is added to it, keeps them in order of
+// creation and numbers them.
 //
 // Env is a class template, so its constructor is defined in class_defs.h.
 
@@ -45,19 +44,8 @@ SplitPoint::SplitPoint(const Type type, const double cost, std::vector<size_t> b
 Node::Node(Node* parent, std::vector<FeatureSpace>& featureSpaces, const std::vector<size_t> &bucket)
   : parent(parent), size(bucket.size()), featureSpaces(std::move(featureSpaces)) {}
 
-Tree::~Tree() {
-  for (Node* node : this->nodes) {
-    delete node;
-  }
-}
-
-Node* Tree::addNode(Node* node) {
+Node* Tree::addNode(std::unique_ptr<Node> node) {
   node->id = this->nodes.size();
-  this->nodes.push_back(node);
-  return node;
-}
-
-void Tree::setLeaf(Node* node) {
-  node->isLeaf = true;
-  this->leaves.push_back(node);
+  this->nodes.push_back(std::move(node));
+  return this->nodes.back().get();
 }

@@ -19,6 +19,10 @@
 // the new data and brings it into the form that is expected here. The checks
 // in this file guard against a tree object that was changed by hand.
 
+#include <algorithm>
+#include <numeric>
+#include <string>
+#include <unordered_map>
 #include "prediction.h"
 #include "node_table.h"
 #include "oblique_split.h"
@@ -168,7 +172,7 @@ std::vector<int> leafRowsOf(const Rcpp::List &tree, const Rcpp::List &newdata, c
 
       if (!obliqueWeights[k].empty()) {
         terms.clear();
-        for (const size_t i : obliqueCols[k]) terms.push_back(columns[i].valueAt(row));
+        for (const size_t col : obliqueCols[k]) terms.push_back(columns[col].valueAt(row));
         toLeft = goesLeft(obliqueScore(obliqueWeights[k], terms), splitValue[k]);
       } else if (!leftCodes[k].empty()) {
         const int code = column.integer[row];
