@@ -294,7 +294,8 @@ The quantiles are computed by the built-in solver.
 \section{Hints}{
 
 Some input is valid and probably not what was meant: a numeric response
-that looks like class labels, plain factors among the features, a factor with many
+that looks like class labels, a single response that lies so far from the
+others that it decides the tree, plain factors among the features, a factor with many
 levels that makes growing slow, so many rows that the grown tree becomes
 very large, or fewer rows than parts for the cross-validation. \code{isotonicTree()} then gives a hint that says what it
 does and how to state the choice. All hints of a call come as one message,

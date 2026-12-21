@@ -134,3 +134,21 @@ test_that("data with fewer rows than folds uses one part per row and says so", {
   expect_error(isotonicTree(X, itr.y[1:8], prune = pruneOptions(folds = 1)), "folds must be")
   expect_error(isotonicTree(X, itr.y[1:8], prune = pruneOptions(folds = 2.5)), "folds must be")
 })
+
+test_that("a hint names the one response that decides a tree for the mean", {
+  showHints()
+  X <- itr.X[c("a", "b")]
+  y <- itr.y
+  y[17] <- 1e6
+  expect_message(isotonicTree(X, y, prune = "none"), "Row 17 holds 99 percent .* value 1e\\+06.*quantiles = 0.5")
+  expect_no_message(isotonicTree(X, y, quantiles = 0.5, minLeafSize = 10))
+  expect_no_message(isotonicTree(X, itr.y, prune = "none"))
+
+  # The unit does not matter, and an ordinary, constant or invalid response gives no hint
+  expect_match(dominantRowHint(y * 1e150), "Row 17 ")
+  expect_match(dominantRowHint(-y * 1e-150), "Row 17 ")
+  expect_identical(dominantRowHint(itr.y), character(0))
+  expect_identical(dominantRowHint(rep(3, 10)), character(0))
+  expect_identical(dominantRowHint(c(1, NA, 1e9, 2)), character(0))
+  expect_identical(dominantRowHint(c(1, 2)), character(0))
+})

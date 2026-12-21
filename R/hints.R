@@ -44,6 +44,33 @@ classLikeHint <- function(y) {
          "For a regression tree without this hint, set type = \"regression\".")
 }
 
+# The share of the squared error of the response above which a single row
+# decides how a tree for the mean is pruned. In our measurements on 200 rows
+# the cross-validation began to return a tree of one leaf at about this share.
+# One row of normally distributed responses held at most 30 percent of it.
+dominantRowShare <- 0.9
+
+# The hint for a response in which one row holds nearly all of the squared
+# error, such as a code for an unknown value. A response that is not valid is
+# refused later, by the grower.
+dominantRowHint <- function(y) {
+  if (length(y) < 3 || !all(is.finite(y)) || min(y) == max(y)) {
+    return(character(0))
+  }
+  # Shares do not depend on the unit, and small numbers do not overflow
+  scaled <- y / max(abs(y))
+  squares <- (scaled - mean(scaled))^2
+  row <- which.max(squares)
+  share <- squares[row] / sum(squares)
+  if (is.na(share) || share <= dominantRowShare) {
+    return(character(0))
+  }
+  paste0("Row ", row, " holds ", floor(100 * share), " percent of the squared error of y, with the value ",
+         format(unname(y[row]), digits = 6), ". This one response can keep the tree from finding the differences between ",
+         "the other rows. Check the value, or set quantiles = 0.5 for a tree that predicts the median, which a ",
+         "single response hardly changes.")
+}
+
 # The hint for plain factors among the features when monotone is left at its
 # default TRUE: they are left out of the constraint, since their levels carry
 # no order.

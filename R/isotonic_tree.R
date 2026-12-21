@@ -201,7 +201,8 @@
 #'
 #' @section Hints:
 #' Some input is valid and probably not what was meant: a numeric response
-#' that looks like class labels, plain factors among the features, a factor with many
+#' that looks like class labels, a single response that lies so far from the
+#' others that it decides the tree, plain factors among the features, a factor with many
 #' levels that makes growing slow, so many rows that the grown tree becomes
 #' very large, or fewer rows than parts for the cross-validation. `isotonicTree()` then gives a hint that says what it
 #' does and how to state the choice. All hints of a call come as one message,
@@ -322,6 +323,7 @@ isotonicTree.default <- function(x, y, monotone = TRUE, minLeafSize = 7, maxDept
   # The hints of this call are given together, before the tree is grown
   giveHints(c(
     if (type == "regression" && stated == "auto") classLikeHint(y),
+    if (type == "regression" && is.null(quantiles)) dominantRowHint(y),
     plainFactorHint(x, monotone),
     if (type == "classification") slowFactorHint(x, y, monotoneCols),
     largeTreeHint(rows, minLeafSize, maxDepth, minImprovement),
