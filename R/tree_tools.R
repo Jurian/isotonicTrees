@@ -200,7 +200,8 @@ print.isotonicTree <- function(x, ...) {
   monotone <- names(x$monotone)[x$monotone]
   regression <- treeType(x) == "regression"
 
-  cat(treeTitle(x), ": ", nrow(nodes), " nodes, ", sum(nodes$leaf), " leaves\n", sep = "")
+  cat(treeTitle(x), ": ", nrow(nodes), if (nrow(nodes) == 1) " node, " else " nodes, ",
+      sum(nodes$leaf), if (sum(nodes$leaf) == 1) " leaf\n" else " leaves\n", sep = "")
   if (!regression) {
     cat("Classes:", paste(x$classes, collapse = " < "), "\n")
   }

@@ -453,7 +453,8 @@ plotPruning <- function(tree, main) {
   axis(1, at = table$leaves, col = quietColour, col.axis = quietColour, las = 1)
   axis(2, col = quietColour, col.axis = quietColour, las = 1)
   axis(3, at = table$leaves, labels = table$ictLeaves, col = quietColour, col.axis = quietColour, las = 1)
-  mtext("Leaves after ICT", side = 3, line = 2, col = quietColour, cex = 0.9)
+  # mtext() does not scale its text with the size of the plot by itself
+  mtext("Leaves after ICT", side = 3, line = 2, col = quietColour, cex = 0.9 * par("cex"))
   abline(h = pretty(limits), col = "#eeeeee")
 
   # With the one-standard-error rule, the threshold that the selected step meets

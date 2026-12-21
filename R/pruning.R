@@ -122,8 +122,7 @@ pruneTree <- function(sequence, alpha) {
   order <- data.frame(lower = nodes$node[lowerRow[once]], upper = nodes$node[upperRow[once]])
 
   nodes <- makeLeaves(nodes, kept & !internal & !nodes$leaf)
-  nodes <- nodes[kept, ]
-  row.names(nodes) <- NULL
+  nodes <- keepNodes(nodes, kept)
 
   tree$nodes <- nodes
   tree$leafOrder <- order

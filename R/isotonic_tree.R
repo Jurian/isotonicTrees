@@ -591,8 +591,7 @@ ict <- function(tree, method = c("direct", "original")) {
   }
 
   nodes <- makeLeaves(nodes, result$leaf & !nodes$leaf)
-  nodes <- nodes[result$kept, ]
-  row.names(nodes) <- NULL
+  nodes <- keepNodes(nodes, result$kept)
 
   tree$nodes <- nodes
   tree$leafOrder <- data.frame(lower = result$lower, upper = result$upper)
@@ -623,6 +622,17 @@ makeLeaves <- function(nodes, becomesLeaf) {
   }
   if (!is.null(nodes$splitCodes)) {
     nodes$splitCodes[becomesLeaf] <- list(NULL)
+  }
+  nodes
+}
+
+# Keeps the marked rows of a node table. The column splitWeights goes when no
+# oblique split is left, since its presence says that the tree has one.
+keepNodes <- function(nodes, kept) {
+  nodes <- nodes[kept, ]
+  row.names(nodes) <- NULL
+  if (all(vapply(nodes$splitWeights, is.null, logical(1)))) {
+    nodes$splitWeights <- NULL
   }
   nodes
 }
