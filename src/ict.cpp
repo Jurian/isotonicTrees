@@ -75,6 +75,14 @@ IctState readState(const Rcpp::List &tree) {
   return state;
 }
 
+std::vector<int> currentLeaves(const IctState &state) {
+  std::vector<int> leaves;
+  for (int k = 0; k < state.nNodes; k++) {
+    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
+  }
+  return leaves;
+}
+
 /**
  * @brief Run the rounds of the ICT algorithm on the state of a tree.
  *
@@ -119,11 +127,7 @@ static void runRounds(
     Rcpp::checkUserInterrupt();
 
     // Relabel the current leaves
-    std::vector<int> leafRows;
-    for (int k = 0; k < nNodes; k++) {
-      if (state.kept[k] && state.isLeaf[k]) leafRows.push_back(k);
-    }
-
+    const std::vector<int> leafRows = currentLeaves(state);
     relabel(leafRows, LeafPositions(leafRows, nNodes).pairsOf(state.pairs));
 
     // Prune every node whose two children are leaves with the same label,

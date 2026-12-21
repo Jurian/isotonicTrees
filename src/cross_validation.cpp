@@ -48,6 +48,39 @@
 #include "relabel.h"
 #include "quantile_tree.h"
 
+/**
+ * @brief The mean and the variance of values that are added one by one (Welford, 1962).
+ */
+class RunningVariance {
+public:
+  /**
+   * @brief Adds a value.
+   *
+   * @param value The value.
+   */
+  void add(const double value) {
+    this->count += 1.0;
+    const double before = value - this->mean;
+    this->mean += before / this->count;
+    this->squares += before * (value - this->mean);
+  }
+
+  /**
+   * @brief The standard deviation of the values so far, with one less than their number as divisor.
+   *
+   * @return The standard deviation, 0 for fewer than two values.
+   */
+  double deviation() const {
+    const double variance = this->count > 1.0 ? this->squares / (this->count - 1.0) : 0.0;
+    return std::sqrt(variance > 0.0 ? variance : 0.0);
+  }
+
+private:
+  double count = 0.0;    // The number of values
+  double mean = 0.0;     // Their mean
+  double squares = 0.0;  // The sum of their squared deviations from the mean
+};
+
 SequenceTree::SequenceTree(
     const Rcpp::List &tree,
     const Rcpp::NumericVector &pruneAlpha,
@@ -124,7 +157,7 @@ void SequenceTree::cutBack(const double complexity) {
   // cross-validation come from the sequence of the tree on all rows, and the
   // tree of a fold has a sequence of its own.
   if (step == this->currentStep) return;
-  const bool later = this->currentStep >= 0 && step > this->currentStep;
+  const bool incremental = this->currentStep >= 0 && step > this->currentStep && !this->stepLeaves.empty();
   this->currentStep = step;
 
   // Cut the tree back: one pass from the top decides for every node whether
@@ -152,14 +185,13 @@ void SequenceTree::cutBack(const double complexity) {
   if (this->regression && !this->percents.empty()) {
     // The responses of the leaves and the solution of the solver, which is
     // exact, are carried from step to step
-    const bool incremental = later && !this->fitLeaves.empty();
     this->updateObservations(incremental);
     this->updateQuantileFit(state, incremental, this->stepObservations);
     this->quantileOf = ictQuantiles(state, this->grownQuantiles, this->stepObservations, this->percents, &this->quantileFit, true);
 
     // ICT gave the nodes that it merged a copy of the responses below them
     std::vector<bool> isLeaf(this->nNodes, false);
-    for (const int k : this->fitLeaves) isLeaf[k] = true;
+    for (const int k : this->stepLeaves) isLeaf[k] = true;
     for (int k = 0; k < this->nNodes; k++) {
       if (!isLeaf[k] && !this->stepObservations[k].empty()) std::vector<double>().swap(this->stepObservations[k]);
     }
@@ -168,13 +200,13 @@ void SequenceTree::cutBack(const double complexity) {
     // The built-in solver is exact, so its solution can be carried from step
     // to step. A solver written in R relabels every tree on its own.
     if (this->solver.isNULL()) {
-      this->updateFit(state, later && !this->fitLeaves.empty());
+      this->updateFit(state, incremental);
       this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver, &this->fit);
     } else {
       this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, this->solver);
     }
   } else if (this->solver.isNULL()) {
-    this->updateReach(state, later && !this->reachLeaves.empty());
+    this->updateReach(state, incremental);
     this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct, &this->reachLabel);
   } else {
     this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->solver, this->direct);
@@ -219,7 +251,7 @@ void SequenceTree::updateObservations(const bool incremental) {
   std::vector<int> pieces(this->nNodes, 0);
   std::vector<size_t> firstPiece(this->nNodes, 0);
   std::vector<int> merged;
-  for (const int q : this->fitLeaves) {
+  for (const int q : this->stepLeaves) {
     const int p = this->leafOf[q];
     if (p == q) continue;
     std::vector<double> &target = this->stepObservations[p];
@@ -244,7 +276,15 @@ void SequenceTree::updateObservations(const bool incremental) {
   }
 }
 
-double SequenceTree::pinballOf(const double response, const int leaf, const double scale) const {
+double SequenceTree::errorOf(const double response, const int leaf, const double scale) const {
+
+  if (!this->regression) return std::fabs(this->labelOf[leaf] - response);
+
+  if (this->percents.empty()) {
+    const double difference = (this->valueOf[leaf] - response) / scale;
+    return difference * difference;
+  }
+
   double loss = 0.0;
   for (size_t j = 0; j < this->percents.size(); j++) {
     const double level = this->percents[j] / 100.0;
@@ -256,10 +296,7 @@ double SequenceTree::pinballOf(const double response, const int leaf, const doub
 
 void SequenceTree::updateFit(const IctState &state, const bool incremental) {
 
-  std::vector<int> leaves;
-  for (int k = 0; k < this->nNodes; k++) {
-    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
-  }
+  std::vector<int> leaves = currentLeaves(state);
 
   std::vector<double> newFit = this->carryFit(
     state, leaves, incremental, this->fit,
@@ -269,15 +306,12 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
     });
 
   this->fit.swap(newFit);
-  this->fitLeaves.swap(leaves);
+  this->stepLeaves.swap(leaves);
 }
 
 void SequenceTree::updateQuantileFit(const IctState &state, const bool incremental, std::vector<std::vector<double>> &observations) {
 
-  std::vector<int> leaves;
-  for (int k = 0; k < this->nNodes; k++) {
-    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
-  }
+  std::vector<int> leaves = currentLeaves(state);
 
   const size_t nLevels = this->percents.size();
   if (this->quantileFit.size() != nLevels) this->quantileFit.assign(nLevels, std::vector<double>());
@@ -293,7 +327,7 @@ void SequenceTree::updateQuantileFit(const IctState &state, const bool increment
     this->quantileFit[j].swap(newFit);
   }
 
-  this->fitLeaves.swap(leaves);
+  this->stepLeaves.swap(leaves);
 }
 
 std::vector<double> SequenceTree::carryFit(
@@ -333,7 +367,7 @@ std::vector<double> SequenceTree::carryFit(
   // for now.
   std::vector<double> lowest(this->nNodes, 0.0), highest(this->nNodes, 0.0);
   std::vector<bool> merged(this->nNodes, false);
-  for (const int q : this->fitLeaves) {
+  for (const int q : this->stepLeaves) {
     const int p = this->leafOf[q];
     if (p == q) {
       newFit[q] = earlier[q];
@@ -376,18 +410,11 @@ std::vector<double> SequenceTree::carryFit(
     std::vector<std::vector<int>> rows(joined.size());
     for (const int k : leaves) {
       const double value = newFit[k];
-      size_t from = 0, to = joined.size();
-      while (from < to) {
-        const size_t middle = (from + to) / 2;
-        if (joined[middle].second < value) {
-          from = middle + 1;
-        } else {
-          to = middle;
-        }
-      }
-      if (from < joined.size() && joined[from].first <= value) {
-        rangeOf[k] = static_cast<int>(from);
-        rows[from].push_back(k);
+      const size_t range = std::lower_bound(joined.begin(), joined.end(), value,
+        [](const std::pair<double, double> &one, const double at) { return one.second < at; }) - joined.begin();
+      if (range < joined.size() && joined[range].first <= value) {
+        rangeOf[k] = static_cast<int>(range);
+        rows[range].push_back(k);
       }
     }
 
@@ -415,10 +442,7 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   const size_t nClasses = this->counts.size();
   const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
 
-  std::vector<int> leaves;
-  for (int k = 0; k < this->nNodes; k++) {
-    if (state.kept[k] && state.isLeaf[k]) leaves.push_back(k);
-  }
+  std::vector<int> leaves = currentLeaves(state);
 
   // Every leaf takes the earlier answer of the leaves that it holds. A
   // threshold at which the leaves of a merge differ is computed again.
@@ -430,7 +454,7 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
     std::vector<char> seen(this->nNodes);
     for (size_t c = 0; c < nThresholds; c++) {
       std::fill(seen.begin(), seen.end(), 0);
-      for (const int q : this->reachLeaves) {
+      for (const int q : this->stepLeaves) {
         const int p = this->leafOf[q];
         if (!seen[p]) {
           seen[p] = 1;
@@ -463,7 +487,7 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   }
 
   this->reach.swap(newReach);
-  this->reachLeaves.swap(leaves);
+  this->stepLeaves.swap(leaves);
   this->reachLabel.swap(newLabel);
 }
 
@@ -521,12 +545,10 @@ Rcpp::List cvErrors(
     if (!R_FINITE(scale)) Rcpp::stop("The values of y lie too far apart to compute their squared error.");
   }
 
-  // Per step the sum of the errors, and their mean and sum of squared
-  // deviations from the mean over the rows seen so far
+  // Per step the sum of the errors over the rows seen so far, and their variance
   const R_xlen_t nSteps = at.length();
   Rcpp::NumericVector total(nSteps);
-  std::vector<double> runningMean(nSteps, 0.0);
-  std::vector<double> squares(nSteps, 0.0);
+  std::vector<RunningVariance> spread(nSteps);
   R_xlen_t seen = 0;
 
   // Of trees for quantiles: per step and level the number of left-out rows
@@ -570,32 +592,21 @@ Rcpp::List cvErrors(
 
       steps.cutBack(at[s]);
 
-      R_xlen_t count = seen;
       for (size_t i = 0; i < out.size(); i++) {
         const int leaf = steps.leafOf[leafRow[i]];
         if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
 
-        double error;
-        if (!percents.empty()) {
-          // The pinball loss, as a share of the range of the response
-          error = steps.pinballOf(response[out[i]], leaf, scale);
-          for (size_t j = 0; j < percents.size(); j++) {
-            const double quantile = steps.quantileOf[j][leaf];
-            if (response[out[i]] < quantile) below(s, j)++;
-            if (response[out[i]] <= quantile) atOrBelow(s, j)++;
-          }
-        } else if (regression) {
-          const double difference = (steps.valueOf[leaf] - response[out[i]]) / scale;
-          error = difference * difference;
-        } else {
-          error = std::fabs(steps.labelOf[leaf] - labels[out[i]]);
-        }
-
-        count++;
+        // The error of a numeric response is a share of its range
+        const double actual = regression ? response[out[i]] : static_cast<double>(labels[out[i]]);
+        const double error = steps.errorOf(actual, leaf, scale);
         total[s] += error;
-        const double before = error - runningMean[s];
-        runningMean[s] += before / static_cast<double>(count);
-        squares[s] += before * (error - runningMean[s]);
+        spread[s].add(error);
+
+        for (size_t j = 0; j < percents.size(); j++) {
+          const double quantile = steps.quantileOf[j][leaf];
+          if (actual < quantile) below(s, j)++;
+          if (actual <= quantile) atOrBelow(s, j)++;
+        }
       }
     }
 
@@ -606,8 +617,7 @@ Rcpp::List cvErrors(
   Rcpp::NumericVector se(nSteps, NA_REAL);
   if (seen > 1) {
     for (R_xlen_t s = 0; s < nSteps; s++) {
-      const double variance = squares[s] / static_cast<double>(seen - 1);
-      se[s] = std::sqrt(variance > 0.0 ? variance : 0.0) / std::sqrt(static_cast<double>(seen));
+      se[s] = spread[s].deviation() / std::sqrt(static_cast<double>(seen));
     }
   }
 
@@ -674,26 +684,17 @@ Rcpp::NumericMatrix leftOutValues(
 
     if (spread) {
       // The standard deviation of the responses of every leaf, from the
-      // leaves of the grown tree that it holds (Welford, 1962)
-      std::vector<double> count(steps.nNodes, 0.0);
-      std::vector<double> mean(steps.nNodes, 0.0);
-      std::vector<double> squares(steps.nNodes, 0.0);
+      // leaves of the grown tree that it holds
+      std::vector<RunningVariance> responses(steps.nNodes);
       for (int k = 0; k < steps.nNodes; k++) {
-        const std::vector<double> &observations = steps.grownObservations[k];
-        if (observations.empty()) continue;
-        const int leaf = steps.leafOf[k];
-        for (const double response : observations) {
-          count[leaf] += 1.0;
-          const double before = response - mean[leaf];
-          mean[leaf] += before / count[leaf];
-          squares[leaf] += before * (response - mean[leaf]);
+        for (const double response : steps.grownObservations[k]) {
+          responses[steps.leafOf[k]].add(response);
         }
       }
       for (size_t i = 0; i < out.size(); i++) {
         const int leaf = steps.leafOf[leafRow[i]];
         if (leaf < 0) Rcpp::stop("A left-out row does not fall in a leaf of the tree of its fold.");
-        const double variance = count[leaf] > 1.0 ? squares[leaf] / (count[leaf] - 1.0) : 0.0;
-        result(out[i], 0) = std::sqrt(variance > 0.0 ? variance : 0.0);
+        result(out[i], 0) = responses[leaf].deviation();
       }
       continue;
     }
@@ -843,14 +844,7 @@ Rcpp::NumericMatrix cvFoldErrors(
     for (R_xlen_t i = 0; i < nRows; i++) {
       const int leaf = steps.leafOf[leafRow[i] - 1];
       if (leaf < 0) Rcpp::stop("leafRow must hold rows of leaves of the grown tree.");
-      if (!steps.percents.empty()) {
-        errors(i, s) = steps.pinballOf(response[i], leaf, 1.0);
-      } else if (steps.regression) {
-        const double difference = steps.valueOf[leaf] - response[i];
-        errors(i, s) = difference * difference;
-      } else {
-        errors(i, s) = std::fabs(steps.labelOf[leaf] - response[i]);
-      }
+      errors(i, s) = steps.errorOf(response[i], leaf, 1.0);
     }
   }
 

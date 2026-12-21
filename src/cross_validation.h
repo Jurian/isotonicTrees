@@ -69,14 +69,20 @@ public:
   std::vector<std::vector<double>> quantileOf;
 
   /**
-   * @brief The pinball loss of a response around the quantiles of a leaf, averaged over the levels.
+   * @brief After cutBack(): the error of a response in a leaf of the monotone tree.
    *
-   * @param response The response.
-   * @param leaf The row of the leaf, after cutBack().
-   * @param scale The number that the difference of the response and a quantile is divided by.
-   * @return The mean over the levels of the pinball loss of the scaled difference.
+   * Of a classification tree it is the absolute difference of the class
+   * codes, of a regression tree the squared difference, and of a tree for
+   * quantiles the pinball loss around the quantiles of the leaf, averaged over
+   * the levels.
+   *
+   * @param response The response, a class code counted from 1 for a classification tree.
+   * @param leaf The row of the leaf.
+   * @param scale The number that the difference of a numeric response is divided by before the error is taken. Not used for a classification tree.
+   * @return The error.
    */
-  double pinballOf(const double response, const int leaf, const double scale) const;
+  double errorOf(const double response, const int leaf, const double scale) const;
+
   /**
    * @brief After cutBack(): per row of the node table the row of the leaf of the monotone tree that the node is or falls in.
    *
@@ -219,20 +225,23 @@ private:
    *
    * A tree for quantiles uses `quantileFit` in its place.
    *
-   * The values of the leaves in `fitLeaves` after relabelling and before the
+   * The values of the leaves in `stepLeaves` after relabelling and before the
    * pruning of ICT. They are kept from one step to the next, see updateFit().
    */
   std::vector<double> fit;
 
   /**
    * @brief The rows of the leaves of the tree that was cut back, in increasing order.
+   *
+   * They are those that the members kept from step to step describe. With a
+   * solver written in R nothing is kept and there are none.
    */
-  std::vector<int> fitLeaves;
+  std::vector<int> stepLeaves;
 
   /**
    * @brief Of a tree for quantiles: the responses of every leaf of the tree that was cut back, in increasing order, per row.
    *
-   * The responses of the leaves in `fitLeaves`. They are kept from one step
+   * The responses of the leaves in `stepLeaves`. They are kept from one step
    * to the next: a later step merges leaves, and the responses of the new
    * leaf are those of the leaves that it holds, merged in order. The rows of
    * other nodes are empty.
@@ -242,10 +251,10 @@ private:
   /**
    * @brief Bring `stepObservations` to the tree that was just cut back.
    *
-   * Must be called before `fitLeaves` is brought to that tree.
+   * Must be called before `stepLeaves` is brought to that tree.
    *
    * @param incremental Whether `stepObservations` holds the responses of the
-   *   leaves in `fitLeaves` of an earlier step of the sequence, and `leafOf`
+   *   leaves in `stepLeaves` of an earlier step of the sequence, and `leafOf`
    *   the leaf of the tree that was cut back for every row. Without, the
    *   responses are collected from the leaves of the grown tree.
    */
@@ -254,7 +263,7 @@ private:
   /**
    * @brief Of a tree for quantiles: per level the monotone quantiles of the leaves of the tree that was cut back, per row.
    *
-   * The values of the leaves in `fitLeaves` after relabelling and before the
+   * The values of the leaves in `stepLeaves` after relabelling and before the
    * pruning of ICT. They are kept from one step to the next, see
    * updateQuantileFit().
    */
@@ -264,23 +273,18 @@ private:
    * @brief Of a classification tree: per class threshold and per row, whether the adjusted share of the leaf reaches one half.
    *
    * The result of monotoneThresholds() of relabel.h for the leaves in
-   * `reachLeaves`, the leaves of the tree that was cut back. It is kept from
+   * `stepLeaves`, the leaves of the tree that was cut back. It is kept from
    * one step to the next, see updateReach().
    */
   std::vector<std::vector<char>> reach;
 
   /**
-   * @brief The rows of the leaves that `reach` describes, in increasing order.
-   */
-  std::vector<int> reachLeaves;
-
-  /**
-   * @brief The label of every leaf in `reachLeaves` after relabelling, per row.
+   * @brief The label of every leaf in `stepLeaves` after relabelling, per row.
    */
   std::vector<int> reachLabel;
 
   /**
-   * @brief Bring `reach`, `reachLeaves` and `reachLabel` to the tree that was just cut back.
+   * @brief Bring `reach`, `stepLeaves` and `reachLabel` to the tree that was just cut back.
    *
    * Without the result of an earlier step every class threshold is computed.
    *
@@ -301,7 +305,7 @@ private:
   void updateReach(const IctState &state, const bool incremental);
 
   /**
-   * @brief Bring `fit` and `fitLeaves` to the tree that was just cut back.
+   * @brief Bring `fit` and `stepLeaves` to the tree that was just cut back.
    *
    * Without the solution of an earlier step the isotonic regression of the
    * leaf means is computed over all leaves, when their means break the order.
@@ -328,19 +332,19 @@ private:
    * work for both.
    *
    * @param state The tree that was cut back, with the order on its leaves.
-   * @param incremental Whether `fit` and `fitLeaves` hold the solution of an
+   * @param incremental Whether `fit` and `stepLeaves` hold the solution of an
    *   earlier step of the sequence, and `leafOf` the leaf of the tree that
    *   was cut back for every row.
    */
   void updateFit(const IctState &state, const bool incremental);
 
   /**
-   * @brief Bring `quantileFit` and `fitLeaves` to the tree that was just cut back.
+   * @brief Bring `quantileFit` and `stepLeaves` to the tree that was just cut back.
    *
    * As updateFit(), for every level of a tree for quantiles on its own.
    *
    * @param state The tree that was cut back, with the order on its leaves.
-   * @param incremental Whether `quantileFit` and `fitLeaves` hold the
+   * @param incremental Whether `quantileFit` and `stepLeaves` hold the
    *   solution of an earlier step of the sequence, and `leafOf` the leaf of
    *   the tree that was cut back for every row.
    * @param observations The responses of the leaf in every row of the tree
@@ -357,7 +361,7 @@ private:
    * @param state The tree that was cut back, with the order on its leaves.
    * @param leaves The rows of its leaves, in increasing order.
    * @param incremental Whether `earlier` holds the solution of an earlier
-   *   step for the leaves in `fitLeaves`, and `leafOf` the leaf of the tree
+   *   step for the leaves in `stepLeaves`, and `leafOf` the leaf of the tree
    *   that was cut back for every row.
    * @param earlier The solution of the earlier step, per row.
    * @param own The value of a leaf by itself, by row: its mean or its quantile.

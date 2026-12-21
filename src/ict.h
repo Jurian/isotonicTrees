@@ -83,6 +83,14 @@ struct IctState {
 IctState readState(const Rcpp::List &tree);
 
 /**
+ * @brief The leaves of the current tree.
+ *
+ * @param state The state of the tree.
+ * @return Their rows, in increasing order.
+ */
+std::vector<int> currentLeaves(const IctState &state);
+
+/**
  * @brief Run the rounds of ICT on the state of a classification tree.
  *
  * The rounds that ictRounds() describes, on a state that the caller built.
