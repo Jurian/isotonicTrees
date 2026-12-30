@@ -17,12 +17,12 @@ sequence is made monotone, and cross-validation selects one of these
 monotone trees. The types differ in the value of a leaf and in the error
 that each step works with.\tabular{llll}{
    Step \tab Classes \tab Mean \tab Quantiles \cr
-   Response \tab factor \tab numeric \tab numeric, with \code{quantiles} \cr
+   Response \tab factor \tab numeric \tab numeric \cr
    Value of a leaf \tab smallest median class \tab mean \tab one quantile per level \cr
-   Splits \tab Gini index weighted by the distance between classes \tab squared error \tab squared error or pinball loss \cr
-   Pruning and selection \tab absolute error between class positions \tab squared error \tab pinball loss \cr
+   Splits \tab weighted Gini index \tab squared error \tab squared error or pinball loss \cr
+   Pruning and selection \tab absolute error \tab squared error \tab pinball loss \cr
    Made monotone by \tab direct or original method \tab direct method \tab direct method \cr
-   Calibration \tab none \tab none \tab by spread, by shift or none \cr
+   Calibration \tab none \tab none \tab spread, shift or none \cr
 }
 }
 \section{Classification trees}{
@@ -33,13 +33,20 @@ these classes in every leaf: the smallest median of the classes of its
 observations, before the tree is made monotone. The method is the ICT
 algorithm of van de Kamp, Feelders and Barile (2009), and the errors are
 measured in class positions, so that predicting low for high counts twice as
-much as predicting medium for high.\tabular{llll}{
-   Setting \tab Default \tab Reason \tab Alternatives \cr
-   split criterion \tab Gini index weighted by the distance between classes \tab the criterion of the paper; with two classes it is the ordinary Gini index \tab none \cr
-   \code{ict} \tab \code{"direct"} \tab faster, and its error on the training data is never higher \tab \code{"original"}, the algorithm as published \cr
-   \code{method} of \code{\link[=obliqueOptions]{obliqueOptions()}} \tab \code{"both"} \tab a lower error on average than least squares alone \tab \code{"leastSquares"}, \code{"logistic"} \cr
-}
+much as predicting medium for high.
 
+These are the settings of this type:
+\itemize{
+\item The split criterion is the Gini index weighted by the distance between
+the classes. It is the criterion of the paper, and with two classes it is
+the ordinary Gini index. There is no alternative.
+\item \code{ict} is \code{"direct"} by default, since that is faster and its error on the
+training data is never higher. The alternative is \code{"original"}, the
+algorithm as published.
+\item \code{method} of \code{\link[=obliqueOptions]{obliqueOptions()}} is \code{"both"} by default, since its error was
+lower on average than that of least squares alone. The alternatives are
+\code{"leastSquares"} and \code{"logistic"}.
+}
 
 The method for the weights matters only for oblique splits. In our
 comparisons on ten data sets the error on new rows was 2.7 percent lower on
@@ -73,13 +80,19 @@ the place of its mean: the value below which the stated share of the
 responses of a leaf lies. The median, \code{quantiles = 0.5}, is hardly moved by
 a few extreme responses, and a high or a low level describes how large or
 how small the response can get. The level states what is asked of the tree
-and is not tuned.\tabular{llll}{
-   Setting \tab Default \tab Reason \tab Alternatives \cr
-   levels \tab none \tab they state what is asked of the tree \tab one or more multiples of 0.01 from 0.01 to 0.99 \cr
-   \code{criterion} of \code{\link[=quantileOptions]{quantileOptions()}} \tab \code{"squaredError"} \tab the pinball loss gave no large gain overall and was clearly worse on one small data set \tab \code{"pinball"} \cr
-   \code{calibrate} of \code{\link[=quantileOptions]{quantileOptions()}} \tab \code{"spread"} \tab holds more evenly over the data than \code{"shift"} \tab \code{"shift"}, \code{"none"} \cr
-}
+and is not tuned.
 
+These are the settings of this type:
+\itemize{
+\item The levels have no default, since they state what is asked of the tree.
+They are one or more multiples of 0.01 from 0.01 to 0.99.
+\item \code{criterion} of \code{\link[=quantileOptions]{quantileOptions()}} is \code{"squaredError"} by default, since
+the pinball loss gave no large gain overall and was clearly worse on one
+small data set. The alternative is \code{"pinball"}.
+\item \code{calibrate} of \code{\link[=quantileOptions]{quantileOptions()}} is \code{"spread"} by default, since the
+quantiles then hold more evenly over the data than with \code{"shift"}. The
+alternatives are \code{"shift"} and \code{"none"}.
+}
 
 The value of a leaf is the quantile of its responses, the smallest response
 with at least the stated share of the responses at or below it. The error
@@ -184,19 +197,31 @@ scale of \code{y} that was no lower.
 
 \section{Settings that all types share}{
 
-The arguments below work the same way for every type of tree.\tabular{llll}{
-   Setting \tab Default \tab Reason \tab Alternatives \cr
-   \code{monotone} \tab \code{TRUE}, every feature that has an order \tab the levels of a plain factor have no stated order \tab a logical vector or the names of the monotone features \cr
-   \code{minLeafSize} \tab 7 \tab the default of the package \code{rpart} \tab any other size \cr
-   \code{maxDepth} \tab \code{NULL}, no limit \tab the size of the tree is selected by pruning afterwards \tab the largest depth of a node \cr
-   \code{minImprovement} \tab 0, no limit \tab the size of the tree is selected by pruning afterwards \tab a share of the error of the root \cr
-   \code{prune} \tab \code{"cv"} \tab a grown tree is usually too large for new data \tab \code{"none"} \cr
-   \code{folds} of \code{\link[=pruneOptions]{pruneOptions()}} \tab 10 \tab a common choice, also in \code{rpart} \tab from 2 to the number of rows \cr
-   \code{se} of \code{\link[=pruneOptions]{pruneOptions()}} \tab 0, the lowest error \tab the rule of the paper \tab 1 for the one-standard-error rule, which gives a smaller tree \cr
-   \code{oblique} \tab \code{FALSE} \tab splits on a sum of features are harder to understand \tab \code{TRUE} or \code{\link[=obliqueOptions]{obliqueOptions()}} \cr
-   \code{rowsPerFeature} of \code{\link[=obliqueOptions]{obliqueOptions()}} \tab 5 \tab the lowest error on average in a comparison with 10 and 20 \tab any number above 0 \cr
+The arguments below work the same way for every type of tree.
+\itemize{
+\item \code{monotone} is \code{TRUE} by default, which stands for every feature that has
+an order. A plain factor is left out, since its levels have no stated
+order. The alternatives are a logical vector or the names of the monotone
+features.
+\item \code{minLeafSize} is 7 by default, as in the package \code{rpart}. Any other size
+is possible.
+\item \code{maxDepth} and \code{minImprovement} set no limit by default, since the size of
+the tree is selected by pruning afterwards. The alternatives are the
+largest depth of a node and a share of the error of the root.
+\item \code{prune} is \code{"cv"} by default, since a grown tree is usually too large for
+new data. The alternative is \code{"none"}.
+\item \code{folds} of \code{\link[=pruneOptions]{pruneOptions()}} is 10 by default, a common choice that \code{rpart}
+makes as well. It can be any number from 2 to the number of rows.
+\item \code{se} of \code{\link[=pruneOptions]{pruneOptions()}} is 0 by default, which selects the lowest error,
+as the paper does. The value 1 gives the one-standard-error rule, which
+selects a smaller tree.
+\item \code{oblique} is \code{FALSE} by default, since splits on a sum of features are
+harder to understand. The alternatives are \code{TRUE} and the result of
+\code{\link[=obliqueOptions]{obliqueOptions()}}.
+\item \code{rowsPerFeature} of \code{\link[=obliqueOptions]{obliqueOptions()}} is 5 by default, which had the
+lowest error on average in a comparison with 10 and 20. Any number above 0
+is possible.
 }
-
 
 Oblique splits are an option of every type of tree. They had a clearly lower
 error on new rows on average in our comparisons. They are off by default

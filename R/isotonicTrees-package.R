@@ -28,8 +28,9 @@
 #' [classificationTree()] and [regressionTree()] grow a tree,
 #' [pruneSequence()] and [pruneTree()] give the trees of its pruning sequence,
 #' and [selectTree()] selects one of them by cross-validation. [relabel()] and
-#' [ict()] make a tree monotone, and [isotonicRegression()] is the solver
-#' behind them.
+#' [ict()] make a tree monotone with solvers that are built into the package in
+#' C++. The one for means can also be used on its own, for any set of values
+#' with an order between them, through [isotonicRegression()].
 #'
 #' @examples
 #' # The volume of a tree increases with its girth and its height

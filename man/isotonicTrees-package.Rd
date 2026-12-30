@@ -43,8 +43,9 @@ The steps of \code{\link[=isotonicTree]{isotonicTree()}} are also available one 
 \code{\link[=classificationTree]{classificationTree()}} and \code{\link[=regressionTree]{regressionTree()}} grow a tree,
 \code{\link[=pruneSequence]{pruneSequence()}} and \code{\link[=pruneTree]{pruneTree()}} give the trees of its pruning sequence,
 and \code{\link[=selectTree]{selectTree()}} selects one of them by cross-validation. \code{\link[=relabel]{relabel()}} and
-\code{\link[=ict]{ict()}} make a tree monotone, and \code{\link[=isotonicRegression]{isotonicRegression()}} is the solver
-behind them.
+\code{\link[=ict]{ict()}} make a tree monotone with solvers that are built into the package in
+C++. The one for means can also be used on its own, for any set of values
+with an order between them, through \code{\link[=isotonicRegression]{isotonicRegression()}}.
 }
 
 \examples{

@@ -20,12 +20,12 @@
 #'
 #' | Step | Classes | Mean | Quantiles |
 #' |:-----|:--------|:-----|:----------|
-#' | Response | factor | numeric | numeric, with `quantiles` |
+#' | Response | factor | numeric | numeric |
 #' | Value of a leaf | smallest median class | mean | one quantile per level |
-#' | Splits | Gini index weighted by the distance between classes | squared error | squared error or pinball loss |
-#' | Pruning and selection | absolute error between class positions | squared error | pinball loss |
+#' | Splits | weighted Gini index | squared error | squared error or pinball loss |
+#' | Pruning and selection | absolute error | squared error | pinball loss |
 #' | Made monotone by | direct or original method | direct method | direct method |
-#' | Calibration | none | none | by spread, by shift or none |
+#' | Calibration | none | none | spread, shift or none |
 #'
 #' @section Classification trees:
 #' A factor as the response gives a classification tree. It suits a response
@@ -36,11 +36,17 @@
 #' measured in class positions, so that predicting low for high counts twice as
 #' much as predicting medium for high.
 #'
-#' | Setting | Default | Reason | Alternatives |
-#' |:--------|:--------|:-------|:-------------|
-#' | split criterion | Gini index weighted by the distance between classes | the criterion of the paper; with two classes it is the ordinary Gini index | none |
-#' | `ict` | `"direct"` | faster, and its error on the training data is never higher | `"original"`, the algorithm as published |
-#' | `method` of [obliqueOptions()] | `"both"` | a lower error on average than least squares alone | `"leastSquares"`, `"logistic"` |
+#' These are the settings of this type:
+#'
+#' * The split criterion is the Gini index weighted by the distance between
+#'   the classes. It is the criterion of the paper, and with two classes it is
+#'   the ordinary Gini index. There is no alternative.
+#' * `ict` is `"direct"` by default, since that is faster and its error on the
+#'   training data is never higher. The alternative is `"original"`, the
+#'   algorithm as published.
+#' * `method` of [obliqueOptions()] is `"both"` by default, since its error was
+#'   lower on average than that of least squares alone. The alternatives are
+#'   `"leastSquares"` and `"logistic"`.
 #'
 #' The method for the weights matters only for oblique splits. In our
 #' comparisons on ten data sets the error on new rows was 2.7 percent lower on
@@ -72,11 +78,16 @@
 #' how small the response can get. The level states what is asked of the tree
 #' and is not tuned.
 #'
-#' | Setting | Default | Reason | Alternatives |
-#' |:--------|:--------|:-------|:-------------|
-#' | levels | none | they state what is asked of the tree | one or more multiples of 0.01 from 0.01 to 0.99 |
-#' | `criterion` of [quantileOptions()] | `"squaredError"` | the pinball loss gave no large gain overall and was clearly worse on one small data set | `"pinball"` |
-#' | `calibrate` of [quantileOptions()] | `"spread"` | holds more evenly over the data than `"shift"` | `"shift"`, `"none"` |
+#' These are the settings of this type:
+#'
+#' * The levels have no default, since they state what is asked of the tree.
+#'   They are one or more multiples of 0.01 from 0.01 to 0.99.
+#' * `criterion` of [quantileOptions()] is `"squaredError"` by default, since
+#'   the pinball loss gave no large gain overall and was clearly worse on one
+#'   small data set. The alternative is `"pinball"`.
+#' * `calibrate` of [quantileOptions()] is `"spread"` by default, since the
+#'   quantiles then hold more evenly over the data than with `"shift"`. The
+#'   alternatives are `"shift"` and `"none"`.
 #'
 #' The value of a leaf is the quantile of its responses, the smallest response
 #' with at least the stated share of the responses at or below it. The error
@@ -175,17 +186,28 @@
 #' @section Settings that all types share:
 #' The arguments below work the same way for every type of tree.
 #'
-#' | Setting | Default | Reason | Alternatives |
-#' |:--------|:--------|:-------|:-------------|
-#' | `monotone` | `TRUE`, every feature that has an order | the levels of a plain factor have no stated order | a logical vector or the names of the monotone features |
-#' | `minLeafSize` | 7 | the default of the package `rpart` | any other size |
-#' | `maxDepth` | `NULL`, no limit | the size of the tree is selected by pruning afterwards | the largest depth of a node |
-#' | `minImprovement` | 0, no limit | the size of the tree is selected by pruning afterwards | a share of the error of the root |
-#' | `prune` | `"cv"` | a grown tree is usually too large for new data | `"none"` |
-#' | `folds` of [pruneOptions()] | 10 | a common choice, also in `rpart` | from 2 to the number of rows |
-#' | `se` of [pruneOptions()] | 0, the lowest error | the rule of the paper | 1 for the one-standard-error rule, which gives a smaller tree |
-#' | `oblique` | `FALSE` | splits on a sum of features are harder to understand | `TRUE` or [obliqueOptions()] |
-#' | `rowsPerFeature` of [obliqueOptions()] | 5 | the lowest error on average in a comparison with 10 and 20 | any number above 0 |
+#' * `monotone` is `TRUE` by default, which stands for every feature that has
+#'   an order. A plain factor is left out, since its levels have no stated
+#'   order. The alternatives are a logical vector or the names of the monotone
+#'   features.
+#' * `minLeafSize` is 7 by default, as in the package `rpart`. Any other size
+#'   is possible.
+#' * `maxDepth` and `minImprovement` set no limit by default, since the size of
+#'   the tree is selected by pruning afterwards. The alternatives are the
+#'   largest depth of a node and a share of the error of the root.
+#' * `prune` is `"cv"` by default, since a grown tree is usually too large for
+#'   new data. The alternative is `"none"`.
+#' * `folds` of [pruneOptions()] is 10 by default, a common choice that `rpart`
+#'   makes as well. It can be any number from 2 to the number of rows.
+#' * `se` of [pruneOptions()] is 0 by default, which selects the lowest error,
+#'   as the paper does. The value 1 gives the one-standard-error rule, which
+#'   selects a smaller tree.
+#' * `oblique` is `FALSE` by default, since splits on a sum of features are
+#'   harder to understand. The alternatives are `TRUE` and the result of
+#'   [obliqueOptions()].
+#' * `rowsPerFeature` of [obliqueOptions()] is 5 by default, which had the
+#'   lowest error on average in a comparison with 10 and 20. Any number above 0
+#'   is possible.
 #'
 #' Oblique splits are an option of every type of tree. They had a clearly lower
 #' error on new rows on average in our comparisons. They are off by default

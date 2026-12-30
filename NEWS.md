@@ -18,4 +18,4 @@ This is the first release of the package. It grows classification and regression
 
 * Every tree can be printed, plotted and used for prediction. `plotPartition()` draws a tree on two features as a partition of the plane.
 
-* `leafOrder()` and `monotoneViolations()` show the order on the leaves and the pairs of leaves that violate it. `isotonicRegression()` makes the exact solver behind the relabelling available for other values.
+* `leafOrder()` and `monotoneViolations()` show the order on the leaves and the pairs of leaves that violate it. `isotonicRegression()` makes the exact solver behind the relabelling of regression trees for the mean available for other values.
