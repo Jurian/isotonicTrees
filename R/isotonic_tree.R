@@ -3,7 +3,11 @@
 #' Grows a tree, selects its size and makes it monotone in the features marked
 #' as monotone, in a single call. The tree is grown by [classificationTree()]
 #' when the response is a factor and by [regressionTree()] when it is numeric.
-#' With the default `prune = "cv"`, every tree of its cost-complexity pruning
+#' A regression tree predicts the mean of the response, or one or more of its
+#' quantiles with the argument `quantiles`. [treeTypes] describes the three
+#' types.
+#'
+#' With the default `prune = "cv"`, every tree of the cost-complexity pruning
 #' sequence is made monotone by [ict()], and the size of the tree is selected
 #' by cross-validation on the errors of these monotone trees, as
 #' [selectTree()] describes.
@@ -24,8 +28,7 @@
 #' the absolute error between class positions, as in the paper. With two
 #' classes this is the ordinary Gini index. A regression tree is grown on the
 #' squared error, predicts the mean of a leaf, and is pruned and selected on
-#' the squared error. [treeTypes] describes every type of tree with its
-#' defaults, the reasons for these and the alternatives. A response
+#' the squared error. A response
 #' of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
 #' and gives a regression tree. Convert it with [factor()] or [ordered()] to
 #' treat its values as classes. The classification tree predicts one of

@@ -103,7 +103,12 @@ An object of class \code{isotonicTree}, as described for
 Grows a tree, selects its size and makes it monotone in the features marked
 as monotone, in a single call. The tree is grown by \code{\link[=classificationTree]{classificationTree()}}
 when the response is a factor and by \code{\link[=regressionTree]{regressionTree()}} when it is numeric.
-With the default \code{prune = "cv"}, every tree of its cost-complexity pruning
+A regression tree predicts the mean of the response, or one or more of its
+quantiles with the argument \code{quantiles}. \link{treeTypes} describes the three
+types.
+}
+\details{
+With the default \code{prune = "cv"}, every tree of the cost-complexity pruning
 sequence is made monotone by \code{\link[=ict]{ict()}}, and the size of the tree is selected
 by cross-validation on the errors of these monotone trees, as
 \code{\link[=selectTree]{selectTree()}} describes.
@@ -116,8 +121,7 @@ grown tree that is already monotone is returned unchanged with
 \code{prune = "none"}, so sibling leaves with the same label can remain in it.
 The pruning sequence of the default removes such leaves, since a split
 between them does not lower the error.
-}
-\details{
+
 The type of the tree follows the response. With the default
 \code{type = "auto"}, a factor gives a classification tree and a numeric or
 integer vector gives a regression tree. A classification tree is grown on
@@ -125,8 +129,7 @@ the Gini index weighted by the distance between the classes, and judged by
 the absolute error between class positions, as in the paper. With two
 classes this is the ordinary Gini index. A regression tree is grown on the
 squared error, predicts the mean of a leaf, and is pruned and selected on
-the squared error. \link{treeTypes} describes every type of tree with its
-defaults, the reasons for these and the alternatives. A response
+the squared error. A response
 of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
 and gives a regression tree. Convert it with \code{\link[=factor]{factor()}} or \code{\link[=ordered]{ordered()}} to
 treat its values as classes. The classification tree predicts one of
