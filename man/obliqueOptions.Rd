@@ -39,5 +39,5 @@ isotonicTree(trees[c("Girth", "Height")], volume, minLeafSize = 3,
              oblique = obliqueOptions(method = "logistic"))
 }
 \seealso{
-\code{\link[=pruneOptions]{pruneOptions()}}, \code{\link[=quantileOptions]{quantileOptions()}}
+\link{treeTypes}, \code{\link[=pruneOptions]{pruneOptions()}}, \code{\link[=quantileOptions]{quantileOptions()}}
 }

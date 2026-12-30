@@ -20,9 +20,12 @@
 #' The type of the tree follows the response. With the default
 #' `type = "auto"`, a factor gives a classification tree and a numeric or
 #' integer vector gives a regression tree. A classification tree is grown on
-#' the Gini index and judged by the absolute error between class positions, as
-#' in the paper. A regression tree is grown on the squared error, predicts the
-#' mean of a leaf, and is pruned and selected on the squared error. A response
+#' the Gini index weighted by the distance between the classes, and judged by
+#' the absolute error between class positions, as in the paper. With two
+#' classes this is the ordinary Gini index. A regression tree is grown on the
+#' squared error, predicts the mean of a leaf, and is pruned and selected on
+#' the squared error. [treeTypes] describes every type of tree with its
+#' defaults, the reasons for these and the alternatives. A response
 #' of whole numbers, such as a score from 1 to 5 or a 0/1 outcome, is numeric
 #' and gives a regression tree. Convert it with [factor()] or [ordered()] to
 #' treat its values as classes. The classification tree predicts one of
@@ -105,93 +108,13 @@
 #' feature, so an increasing transformation of it would change little.
 #'
 #' @section Quantiles:
-#' With `quantiles`, a regression tree predicts a quantile of the response in
-#' the place of its mean: the value below which the stated share of the
-#' responses of a leaf lies. The median, `quantiles = 0.5`, is hardly moved by
-#' a few extreme responses, and a high or a low level describes how large or
-#' how small the response can get. The level states what is asked of the tree
-#' and is not tuned.
-#'
-#' The tree is grown on the squared error, as every regression tree. The
-#' value of a leaf is the quantile of its responses, the smallest response
-#' with at least the stated share of the responses at or below it. The error
-#' of a prediction \eqn{q} for a response \eqn{y} is the pinball loss,
-#' \eqn{\tau (y - q)} for \eqn{y \ge q} and \eqn{(1 - \tau)(q - y)} for
-#' \eqn{y < q} at the level \eqn{\tau}, which is half the absolute error at
-#' the level 0.5. Pruning and the cross-validation use this loss, and the tree
-#' is made monotone with the quantiles that respect the order on the leaves
-#' and have the lowest pinball loss on the training data. These are the
-#' quantiles of the isotonic distributional regression of Henzi, Ziegel and
-#' Gneiting (2021) on the leaves. When several sets of values share the lowest
-#' loss, every leaf gets its lowest value among them.
-#'
-#' With several levels one tree holds all of them: every leaf has a value per
-#' level, in the columns `q10`, `q50`, `q90` and so on of the node table, and
-#' [predict()] with `type = "quantile"` returns them. The levels are made
-#' monotone one by one, and the values of two levels never cross. A pair of
-#' leaves violates the order when it does so at one of the levels, [ict()]
-#' merges two sibling leaves when they agree at every level, and the size of
-#' the tree is selected on the pinball loss averaged over the levels. The
-#' fitted value of the tree, which the plot shows and [predict()] returns by
-#' default, is the level 0.5 when it is among the levels and otherwise the
-#' level closest to it.
-#'
-#' The splits of such a tree are chosen on the squared error unless
-#' `criterion = "pinball"` of [quantileOptions()] asks for the pinball loss. The squared error finds
-#' the features that move the mean of the response, and the quantiles usually
-#' move along. It does not see a feature that changes the spread of the
-#' response and leaves its mean alone: the leaves then mix observations with a
-#' small and a large spread, and their intervals are too wide for the first
-#' and too narrow for the second, which the calibration cannot repair. The pinball
-#' loss finds such a feature. In our comparisons on twelve data sets the trees
-#' grown on the pinball loss had a loss on new rows that was 1 to 4 percent
-#' lower on five, about the same on six and clearly higher on one small data
-#' set, so it is worth comparing the two on your own data. For an unordered factor its search tries the
-#' splits along the levels sorted by their quantile, which may miss the best
-#' subset. Candidate splits often have exactly the same pinball loss. Of
-#' splits whose losses differ by less than one part in a thousand million the
-#' first is taken: the lowest split value of the first feature.
-#'
-#' A quantile far from one half needs leaves of some size. A leaf of seven
-#' observations has its smallest response as the quantile at level 0.1 and its
-#' largest at level 0.9, and a new response falls below the smallest of seven
-#' with a chance of one in eight. Small leaves therefore give intervals that
-#' hold fewer new responses than the levels say. `isotonicTree()` gives a hint
-#' when `minLeafSize` allows such leaves in a tree whose quantiles are not
-#' calibrated, and after cross-validation the tree
-#' reports in `control$prune$coverage`, and in its print, how often the
-#' left-out responses lay at or below every quantile. The quantiles are
-#' therefore calibrated by default: every level is moved by what those
-#' left-out responses show, in proportion to the spread of the responses in
-#' the leaf. `calibrate = "none"` in [quantileOptions()] keeps
-#' the quantiles of the training data, which are also in the columns `fit_q*`
-#' of a calibrated tree.
-#'
-#' The calibration makes the quantiles hold over all rows together. The print
-#' of a calibrated tree, and `control$prune$coverageByThird`, show how the
-#' left-out responses lay for the third of the rows with the low, the middle
-#' and the high predictions. An interval that holds clearly more of the
-#' responses in one third than in another points to a spread of the response
-#' that changes over the data in a way that the leaves do not follow. Two
-#' things can help then. The
-#' pinball criterion of [quantileOptions()] lets the splits separate
-#' observations with a small spread from those with a large one. A tree for a
-#' transformed response such as `log(y)`, described below, suits a spread
-#' that grows with the level.
-#'
-#' A quantile carries over under an increasing transformation of the
-#' response: the quantile of `log(y)` in a leaf is the logarithm of the
-#' quantile of `y`, so the quantiles of a tree for `log(y)` become quantiles
-#' of `y` by `exp()`. The mean has no such property. The tree for `log(y)` is
-#' another tree, since the splits and the selection of the size measure the
-#' error on the transformed scale, and `calibrate = "shift"` then moves every
-#' level by one factor on the scale of `y`. For a response whose spread grows
-#' with its level this gave intervals that held large and small responses
-#' more evenly on the `cpus` data of the examples, at a pinball loss on the
-#' scale of `y` that was no lower.
-#'
-#' Such a tree keeps the responses of the training data, since a quantile
-#' cannot be updated from sums, so the object grows with the number of rows.
+#' With `quantiles`, a regression tree predicts one or more quantiles of the
+#' response in the place of its mean, such as the median, or an interval from
+#' the level 0.1 to the level 0.9. Every level is monotone, and the levels
+#' never cross. The splits are chosen on the squared error by default, and the
+#' quantiles are calibrated on the left-out rows of the cross-validation.
+#' [quantileOptions()] holds the other choices, and [treeTypes] describes these
+#' trees and the reasons for the defaults.
 #'
 #' @section Oblique splits:
 #' An ordinary split compares one feature with a value. With `oblique = TRUE`
@@ -237,10 +160,6 @@
 #' *BNAIC 2024*, Utrecht.
 #' \url{https://bnaic2024.sites.uu.nl/wp-content/uploads/sites/986/2024/10/Monotone-Oblique-Decision-Trees.pdf}
 #'
-#' Henzi, A., Ziegel, J. F. and Gneiting, T. (2021). Isotonic distributional
-#' regression. *Journal of the Royal Statistical Society: Series B*, 83(5),
-#' 963-993. \doi{10.1111/rssb.12450}
-#'
 #' @section Hints:
 #' Some input is valid and probably not what was meant: a numeric response
 #' that looks like class labels, a single response that lies so far from the
@@ -284,7 +203,7 @@
 #'   `quantiles = 0.5` gives a tree of medians, which has the lowest absolute
 #'   error, and `quantiles = c(0.1, 0.5, 0.9)` adds an interval per leaf.
 #'   [quantileOptions()] takes the levels together with the split criterion
-#'   and the calibration. See the section on quantiles.
+#'   and the calibration. See [treeTypes].
 #' @param prune `"cv"` to select the size of the tree by cross-validation, or
 #'   `"none"` to keep the grown tree. [pruneOptions()] takes the number of
 #'   parts and the selection rule of the cross-validation as well. When the
@@ -302,7 +221,7 @@
 #'   [classificationTree()], [regressionTree()] and [ict()]. With `prune = "cv"`, the element
 #'   `control$prune` holds the cross-validation results described for
 #'   [selectTree()].
-#' @seealso [predict.isotonicTree()], [plot.isotonicTree()], [selectTree()]
+#' @seealso [treeTypes], [predict.isotonicTree()], [plot.isotonicTree()], [selectTree()]
 #' @examples
 #' # The volume of a tree increases with its girth and its height
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))
@@ -325,20 +244,10 @@
 #' obliqueTree
 #' plot(obliqueTree, type = "partition", X = trees, y = trees$Volume)
 #'
-#' # Quantiles of a skewed response: the performance of a computer increases
-#' # with its memory, its cache and its channels. The tree is fitted to the
-#' # logarithm of the performance, and exp() turns its quantiles into
-#' # quantiles of the performance, with intervals that widen with the level.
-#' if (requireNamespace("MASS", quietly = TRUE)) {
-#'   cpus <- MASS::cpus[c("mmin", "mmax", "cach", "chmin", "chmax", "perf")]
-#'   set.seed(1)
-#'   logTree <- isotonicTree(log(perf) ~ ., data = cpus, minLeafSize = 20,
-#'                           quantiles = c(0.1, 0.5, 0.9))
-#'   plot(logTree)
-#'   machines <- c(1, 10, 100)
-#'   fitted <- predict(logTree, cpus[machines, ], type = "quantile")
-#'   cbind(perf = cpus$perf[machines], round(exp(fitted)))
-#' }
+#' # The median and an interval per leaf
+#' set.seed(1)
+#' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
+#'              quantiles = c(0.1, 0.5, 0.9))
 #' @export
 isotonicTree <- function(x, ...) {
   UseMethod("isotonicTree")

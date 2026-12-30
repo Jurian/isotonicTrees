@@ -55,9 +55,9 @@ a tree for quantiles whose splits are chosen on the pinball loss
 averaged over the levels of \code{quantiles}. For an unordered factor the
 search tries the splits along the levels sorted by their quantile,
 which may miss the best subset. Candidate splits with exactly the same
-loss are common, and which of them is taken depends on the rounding of
-sums. \code{minImprovement} is then a share of the pinball loss of the
-root. The settings of the tree hold the criterion in
+loss are common, and the first of them is taken: the lowest split value
+of the first feature. \code{minImprovement} is then a share of the pinball
+loss of the root. The settings of the tree hold the criterion in
 \code{control$criterion}.}
 
 \item{oblique}{Whether a node may also be split on a weighted sum of the
@@ -144,6 +144,7 @@ grown
 monotoneViolations(grown)
 }
 \seealso{
+\link{treeTypes} for the types of trees and their defaults,
 \code{\link[=classificationTree]{classificationTree()}} for a response with ordered classes,
 \code{\link[=print.isotonicTree]{print.isotonicTree()}} for a compact view of the tree.
 }

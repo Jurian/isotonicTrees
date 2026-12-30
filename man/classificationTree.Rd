@@ -119,5 +119,6 @@ grown
 monotoneViolations(grown)
 }
 \seealso{
+\link{treeTypes} for the types of trees and their defaults,
 \code{\link[=print.isotonicTree]{print.isotonicTree()}} for a compact view of the tree.
 }

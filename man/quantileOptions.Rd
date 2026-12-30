@@ -20,8 +20,8 @@ chooses it on the pinball loss around their quantiles, averaged over the
 levels. \code{"pinball"} is worth a try on any data set, and most of all when
 a feature may change the spread of the response more than its centre.
 Compare the loss of the two on rows that were left out of the fit, since
-neither is always better. The section on quantiles of \code{\link[=isotonicTree]{isotonicTree()}}
-gives the background.}
+neither is always better. The help page \link{treeTypes} gives the
+background.}
 
 \item{calibrate}{How the quantiles of a tree whose size is selected by
 cross-validation are moved so that they hold on the left-out rows, as
@@ -48,5 +48,5 @@ isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
              quantiles = quantileOptions(c(0.1, 0.5, 0.9), criterion = "pinball"))
 }
 \seealso{
-\code{\link[=pruneOptions]{pruneOptions()}}
+\link{treeTypes}, \code{\link[=pruneOptions]{pruneOptions()}}
 }

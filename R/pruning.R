@@ -268,8 +268,8 @@ print.isotonicTreeSequence <- function(x, ...) {
 #'   interval from the lowest to the highest level. The move makes these shares
 #'   right over all rows together. Thirds that differ much show a spread of the
 #'   response that changes over the data in a way that one move per level
-#'   cannot follow; see the section on quantiles of [isotonicTree()].
-#' @seealso [pruneSequence()], [isotonicTree()]
+#'   cannot follow; see [treeTypes].
+#' @seealso [pruneSequence()], [isotonicTree()], [treeTypes]
 #' @examples
 #' # The volume of a tree increases with its girth and its height
 #' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))

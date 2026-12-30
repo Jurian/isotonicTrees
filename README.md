@@ -89,9 +89,13 @@ of small leaves lie too close together for new data, so a tree whose size is
 selected by cross-validation moves every level by what the left-out rows
 show. In our comparisons on seven data sets the interval from the lowest to
 the highest level then held between 79 and 85 percent of the left-out
-responses where the levels say 80. The help page of `isotonicTree()`
-describes the calibration, the choice of the split criterion and the use of
-a transformed response.
+responses where the levels say 80. The help page `?treeTypes` describes the
+calibration, the choice of the split criterion and the use of a transformed
+response.
+
+That page describes all three types of trees of the package, for classes, for
+the mean and for quantiles: what each of them does, its default settings with
+the reasons for them, and the other settings that are supported.
 
 The argument `type` states the kind of tree explicitly. A numeric response
 that holds only a few whole numbers, such as a 0/1 outcome, gives a

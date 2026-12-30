@@ -13,8 +13,8 @@
 #'   levels. `"pinball"` is worth a try on any data set, and most of all when
 #'   a feature may change the spread of the response more than its centre.
 #'   Compare the loss of the two on rows that were left out of the fit, since
-#'   neither is always better. The section on quantiles of [isotonicTree()]
-#'   gives the background.
+#'   neither is always better. The help page [treeTypes] gives the
+#'   background.
 #' @param calibrate How the quantiles of a tree whose size is selected by
 #'   cross-validation are moved so that they hold on the left-out rows, as
 #'   described for [selectTree()]. An interval between two levels then holds
@@ -25,7 +25,7 @@
 #'   every level by one number for all leaves. `"none"` keeps the quantiles
 #'   of the training data.
 #' @return An object of class `quantileOptions`.
-#' @seealso [pruneOptions()]
+#' @seealso [treeTypes], [pruneOptions()]
 #' @examples
 #' set.seed(1)
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
@@ -64,7 +64,7 @@ asCalibrate <- function(calibrate) {
 #'   of standard errors of the selection rule, as described for
 #'   [selectTree()]. Used only with `method = "cv"`.
 #' @return An object of class `pruneOptions`.
-#' @seealso [quantileOptions()]
+#' @seealso [treeTypes], [quantileOptions()]
 #' @examples
 #' set.seed(1)
 #' isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3,
@@ -100,7 +100,7 @@ pruneOptions <- function(method = c("cv", "none"), folds = 10, se = 0) {
 #' @param rowsPerFeature The number of rows that a node needs for an oblique
 #'   split, for each of the monotone numeric features that vary in it.
 #' @return An object of class `obliqueOptions`.
-#' @seealso [pruneOptions()], [quantileOptions()]
+#' @seealso [treeTypes], [pruneOptions()], [quantileOptions()]
 #' @examples
 #' volume <- cut(trees$Volume, c(0, 25, 80), labels = c("small", "large"))
 #' set.seed(1)

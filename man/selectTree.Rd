@@ -63,7 +63,7 @@ below the moved quantile, and for several levels the share \code{inside} the
 interval from the lowest to the highest level. The move makes these shares
 right over all rows together. Thirds that differ much show a spread of the
 response that changes over the data in a way that one move per level
-cannot follow; see the section on quantiles of \code{\link[=isotonicTree]{isotonicTree()}}.
+cannot follow; see \link{treeTypes}.
 }
 \description{
 Selects the complexity of a tree by V-fold cross-validation, as Breiman et
@@ -158,5 +158,5 @@ Romano, Y., Patterson, E. and Cand\enc{è}{e}s, E. J. (2019). Conformalized quan
 regression. \emph{Advances in Neural Information Processing Systems} 32.
 }
 \seealso{
-\code{\link[=pruneSequence]{pruneSequence()}}, \code{\link[=isotonicTree]{isotonicTree()}}
+\code{\link[=pruneSequence]{pruneSequence()}}, \code{\link[=isotonicTree]{isotonicTree()}}, \link{treeTypes}
 }

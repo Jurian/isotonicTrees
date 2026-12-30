@@ -28,5 +28,5 @@ isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 3,
              prune = pruneOptions(folds = 5, se = 1))
 }
 \seealso{
-\code{\link[=quantileOptions]{quantileOptions()}}
+\link{treeTypes}, \code{\link[=quantileOptions]{quantileOptions()}}
 }

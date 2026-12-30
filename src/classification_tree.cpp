@@ -172,7 +172,8 @@ ClassificationNode::ClassificationNode(
 //'   a factor.
 //'
 //'   `control` is a list with the settings the tree was grown with.
-//' @seealso [print.isotonicTree()] for a compact view of the tree.
+//' @seealso [treeTypes] for the types of trees and their defaults,
+//'   [print.isotonicTree()] for a compact view of the tree.
 //' @examples
 //' # The volume of a tree increases with its girth and its height
 //' volume <- cut(trees$Volume, c(0, 20, 30, 80), labels = c("small", "medium", "large"))

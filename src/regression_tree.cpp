@@ -234,9 +234,9 @@ RegressionNode::RegressionNode(
 //'   averaged over the levels of `quantiles`. For an unordered factor the
 //'   search tries the splits along the levels sorted by their quantile,
 //'   which may miss the best subset. Candidate splits with exactly the same
-//'   loss are common, and which of them is taken depends on the rounding of
-//'   sums. `minImprovement` is then a share of the pinball loss of the
-//'   root. The settings of the tree hold the criterion in
+//'   loss are common, and the first of them is taken: the lowest split value
+//'   of the first feature. `minImprovement` is then a share of the pinball
+//'   loss of the root. The settings of the tree hold the criterion in
 //'   `control$criterion`.
 //' @param oblique Whether a node may also be split on a weighted sum of the
 //'   monotone numeric features. `FALSE` tries splits on one feature only.
@@ -291,7 +291,8 @@ RegressionNode::RegressionNode(
 //'   the response `y` of every training row and the `leaf` of the grown tree
 //'   that the row fell in, from which [relabel()] and [ict()] compute
 //'   monotone quantiles.
-//' @seealso [classificationTree()] for a response with ordered classes,
+//' @seealso [treeTypes] for the types of trees and their defaults,
+//'   [classificationTree()] for a response with ordered classes,
 //'   [print.isotonicTree()] for a compact view of the tree.
 //' @examples
 //' # The volume of a tree increases with its girth and its height
