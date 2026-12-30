@@ -8,8 +8,6 @@
 // children. Node stores the place of a node in the tree and the split that
 // divides it. Tree owns every node that is added to it, keeps them in order of
 // creation and numbers them.
-//
-// Env is a class template, so its constructor is defined in class_defs.h.
 
 #include <cmath>
 #include <limits>

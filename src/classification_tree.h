@@ -18,7 +18,7 @@
  * The ClassificationEnv class supplies the impurity of the ICT paper as the
  * cost of a set of rows.
  */
-class ClassificationEnv : public Env<INTSXP> {
+class ClassificationEnv : public Env {
 public:
   /**
    * @brief The number of classes.
@@ -42,6 +42,14 @@ public:
    * @return The new node.
    */
   std::unique_ptr<Node> createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const override;
+
+  /**
+   * @brief The class of a row.
+   *
+   * @param row The index of the row.
+   * @return The class code, counted from 1.
+   */
+  double responseOf(const size_t row) const override;
 
   /**
    * @brief Returns the summary of an empty set of rows: a count of 0 for every class.

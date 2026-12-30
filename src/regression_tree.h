@@ -17,8 +17,8 @@
  * The RegressionEnv class holds the data and parameters of a regression tree
  * and supplies the mean squared error as the cost of a set of rows.
  *
- * The split search works on a standardized copy of the response, which the
- * member `y` of Env refers to. prepareNode() gives it mean 0 and standard
+ * The split search works on a standardized copy of the response, which
+ * responseOf() returns. prepareNode() gives it mean 0 and standard
  * deviation 1 over the rows of the node that is searched. Standardizing
  * leaves the best split of a node unchanged. It makes the squared error of
  * every node equal to 1, so that the margin of the split search has the same
@@ -43,7 +43,7 @@
  * the histogram, so the summary of two disjoint sets is the element-wise sum
  * of their summaries, as the split search requires.
  */
-class RegressionEnv : public Env<REALSXP> {
+class RegressionEnv : public Env {
 public:
   /**
    * @brief With the pinball loss: the largest power of two up to the number of distinct responses of the node, where the walk down a Fenwick tree starts.
@@ -114,6 +114,14 @@ public:
    * @return The new node.
    */
   std::unique_ptr<Node> createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const override;
+
+  /**
+   * @brief The standardized response of a row.
+   *
+   * @param row The index of a row of the node that is searched.
+   * @return The response, standardized over that node.
+   */
+  double responseOf(const size_t row) const override;
 
   /**
    * @brief Returns the summary of an empty set of rows: three zeros.

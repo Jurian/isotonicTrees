@@ -20,10 +20,14 @@
 #include "utils.h"
 
 ClassificationEnv::ClassificationEnv(const TrainingData &data, const GrowSettings &settings)
-  : Env<INTSXP>(data, data.labels, settings), nClasses(data.classes.length()) {}
+  : Env(data, settings), nClasses(data.classes.length()) {}
 
 std::unique_ptr<Node> ClassificationEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
   return std::make_unique<ClassificationNode>(parent, featureSpaces, bucket, *this);
+}
+
+double ClassificationEnv::responseOf(const size_t row) const {
+  return static_cast<double>(this->data.labels[row]);
 }
 
 std::vector<double> ClassificationEnv::emptySummary() const {
@@ -31,11 +35,11 @@ std::vector<double> ClassificationEnv::emptySummary() const {
 }
 
 void ClassificationEnv::addRow(std::vector<double> &summary, const size_t row) const {
-  summary[this->y[row] - 1] += 1.0;  // Subtract 1 because y is 1-indexed
+  summary[this->data.labels[row] - 1] += 1.0;  // Subtract 1 because the class codes count from 1
 }
 
 void ClassificationEnv::removeRow(std::vector<double> &summary, const size_t row) const {
-  summary[this->y[row] - 1] -= 1.0;
+  summary[this->data.labels[row] - 1] -= 1.0;
 }
 
 double ClassificationEnv::costOfSummary(const std::vector<double> &counts) const {

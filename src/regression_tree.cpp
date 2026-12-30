@@ -73,7 +73,7 @@ static MeanAndError meanAndError(const Rcpp::NumericVector &response, const std:
 }
 
 RegressionEnv::RegressionEnv(const TrainingData &data, const GrowSettings &settings, const double rootDeviation)
-  : Env<REALSXP>(data, this->standardized, settings), standardized(data.X.nrow()), rootDeviation(rootDeviation) {}
+  : Env(data, settings), standardized(data.X.nrow()), rootDeviation(rootDeviation) {}
 
 std::unique_ptr<Node> RegressionEnv::createNode(Node* parent, std::vector<FeatureSpace> &featureSpaces, const std::vector<size_t> &bucket) const {
   return std::make_unique<RegressionNode>(parent, featureSpaces, bucket, *this);
@@ -106,14 +106,14 @@ void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
   this->distinct.clear();
   this->distinct.reserve(bucket.size());
   for (const size_t row : bucket) {
-    this->distinct.push_back(this->y[row]);
+    this->distinct.push_back(this->standardized[row]);
   }
   std::sort(this->distinct.begin(), this->distinct.end());
   this->distinct.erase(std::unique(this->distinct.begin(), this->distinct.end()), this->distinct.end());
 
-  this->rankOf.resize(this->y.size());
+  this->rankOf.resize(this->standardized.size());
   for (const size_t row : bucket) {
-    this->rankOf[row] = std::lower_bound(this->distinct.begin(), this->distinct.end(), this->y[row]) - this->distinct.begin();
+    this->rankOf[row] = std::lower_bound(this->distinct.begin(), this->distinct.end(), this->standardized[row]) - this->distinct.begin();
   }
 
   this->topStep = 1;
@@ -145,6 +145,10 @@ size_t RegressionEnv::quantilePosition(const std::vector<double> &summary, const
   return std::min(position, nValues - 1);
 }
 
+double RegressionEnv::responseOf(const size_t row) const {
+  return this->standardized[row];
+}
+
 std::vector<double> RegressionEnv::emptySummary() const {
   if (this->settings.pinballSplits) return std::vector<double>(2 * this->distinct.size() + 2, 0.0);
   return std::vector<double>(3, 0.0);
@@ -159,7 +163,7 @@ void RegressionEnv::removeRow(std::vector<double> &summary, const size_t row) co
 }
 
 void RegressionEnv::updateSummary(std::vector<double> &summary, const size_t row, const double sign) const {
-  const double value = this->y[row];
+  const double value = this->standardized[row];
 
   if (this->settings.pinballSplits) {
     const size_t nValues = this->distinct.size();

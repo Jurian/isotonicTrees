@@ -1,7 +1,7 @@
 // oblique_split.h
 //
 // What a split on a weighted sum of features needs besides the search itself,
-// which is splitOblique() in split_logic.h: the columns that can take part, the
+// which is splitOblique() in split_logic.cpp: the columns that can take part, the
 // weights, and the weighted sum of a row. The weights are never negative, so
 // the sum never decreases when a feature increases. A tree gets such splits
 // when GrowSettings::obliqueRowsPerFeature is above zero, whatever its leaves

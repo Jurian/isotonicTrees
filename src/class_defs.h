@@ -11,13 +11,13 @@
 // factor levels. A SplitPoint is a candidate split: a Split with its cost and
 // the rows of the two children.
 //
-// Env<RTYPE> refers to the data and the settings of one call (training_data.h)
-// and to the response that the split search works on. It is abstract. A tree
-// type derives from it and supplies its own nodes, an additive summary of a
-// set of rows and the cost of such a summary, which makes the split search
-// independent of the response type.
+// Env refers to the data and the settings of one call (training_data.h). It is
+// abstract. A tree type derives from it and supplies its own nodes, the
+// response that the split search works on, an additive summary of a set of rows
+// and the cost of such a summary, which makes the split search independent of
+// the response type.
 //
-// The non-template members are implemented in class_defs.cpp.
+// The longer members are implemented in class_defs.cpp.
 
 #ifndef CLASS_DEFS_H
 #define CLASS_DEFS_H
@@ -218,22 +218,13 @@ public:
  * @brief Environment for growing a tree: the data, the settings and the cost of a set of rows.
  *
  * A tree type derives from this class.
- *
- * @tparam RTYPE The R type of the response of the split search. `REALSXP` for regression trees
- *               and `INTSXP` for classification trees.
  */
-template <int RTYPE>
 class Env {
 public:
   /**
    * @brief The data that the tree is grown on. The caller owns it, so that the trees of a cross-validation share one object.
    */
   const TrainingData &data;
-
-  /**
-   * @brief The response that the split search works on, one value per row of the data.
-   */
-  const Rcpp::Vector<RTYPE> &y;
 
   /**
    * @brief The settings that the tree is grown with.
@@ -270,10 +261,9 @@ public:
    * @brief Constructs the environment. It keeps references to its arguments.
    *
    * @param data The data that the tree is grown on.
-   * @param y The response that the split search works on.
    * @param settings The settings that the tree is grown with.
    */
-  Env(const TrainingData &data, const Rcpp::Vector<RTYPE> &y, const GrowSettings &settings) : data(data), y(y), settings(settings) {}
+  Env(const TrainingData &data, const GrowSettings &settings) : data(data), settings(settings) {}
 
   virtual ~Env() = default;
 
@@ -295,6 +285,14 @@ public:
    * @param bucket The row indices of the node.
    */
   virtual void prepareNode(const std::vector<size_t> &bucket) {}
+
+  /**
+   * @brief The response of a row as a number, from which the weights of an oblique split are fitted.
+   *
+   * @param row The index of a row of the node that is searched.
+   * @return The response that the split search works on. For a class label it is the class code counted from 1.
+   */
+  virtual double responseOf(const size_t row) const = 0;
 
   /**
    * @brief Returns the summary of an empty set of rows.
