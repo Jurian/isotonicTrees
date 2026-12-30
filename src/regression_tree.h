@@ -4,7 +4,8 @@
 // the mean squared error as cost and the number of rows, the sum and the sum
 // of squares of the response as the summary of a set of rows, RegressionNode,
 // which adds the mean and the sum of squared errors to a node, and the
-// functions that grow the tree. The implementation is in regression_tree.cpp.
+// functions that grow the tree. PinballEnv of pinball_env.h derives from
+// RegressionEnv. The implementation is in regression_tree.cpp.
 
 #ifndef REGRESSION_TREE_H
 #define REGRESSION_TREE_H
@@ -28,64 +29,20 @@
  * other responses below that margin. The mean and the sum of squared errors
  * that a node reports are computed from the response as it was given.
  *
- * With GrowSettings::pinballSplits the cost of a set of rows is the pinball
- * loss of the standardized response around its quantiles, per row and
- * averaged over the levels. The summary of a set of rows then describes its
- * histogram over the distinct responses of the node that is searched, which
- * prepareNode() lists: per distinct response the number of rows and their sum.
- * With K distinct responses it holds 2K + 2 numbers. The first K are a Fenwick
- * tree of the numbers of rows, and the next K a Fenwick tree of the sums:
- * element i, counted from 1, holds the total over the i & -i distinct
- * responses that end at the i-th. The last two numbers are the number of rows
- * and the sum of the whole set. Adding or removing a row touches about log K
- * elements, and a quantile and the loss around it follow from one walk down
- * the tree, in about log K steps. Every element is a sum over a fixed range of
- * the histogram, so the summary of two disjoint sets is the element-wise sum
- * of their summaries, as the split search requires.
+ * With GrowSettings::pinballSplits a PinballEnv (pinball_env.h) takes the place
+ * of this class.
  */
 class RegressionEnv : public Env {
 public:
   /**
-   * @brief With the pinball loss: the largest power of two up to the number of distinct responses of the node, where the walk down a Fenwick tree starts.
-   */
-  size_t topStep = 0;
-
-  /**
-   * @brief With the pinball loss: the distinct standardized responses of the node that is searched, in increasing order.
-   */
-  std::vector<double> distinct;
-
-  /**
-   * @brief With the pinball loss: per row of the node that is searched the position of its response in `distinct`.
-   *
-   * One element per row of the data, of which only the rows of the node are valid.
-   */
-  std::vector<size_t> rankOf;
-
-  /**
    * @brief Prepares the split search of a node.
    *
    * Standardizes the response over the rows of the node and sets `costUnit`.
-   * Responses that differ by no more than their rounding count as equal. With
-   * the pinball loss it also lists the distinct responses of the node and the
-   * position of every row among them, which the summaries refer to.
+   * Responses that differ by no more than their rounding count as equal.
    *
    * @param bucket The row indices of the node.
    */
   void prepareNode(const std::vector<size_t> &bucket) override;
-
-  /**
-   * @brief With the pinball loss: the position in `distinct` of the lower sample quantile of a set of rows.
-   *
-   * Walks down the Fenwick tree of the numbers of rows.
-   *
-   * @param summary The summary of a set of rows, which holds at least one row.
-   * @param percent The level in hundredths.
-   * @param rowsBelow Receives the number of rows of the set with a response below the quantile.
-   * @param sumBelow Receives the sum of their responses.
-   * @return The position of the smallest response with at least the share of the level of the rows at or below it.
-   */
-  size_t quantilePosition(const std::vector<double> &summary, const int percent, double &rowsBelow, double &sumBelow) const;
 
   /**
    * @brief Calculates the quantiles of a given bucket and the pinball loss around them.
@@ -127,11 +84,9 @@ public:
    * @brief Returns the summary of an empty set of rows: three zeros.
    *
    * The summary of a set of rows in a regression tree holds the number of
-   * rows, the sum and the sum of squares of the standardized response. With
-   * the pinball loss it describes the histogram over `distinct`, see
-   * the description of this class.
+   * rows, the sum and the sum of squares of the standardized response.
    *
-   * @return A vector with three zeros, or with two zeros per distinct response and two more.
+   * @return A vector with three zeros.
    */
   std::vector<double> emptySummary() const override;
 
@@ -159,11 +114,8 @@ public:
    * share of the rows, so it minimizes the sum of squared errors of the two
    * children, which is the usual criterion of a regression tree.
    *
-   * With the pinball loss the cost is the pinball loss of the rows around
-   * their quantiles, per row and averaged over the levels.
-   *
-   * @param summary The number of rows, the sum and the sum of squares of the standardized response, or the summary of the histogram.
-   * @return The mean squared error or the mean pinball loss, 0 when there are no rows.
+   * @param summary The number of rows, the sum and the sum of squares of the standardized response.
+   * @return The mean squared error, 0 when there are no rows.
    */
   double costOfSummary(const std::vector<double> &summary) const override;
 
@@ -172,42 +124,35 @@ public:
    *
    * For squared error the best subset of levels is always one of the splits
    * along the levels sorted by their mean response (Fisher, 1958; Breiman et
-   * al., 1984, section 8.8). With the pinball loss the levels are sorted by
-   * their quantile of the main level. No proof is known to us that the best
-   * subset is then among the splits along the sorted levels, so the search of
-   * an unordered factor is a heuristic there.
+   * al., 1984, section 8.8).
    *
    * @return Always true.
    */
   bool hasLevelOrder() const override;
 
   /**
-   * @brief The share of its cost by which a candidate split must lie below the best split found so far.
-   *
-   * The pinball loss of a split is a sum of distances to order statistics,
-   * and different splits often have exactly the same loss, which the sums
-   * then give with different rounding. With a margin of one part in a
-   * thousand million the first of such splits is kept: the lowest split
-   * value of the first feature.
-   *
-   * @return 1e-9 for splits on the pinball loss, and 0 otherwise.
-   */
-  double tieMargin() const override;
-
-  /**
    * @brief The mean response of the rows of a factor level.
    *
    * @param summary The summary of the rows of the level.
-   * @return The mean of the standardized response, or its quantile of the main level with the pinball loss.
+   * @return The mean of the standardized response.
    */
   double levelKey(const std::vector<double> &summary) const override;
 
-private:
+protected:
   /**
    * @brief The response standardized over the node that is searched. One element per row of the data, of which only the rows of the node are valid.
    */
   Rcpp::NumericVector standardized;
 
+  /**
+   * @brief Standardizes the response over the rows of a node.
+   *
+   * @param bucket The row indices of the node.
+   * @return The standard deviation of the response in the node as a share of that in the root, and 1 when the response is constant in the root.
+   */
+  double standardizeNode(const std::vector<size_t> &bucket);
+
+private:
   /**
    * @brief The standard deviation of the response over the rows of the root.
    */

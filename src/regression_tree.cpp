@@ -3,23 +3,23 @@
 // Grows a binary regression tree with the squared error as split criterion,
 // and returns it to R as an object of class `isotonicTree`. The file mirrors
 // classification_tree.cpp. A tree for quantiles can be grown on the pinball
-// loss as well, for which RegressionEnv keeps the histogram of the response
-// of a set of rows in two Fenwick trees as its summary.
+// loss as well, with the PinballEnv of pinball_env.h.
 //
 // The exported function regressionTree() reads its arguments into a
 // TrainingData and a GrowSettings (training_data.h) and passes all rows of the
 // data to growRegressionTree(). That function wraps the data in a
-// RegressionEnv, which standardizes the response per node for the split search,
-// and grows the nodes with growNodes() (tree_growing.h). Every RegressionNode
-// computes its fitted value (the mean of the response over its rows) and its
-// sum of squared errors when it is created, or its quantiles and their pinball
-// loss. The columns shared by all tree types are then extended with these, and
+// RegressionEnv or a PinballEnv, which standardizes the response per node for
+// the split search, and grows the nodes with growNodes() (tree_growing.h).
+// Every RegressionNode computes its fitted value (the mean of the response over
+// its rows) and its sum of squared errors when it is created, or its quantiles
+// and their pinball loss. The columns shared by all tree types are then extended with these, and
 // treeObject() (utils.h) assembles the tree object.
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include "quantile_tree.h"
+#include "pinball_env.h"
 #include "isotonic_quantiles.h"
 #include "prediction.h"
 #include "regression_tree.h"
@@ -80,6 +80,12 @@ std::unique_ptr<Node> RegressionEnv::createNode(Node* parent, std::vector<Featur
 }
 
 void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
+  // The squared error is in squared units of the response
+  const double unit = this->standardizeNode(bucket);
+  this->costUnit = unit * unit;
+}
+
+double RegressionEnv::standardizeNode(const std::vector<size_t> &bucket) {
 
   const Rcpp::NumericVector &response = this->data.response;
   const MeanAndError stats = meanAndError(response, bucket);
@@ -96,53 +102,7 @@ void RegressionEnv::prepareNode(const std::vector<size_t> &bucket) {
     this->standardized[row] = deviation > 0.0 ? (response[row] - stats.mean) / deviation : 0.0;
   }
 
-  // The squared error is in squared units of the response, the pinball loss
-  // in units of the response
-  const double unit = this->rootDeviation > 0.0 ? deviation / this->rootDeviation : 1.0;
-  this->costUnit = this->settings.pinballSplits ? unit : unit * unit;
-
-  if (!this->settings.pinballSplits) return;
-
-  this->distinct.clear();
-  this->distinct.reserve(bucket.size());
-  for (const size_t row : bucket) {
-    this->distinct.push_back(this->standardized[row]);
-  }
-  std::sort(this->distinct.begin(), this->distinct.end());
-  this->distinct.erase(std::unique(this->distinct.begin(), this->distinct.end()), this->distinct.end());
-
-  this->rankOf.resize(this->standardized.size());
-  for (const size_t row : bucket) {
-    this->rankOf[row] = std::lower_bound(this->distinct.begin(), this->distinct.end(), this->standardized[row]) - this->distinct.begin();
-  }
-
-  this->topStep = 1;
-  while (this->topStep * 2 <= this->distinct.size()) this->topStep *= 2;
-}
-
-size_t RegressionEnv::quantilePosition(const std::vector<double> &summary, const int percent, double &rowsBelow, double &sumBelow) const {
-  const size_t nValues = this->distinct.size();
-
-  // The number of rows at or below the quantile, as in lowerQuantile()
-  const size_t total = static_cast<size_t>(std::llround(summary[2 * nValues]));
-  double needed = static_cast<double>(std::max<size_t>((static_cast<size_t>(percent) * total + 99) / 100, 1));
-
-  // The walk passes the largest stretch of distinct responses that holds
-  // fewer rows than needed. The numbers of rows are whole, so the
-  // comparisons are exact.
-  size_t position = 0;
-  rowsBelow = 0.0;
-  sumBelow = 0.0;
-  for (size_t step = this->topStep; step > 0; step /= 2) {
-    const size_t next = position + step;
-    if (next <= nValues && summary[next - 1] < needed) {
-      position = next;
-      needed -= summary[next - 1];
-      rowsBelow += summary[next - 1];
-      sumBelow += summary[nValues + next - 1];
-    }
-  }
-  return std::min(position, nValues - 1);
+  return this->rootDeviation > 0.0 ? deviation / this->rootDeviation : 1.0;
 }
 
 double RegressionEnv::responseOf(const size_t row) const {
@@ -150,7 +110,6 @@ double RegressionEnv::responseOf(const size_t row) const {
 }
 
 std::vector<double> RegressionEnv::emptySummary() const {
-  if (this->settings.pinballSplits) return std::vector<double>(2 * this->distinct.size() + 2, 0.0);
   return std::vector<double>(3, 0.0);
 }
 
@@ -165,45 +124,12 @@ void RegressionEnv::removeRow(std::vector<double> &summary, const size_t row) co
 void RegressionEnv::updateSummary(std::vector<double> &summary, const size_t row, const double sign) const {
   const double value = this->standardized[row];
 
-  if (this->settings.pinballSplits) {
-    const size_t nValues = this->distinct.size();
-    for (size_t i = this->rankOf[row] + 1; i <= nValues; i += i & (~i + 1)) {
-      summary[i - 1] += sign;
-      summary[nValues + i - 1] += sign * value;
-    }
-    summary[2 * nValues] += sign;
-    summary[2 * nValues + 1] += sign * value;
-    return;
-  }
-
   summary[0] += sign;
   summary[1] += sign * value;
   summary[2] += sign * (value * value);
 }
 
 double RegressionEnv::costOfSummary(const std::vector<double> &summary) const {
-
-  if (this->settings.pinballSplits) {
-    const size_t nValues = this->distinct.size();
-    const double rows = summary[2 * nValues];
-    if (rows == 0.0) return 0.0;
-    const double sum = summary[2 * nValues + 1];
-
-    // The rows below the quantile lose their distance to it times one minus
-    // the level, and the rows from the quantile up theirs times the level
-    double loss = 0.0;
-    for (const int percent : this->settings.percents) {
-      const double level = percent / 100.0;
-      double rowsBelow, sumBelow;
-      const double quantile = this->distinct[this->quantilePosition(summary, percent, rowsBelow, sumBelow)];
-      const double below = quantile * rowsBelow - sumBelow;
-      const double above = (sum - sumBelow) - quantile * (rows - rowsBelow);
-      // Rounding of the sums can leave a tiny negative number
-      const double ofLevel = (1.0 - level) * below + level * above;
-      if (ofLevel > 0.0) loss += ofLevel;
-    }
-    return loss / (rows * static_cast<double>(this->settings.percents.size()));
-  }
 
   const double n = summary[0];
 
@@ -222,15 +148,7 @@ bool RegressionEnv::hasLevelOrder() const {
   return true;
 }
 
-double RegressionEnv::tieMargin() const {
-  return this->settings.pinballSplits ? 1e-9 : 0.0;
-}
-
 double RegressionEnv::levelKey(const std::vector<double> &summary) const {
-  if (this->settings.pinballSplits) {
-    double rowsBelow, sumBelow;
-    return this->distinct[this->quantilePosition(summary, this->settings.percents[mainLevel(this->settings.percents)], rowsBelow, sumBelow)];
-  }
   return summary[1] / summary[0];
 }
 
@@ -418,9 +336,14 @@ Rcpp::List growRegressionTree(const TrainingData &data, const std::vector<size_t
     Rcpp::stop("The values of y lie too far apart to compute their squared error.");
   }
 
-  RegressionEnv env(data, settings, deviation);
+  std::unique_ptr<RegressionEnv> env;
+  if (settings.pinballSplits) {
+    env = std::make_unique<PinballEnv>(data, settings, deviation);
+  } else {
+    env = std::make_unique<RegressionEnv>(data, settings, deviation);
+  }
   Tree tree;
-  growNodes(env, tree, rows);
+  growNodes(*env, tree, rows);
 
   // Columns shared by all tree types, followed by the regression columns: one
   // per quantile level, the value and the error
