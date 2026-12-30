@@ -310,7 +310,7 @@ isotonicTree(Volume ~ Girth + Height, data = trees, minLeafSize = 5,
 \references{
 Al Sadawi, M. and Feelders, A. (2024). Monotone oblique decision trees.
 \emph{BNAIC 2024}, Utrecht.
-\url{https://bnaic2024.sites.uu.nl/wp-content/uploads/sites/986/2024/10/Monotone-Oblique-Decision-Trees.pdf}
+\href{https://bnaic2024.sites.uu.nl/wp-content/uploads/sites/986/2024/10/Monotone-Oblique-Decision-Trees.pdf}{paper (PDF)}
 }
 \seealso{
 \link{treeTypes}, \code{\link[=predict.isotonicTree]{predict.isotonicTree()}}, \code{\link[=plot.isotonicTree]{plot.isotonicTree()}}, \code{\link[=selectTree]{selectTree()}}

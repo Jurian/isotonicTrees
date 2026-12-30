@@ -161,7 +161,7 @@
 #' @references
 #' Al Sadawi, M. and Feelders, A. (2024). Monotone oblique decision trees.
 #' *BNAIC 2024*, Utrecht.
-#' \url{https://bnaic2024.sites.uu.nl/wp-content/uploads/sites/986/2024/10/Monotone-Oblique-Decision-Trees.pdf}
+#' \href{https://bnaic2024.sites.uu.nl/wp-content/uploads/sites/986/2024/10/Monotone-Oblique-Decision-Trees.pdf}{paper (PDF)}
 #'
 #' @section Hints:
 #' Some input is valid and probably not what was meant: a numeric response
