@@ -27,8 +27,14 @@ paper.
 
 ## Installation
 
-The package is not on CRAN. It can be installed from GitHub with a working
-C++ toolchain (Rtools on Windows):
+The released version can be installed from CRAN:
+
+```r
+install.packages("isotonicTrees")
+```
+
+The development version can be installed from GitHub with a working C++
+toolchain (Rtools on Windows):
 
 ```r
 # install.packages("remotes")

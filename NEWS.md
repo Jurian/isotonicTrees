@@ -12,6 +12,8 @@ This is the first release of the package. It grows classification and regression
 
 * `quantileOptions()`, `pruneOptions()` and `obliqueOptions()` hold the further choices for the arguments `quantiles`, `prune` and `oblique`.
 
+* The help page `?treeTypes` describes the three types of trees, their default settings with the reasons for them, and the alternatives.
+
 * The steps are also available one by one. `classificationTree()` and `regressionTree()` grow a tree, `pruneSequence()`, `pruneTree()` and `selectTree()` prune it and select its size, and `relabel()` and `ict()` make it monotone.
 
 * Every tree can be printed, plotted and used for prediction. `plotPartition()` draws a tree on two features as a partition of the plane.
