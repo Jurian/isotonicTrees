@@ -7,7 +7,7 @@
 // vectors indexed by the rows of the node table: whether a node is still part
 // of the tree, whether it is a leaf, its children, and the order on the
 // current leaves as a set of pairs of rows (IctState is declared in ict.h,
-// since the cross-validation of cross_validation.cpp builds one per pruned
+// since the SequenceTree of sequence_tree.cpp builds one per pruned
 // tree). Every round checks the order for
 // a violating pair. If there is one, the current leaves are relabelled.
 // Pruning then merges every pair of sibling leaves with the same label into

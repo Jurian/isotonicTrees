@@ -174,8 +174,7 @@ Rcpp::NumericMatrix leftOutValues(
  * of pruneTree() and ict() in R, without a tree object per step.
  *
  * @param tree A grown tree, an object of class `isotonicTree` before
- *   relabelling, as the constructor of SequenceTree uses it. Of a regression
- *   tree the function also uses the column `sse` of `nodes`.
+ *   relabelling, as makeSequenceTree() uses it.
  * @param pruneAlpha Per row of the node table the complexity at which the
  *   node becomes a leaf, `NA` for a leaf of the grown tree, as
  *   pruneSequence() returns it.
@@ -209,7 +208,7 @@ Rcpp::List sequenceTable(
  * for every step. The tests use the function to check that.
  *
  * @param tree The tree grown on the rows of the fold, an object of class
- *   `isotonicTree` before relabelling, as the constructor of SequenceTree
+ *   `isotonicTree` before relabelling, as makeSequenceTree()
  *   uses it.
  * @param pruneAlpha Per row of the node table the complexity at which the
  *   node becomes a leaf, `NA` for a leaf of the grown tree, as

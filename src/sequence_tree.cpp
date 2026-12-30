@@ -23,6 +23,8 @@
 // means of one step is carried on to the next (carryFit()): merged leaves
 // that had one value keep it, and otherwise only the leaves within the range
 // of the values of the merged leaves are solved again.
+//
+// The base class comes first, followed by the classes of the three tree types.
 
 #include <algorithm>
 #include <cmath>
@@ -37,13 +39,8 @@
 SequenceTree::SequenceTree(
     const Rcpp::List &tree,
     const Rcpp::NumericVector &pruneAlpha,
-    const Rcpp::NumericVector &stepAlpha,
-    const bool direct)
-  : pruneAlpha(pruneAlpha), stepAlpha(stepAlpha), direct(direct) {
-
-  const Rcpp::List nodes = tree["nodes"];
-  this->regression = tree.containsElementNamed("type") &&
-    Rcpp::as<std::string>(tree["type"]) == "regression";
+    const Rcpp::NumericVector &stepAlpha)
+  : pruneAlpha(pruneAlpha), stepAlpha(stepAlpha) {
 
   // The grown tree, with its pairs set apart so that a step copies only the
   // structure
@@ -64,24 +61,6 @@ SequenceTree::SequenceTree(
   }
   for (int k = 0; k < this->nNodes; k++) {
     if (this->parentRow[k] >= k) Rcpp::stop("The node table must list every node after its parent.");
-  }
-
-  // The labels or values of the grown tree
-  if (this->regression) {
-    const Rcpp::NumericVector value = nodes["value"];
-    this->grownValue.assign(value.begin(), value.end());
-    this->mean = readGrownValues(nodes);
-    this->size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
-    this->percents = treePercents(tree);
-    if (!this->percents.empty()) {
-      this->grownObservations = leafObservations(tree);
-      this->grownQuantiles = readQuantileColumns(nodes, this->percents);
-    }
-  } else {
-    const Rcpp::CharacterVector classes = tree["classes"];
-    const Rcpp::IntegerVector label = nodes["label"];
-    this->grownLabel.assign(label.begin(), label.end());
-    this->counts = readClassCounts(nodes, classes);
   }
 
   this->internal.assign(this->nNodes, false);
@@ -131,28 +110,7 @@ void SequenceTree::cutBack(const double complexity) {
   }
   sortPairs(state.pairs);
 
-  if (this->regression && !this->percents.empty()) {
-    // The responses of the leaves and the solution of the solver, which is
-    // exact, are carried from step to step
-    this->updateObservations(incremental);
-    this->updateQuantileFit(state, incremental, this->stepObservations);
-    this->quantileOf = ictQuantiles(state, this->grownQuantiles, this->stepObservations, this->percents, &this->quantileFit, true);
-
-    // ICT gave the nodes that it merged a copy of the responses below them
-    std::vector<bool> isLeaf(this->nNodes, false);
-    for (const int k : this->stepLeaves) isLeaf[k] = true;
-    for (int k = 0; k < this->nNodes; k++) {
-      if (!isLeaf[k] && !this->stepObservations[k].empty()) std::vector<double>().swap(this->stepObservations[k]);
-    }
-    this->valueOf = this->quantileOf[mainLevel(this->percents)];
-  } else if (this->regression) {
-    // The solver is exact, so its solution can be carried from step to step
-    this->updateFit(state, incremental);
-    this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, &this->fit);
-  } else {
-    this->updateReach(state, incremental);
-    this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->direct, &this->reachLabel);
-  }
+  this->relabel(state, incremental);
 
   // The leaf of the final tree that every row is or falls in. ICT merged
   // further leaves into their parents, which the state records.
@@ -166,110 +124,6 @@ void SequenceTree::cutBack(const double complexity) {
       this->leafOf[k] = p < 0 ? -1 : this->leafOf[p];
     }
   }
-}
-
-void SequenceTree::updateObservations(const bool incremental) {
-
-  if (!incremental) {
-    // The responses of every leaf: those of the leaves of the grown tree
-    // that it holds
-    this->stepObservations.assign(this->nNodes, std::vector<double>());
-    for (int k = 0; k < this->nNodes; k++) {
-      if (!this->grown.isLeaf[k]) continue;
-      std::vector<double> &target = this->stepObservations[this->leafOf[k]];
-      target.insert(target.end(), this->grownObservations[k].begin(), this->grownObservations[k].end());
-    }
-    for (int k = 0; k < this->nNodes; k++) {
-      if (!this->grown.isLeaf[k] && !this->stepObservations[k].empty()) {
-        std::sort(this->stepObservations[k].begin(), this->stepObservations[k].end());
-      }
-    }
-    return;
-  }
-
-  // A leaf of the earlier step that is still a leaf keeps its responses. The
-  // others pass theirs to the leaf that now holds them. `pieces` counts the
-  // earlier leaves of a new leaf, and `firstPiece` holds the size of the first.
-  std::vector<int> pieces(this->nNodes, 0);
-  std::vector<size_t> firstPiece(this->nNodes, 0);
-  std::vector<int> merged;
-  for (const int q : this->stepLeaves) {
-    const int p = this->leafOf[q];
-    if (p == q) continue;
-    std::vector<double> &target = this->stepObservations[p];
-    if (pieces[p] == 0) {
-      merged.push_back(p);
-      target.clear();
-    }
-    if (pieces[p] == 1) firstPiece[p] = target.size();
-    pieces[p]++;
-    target.insert(target.end(), this->stepObservations[q].begin(), this->stepObservations[q].end());
-    std::vector<double>().swap(this->stepObservations[q]);
-  }
-
-  // Two sorted pieces are merged, more are sorted
-  for (const int p : merged) {
-    std::vector<double> &target = this->stepObservations[p];
-    if (pieces[p] == 2) {
-      std::inplace_merge(target.begin(), target.begin() + firstPiece[p], target.end());
-    } else if (pieces[p] > 2) {
-      std::sort(target.begin(), target.end());
-    }
-  }
-}
-
-double SequenceTree::errorOf(const double response, const int leaf, const double scale) const {
-
-  if (!this->regression) return std::fabs(this->labelOf[leaf] - response);
-
-  if (this->percents.empty()) {
-    const double difference = (this->valueOf[leaf] - response) / scale;
-    return difference * difference;
-  }
-
-  double loss = 0.0;
-  for (size_t j = 0; j < this->percents.size(); j++) {
-    const double level = this->percents[j] / 100.0;
-    const double difference = (response - this->quantileOf[j][leaf]) / scale;
-    loss += difference >= 0.0 ? level * difference : (level - 1.0) * difference;
-  }
-  return loss / static_cast<double>(this->percents.size());
-}
-
-void SequenceTree::updateFit(const IctState &state, const bool incremental) {
-
-  std::vector<int> leaves = currentLeaves(state);
-
-  std::vector<double> newFit = this->carryFit(
-    state, leaves, incremental, this->fit,
-    [this](const int k) { return static_cast<double>(this->mean[k]); },
-    [this](const std::vector<int> &rows, const RowPairs &pairs) {
-      return leafMonotoneValues(this->mean, this->size, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs));
-    });
-
-  this->fit.swap(newFit);
-  this->stepLeaves.swap(leaves);
-}
-
-void SequenceTree::updateQuantileFit(const IctState &state, const bool incremental, std::vector<std::vector<double>> &observations) {
-
-  std::vector<int> leaves = currentLeaves(state);
-
-  const size_t nLevels = this->percents.size();
-  if (this->quantileFit.size() != nLevels) this->quantileFit.assign(nLevels, std::vector<double>());
-
-  for (size_t j = 0; j < nLevels; j++) {
-    const int percent = this->percents[j];
-    std::vector<double> newFit = this->carryFit(
-      state, leaves, incremental, this->quantileFit[j],
-      [this, j](const int k) { return this->grownQuantiles[j][k]; },
-      [this, percent, &observations](const std::vector<int> &rows, const RowPairs &pairs) {
-        return leafMonotoneQuantiles(observations, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs), {percent})[0];
-      });
-    this->quantileFit[j].swap(newFit);
-  }
-
-  this->stepLeaves.swap(leaves);
 }
 
 std::vector<double> SequenceTree::carryFit(
@@ -373,7 +227,44 @@ std::vector<double> SequenceTree::carryFit(
   return newFit;
 }
 
-void SequenceTree::updateReach(const IctState &state, const bool incremental) {
+LabelSequence::LabelSequence(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha,
+    const bool direct)
+  : SequenceTree(tree, pruneAlpha, stepAlpha), direct(direct) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::CharacterVector classes = tree["classes"];
+  const Rcpp::IntegerVector label = nodes["label"];
+  this->grownLabel.assign(label.begin(), label.end());
+  this->counts = readClassCounts(nodes, classes);
+}
+
+void LabelSequence::relabel(IctState &state, const bool incremental) {
+  this->updateReach(state, incremental);
+  this->labelOf = ictLabels(state, this->grownLabel, this->counts, this->direct, &this->reachLabel);
+}
+
+double LabelSequence::errorOf(const double response, const int leaf, const double scale) const {
+  return std::fabs(this->labelOf[leaf] - response);
+}
+
+double LabelSequence::trainingError() const {
+
+  long double sum = 0.0;
+  long double rows = 0.0;
+  for (int k = 0; k < this->nNodes; k++) {
+    if (this->leafOf[k] != k) continue;
+    for (size_t c = 0; c < this->counts.size(); c++) {
+      sum += this->counts[c][k] * this->errorOf(static_cast<double>(c + 1), k, 1.0);
+      rows += this->counts[c][k];
+    }
+  }
+  return static_cast<double>(sum) / static_cast<double>(rows);
+}
+
+void LabelSequence::updateReach(const IctState &state, const bool incremental) {
 
   const size_t nClasses = this->counts.size();
   const size_t nThresholds = nClasses > 0 ? nClasses - 1 : 0;
@@ -422,4 +313,194 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
   this->reach.swap(newReach);
   this->stepLeaves.swap(leaves);
   this->reachLabel.swap(newLabel);
+}
+
+MeanSequence::MeanSequence(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha)
+  : SequenceTree(tree, pruneAlpha, stepAlpha) {
+
+  const Rcpp::List nodes = tree["nodes"];
+  const Rcpp::NumericVector value = nodes["value"];
+  this->grownValue.assign(value.begin(), value.end());
+  this->mean = readGrownValues(nodes);
+  this->size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
+  this->sse = Rcpp::as<Rcpp::NumericVector>(nodes["sse"]);
+}
+
+void MeanSequence::relabel(IctState &state, const bool incremental) {
+
+  // The solver is exact, so its solution can be carried from step to step
+  std::vector<int> leaves = currentLeaves(state);
+  this->fit = this->carryFit(
+    state, leaves, incremental, this->fit,
+    [this](const int k) { return static_cast<double>(this->mean[k]); },
+    [this](const std::vector<int> &rows, const RowPairs &pairs) {
+      return leafMonotoneValues(this->mean, this->size, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs));
+    });
+  this->stepLeaves.swap(leaves);
+
+  this->valueOf = ictValues(state, this->grownValue, this->mean, this->size, &this->fit);
+}
+
+double MeanSequence::errorOf(const double response, const int leaf, const double scale) const {
+  const double difference = (this->valueOf[leaf] - response) / scale;
+  return difference * difference;
+}
+
+double MeanSequence::trainingError() const {
+
+  // The squared error of a leaf around its mean, and the distance of its value
+  // from that mean
+  long double sum = 0.0;
+  long double rows = 0.0;
+  for (int k = 0; k < this->nNodes; k++) {
+    if (this->leafOf[k] != k) continue;
+    const double distance = this->valueOf[k] - this->mean[k];
+    sum += this->sse[k] + this->size[k] * (distance * distance);
+    rows += this->size[k];
+  }
+  return static_cast<double>(sum) / static_cast<double>(rows);
+}
+
+QuantileSequence::QuantileSequence(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha)
+  : SequenceTree(tree, pruneAlpha, stepAlpha), percents(treePercents(tree)),
+    grownObservations(leafObservations(tree)), grownQuantiles(readQuantileColumns(tree["nodes"], this->percents)) {}
+
+void QuantileSequence::relabel(IctState &state, const bool incremental) {
+
+  // The responses of the leaves and the solution of the solver, which is
+  // exact, are carried from step to step
+  this->updateObservations(incremental);
+  this->updateQuantileFit(state, incremental);
+  this->quantileOf = ictQuantiles(state, this->grownQuantiles, this->stepObservations, this->percents, &this->quantileFit, true);
+
+  // ICT gave the nodes that it merged a copy of the responses below them
+  std::vector<bool> isLeaf(this->nNodes, false);
+  for (const int k : this->stepLeaves) isLeaf[k] = true;
+  for (int k = 0; k < this->nNodes; k++) {
+    if (!isLeaf[k] && !this->stepObservations[k].empty()) std::vector<double>().swap(this->stepObservations[k]);
+  }
+}
+
+void QuantileSequence::updateObservations(const bool incremental) {
+
+  if (!incremental) {
+    // The responses of every leaf: those of the leaves of the grown tree
+    // that it holds
+    this->stepObservations.assign(this->nNodes, std::vector<double>());
+    for (int k = 0; k < this->nNodes; k++) {
+      if (!this->grown.isLeaf[k]) continue;
+      std::vector<double> &target = this->stepObservations[this->leafOf[k]];
+      target.insert(target.end(), this->grownObservations[k].begin(), this->grownObservations[k].end());
+    }
+    for (int k = 0; k < this->nNodes; k++) {
+      if (!this->grown.isLeaf[k] && !this->stepObservations[k].empty()) {
+        std::sort(this->stepObservations[k].begin(), this->stepObservations[k].end());
+      }
+    }
+    return;
+  }
+
+  // A leaf of the earlier step that is still a leaf keeps its responses. The
+  // others pass theirs to the leaf that now holds them. `pieces` counts the
+  // earlier leaves of a new leaf, and `firstPiece` holds the size of the first.
+  std::vector<int> pieces(this->nNodes, 0);
+  std::vector<size_t> firstPiece(this->nNodes, 0);
+  std::vector<int> merged;
+  for (const int q : this->stepLeaves) {
+    const int p = this->leafOf[q];
+    if (p == q) continue;
+    std::vector<double> &target = this->stepObservations[p];
+    if (pieces[p] == 0) {
+      merged.push_back(p);
+      target.clear();
+    }
+    if (pieces[p] == 1) firstPiece[p] = target.size();
+    pieces[p]++;
+    target.insert(target.end(), this->stepObservations[q].begin(), this->stepObservations[q].end());
+    std::vector<double>().swap(this->stepObservations[q]);
+  }
+
+  // Two sorted pieces are merged, more are sorted
+  for (const int p : merged) {
+    std::vector<double> &target = this->stepObservations[p];
+    if (pieces[p] == 2) {
+      std::inplace_merge(target.begin(), target.begin() + firstPiece[p], target.end());
+    } else if (pieces[p] > 2) {
+      std::sort(target.begin(), target.end());
+    }
+  }
+}
+
+void QuantileSequence::updateQuantileFit(const IctState &state, const bool incremental) {
+
+  std::vector<int> leaves = currentLeaves(state);
+  this->quantileFit.resize(this->percents.size());
+
+  for (size_t j = 0; j < this->percents.size(); j++) {
+    const int percent = this->percents[j];
+    this->quantileFit[j] = this->carryFit(
+      state, leaves, incremental, this->quantileFit[j],
+      [this, j](const int k) { return this->grownQuantiles[j][k]; },
+      [this, percent](const std::vector<int> &rows, const RowPairs &pairs) {
+        return leafMonotoneQuantiles(this->stepObservations, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs), {percent})[0];
+      });
+  }
+
+  this->stepLeaves.swap(leaves);
+}
+
+double QuantileSequence::errorOf(const double response, const int leaf, const double scale) const {
+
+  double loss = 0.0;
+  for (size_t j = 0; j < this->percents.size(); j++) {
+    const double level = this->percents[j] / 100.0;
+    const double difference = (response - this->quantileOf[j][leaf]) / scale;
+    loss += difference >= 0.0 ? level * difference : (level - 1.0) * difference;
+  }
+  return loss / static_cast<double>(this->percents.size());
+}
+
+double QuantileSequence::trainingError() const {
+
+  // The pinball loss of the responses of every leaf of the grown tree around
+  // the values of the leaf that holds it
+  long double sum = 0.0;
+  long double rows = 0.0;
+  std::vector<double> values(this->percents.size());
+  for (int k = 0; k < this->nNodes; k++) {
+    const std::vector<double> &observations = this->grownObservations[k];
+    if (observations.empty()) continue;
+    for (size_t j = 0; j < values.size(); j++) {
+      values[j] = this->quantileOf[j][this->leafOf[k]];
+    }
+    sum += meanPinballLoss(observations, values, this->percents);
+    rows += observations.size();
+  }
+  return static_cast<double>(sum) / static_cast<double>(rows);
+}
+
+void QuantileSequence::countBelow(const double response, const int leaf, const int step, Rcpp::IntegerMatrix &below, Rcpp::IntegerMatrix &atOrBelow) const {
+  for (size_t j = 0; j < this->percents.size(); j++) {
+    const double quantile = this->quantileOf[j][leaf];
+    if (response < quantile) below(step, j)++;
+    if (response <= quantile) atOrBelow(step, j)++;
+  }
+}
+
+std::unique_ptr<SequenceTree> makeSequenceTree(
+    const Rcpp::List &tree,
+    const Rcpp::NumericVector &pruneAlpha,
+    const Rcpp::NumericVector &stepAlpha,
+    const bool direct) {
+
+  const bool regression = tree.containsElementNamed("type") && Rcpp::as<std::string>(tree["type"]) == "regression";
+  if (!regression) return std::make_unique<LabelSequence>(tree, pruneAlpha, stepAlpha, direct);
+  if (treePercents(tree).empty()) return std::make_unique<MeanSequence>(tree, pruneAlpha, stepAlpha);
+  return std::make_unique<QuantileSequence>(tree, pruneAlpha, stepAlpha);
 }

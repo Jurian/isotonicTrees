@@ -17,13 +17,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <vector>
 #include "cross_validation.h"
 #include "prediction.h"
 #include "pruning.h"
 #include "quantile_tree.h"
-#include "relabel.h"
 #include "sequence_tree.h"
 #include "tree_growing.h"
 
@@ -151,7 +151,7 @@ Rcpp::List cvErrors(
     const Rcpp::List sequence = regression ? pruningSequenceRegression(tree) : pruningSequence(tree);
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
 
-    SequenceTree steps(tree, sequence["pruneAlpha"], sequence["alpha"], direct);
+    const std::unique_ptr<SequenceTree> steps = makeSequenceTree(tree, sequence["pruneAlpha"], sequence["alpha"], direct);
     if (keepTrees) {
       trees[v - 1] = Rcpp::List::create(Rcpp::Named("tree") = tree, Rcpp::Named("pruneAlpha") = sequence["pruneAlpha"],
                                         Rcpp::Named("alpha") = sequence["alpha"]);
@@ -160,22 +160,17 @@ Rcpp::List cvErrors(
     for (R_xlen_t s = 0; s < nSteps; s++) {
       Rcpp::checkUserInterrupt();
 
-      steps.cutBack(at[s]);
+      steps->cutBack(at[s]);
 
       for (size_t i = 0; i < out.size(); i++) {
-        const int leaf = leafOfLeftOut(steps, leafRow[i]);
+        const int leaf = leafOfLeftOut(*steps, leafRow[i]);
 
         // The error of a numeric response is a share of its range
         const double actual = regression ? response[out[i]] : static_cast<double>(labels[out[i]]);
-        const double error = steps.errorOf(actual, leaf, scale);
+        const double error = steps->errorOf(actual, leaf, scale);
         total[s] += error;
         spread[s].add(error);
-
-        for (size_t j = 0; j < percents.size(); j++) {
-          const double quantile = steps.quantileOf[j][leaf];
-          if (actual < quantile) below(s, j)++;
-          if (actual <= quantile) atOrBelow(s, j)++;
-        }
+        steps->countBelow(actual, leaf, s, below, atOrBelow);
       }
     }
 
@@ -236,8 +231,8 @@ Rcpp::NumericMatrix leftOutValues(
 
     // As in cvErrors(), for a single complexity
     const std::vector<int> leafRow = leafRowsOf(tree, X, out);
-    SequenceTree steps(tree, part["pruneAlpha"], part["alpha"], true);
-    if (steps.percents.empty()) Rcpp::stop("The trees of the parts must be trees for quantiles.");
+    if (treePercents(tree).empty()) Rcpp::stop("The trees of the parts must be trees for quantiles.");
+    QuantileSequence steps(tree, part["pruneAlpha"], part["alpha"]);
     const R_xlen_t levels = steps.percents.size();
     if (!sized) {
       result = Rcpp::NumericMatrix(nRows, spread ? 1 : levels);
@@ -305,22 +300,7 @@ Rcpp::List sequenceTable(
     const Rcpp::NumericVector &stepAlpha,
     const bool direct) {
 
-  SequenceTree steps(tree, pruneAlpha, stepAlpha, direct);
-
-  // What the error of a leaf is computed from
-  const Rcpp::List nodes = tree["nodes"];
-  std::vector<Rcpp::NumericVector> counts;
-  Rcpp::NumericVector sse, size, mean;
-  if (!steps.percents.empty()) {
-    size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
-  } else if (steps.regression) {
-    sse = Rcpp::as<Rcpp::NumericVector>(nodes["sse"]);
-    size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
-    mean = Rcpp::as<Rcpp::NumericVector>(nodes["value"]);
-  } else {
-    const Rcpp::CharacterVector classes = tree["classes"];
-    counts = readClassCounts(nodes, classes);
-  }
+  const std::unique_ptr<SequenceTree> steps = makeSequenceTree(tree, pruneAlpha, stepAlpha, direct);
 
   const R_xlen_t nSteps = stepAlpha.length();
   Rcpp::IntegerVector leaves(nSteps);
@@ -329,46 +309,9 @@ Rcpp::List sequenceTable(
   for (R_xlen_t s = 0; s < nSteps; s++) {
     Rcpp::checkUserInterrupt();
 
-    steps.cutBack(stepAlpha[s]);
-    leaves[s] = steps.leaves;
-
-    // The sums are kept with extended precision, as sum() in R keeps them
-    long double sum = 0.0;
-    long double rows = 0.0;
-
-    // A tree for a quantile: the pinball loss of the responses of every leaf
-    // of the grown tree around the value of the leaf that holds it
-    if (!steps.percents.empty()) {
-      std::vector<double> values(steps.percents.size());
-      for (int k = 0; k < steps.nNodes; k++) {
-        const std::vector<double> &observations = steps.grownObservations[k];
-        if (observations.empty()) continue;
-        for (size_t j = 0; j < values.size(); j++) {
-          values[j] = steps.quantileOf[j][steps.leafOf[k]];
-        }
-        sum += meanPinballLoss(observations, values, steps.percents);
-        rows += observations.size();
-      }
-      error[s] = static_cast<double>(sum) / static_cast<double>(rows);
-      continue;
-    }
-
-    for (int k = 0; k < steps.nNodes; k++) {
-      if (steps.leafOf[k] != k) continue;
-
-      if (steps.regression) {
-        const double distance = steps.valueOf[k] - mean[k];
-        sum += sse[k] + size[k] * (distance * distance);
-        rows += size[k];
-      } else {
-        for (size_t c = 0; c < counts.size(); c++) {
-          sum += counts[c][k] * std::fabs(static_cast<double>(steps.labelOf[k]) - static_cast<double>(c + 1));
-          rows += counts[c][k];
-        }
-      }
-    }
-    // Each sum is rounded to a double before the division, as in R
-    error[s] = static_cast<double>(sum) / static_cast<double>(rows);
+    steps->cutBack(stepAlpha[s]);
+    leaves[s] = steps->leaves;
+    error[s] = steps->trainingError();
   }
 
   return Rcpp::List::create(Rcpp::Named("leaves") = leaves, Rcpp::Named("error") = error);
@@ -384,7 +327,7 @@ Rcpp::NumericMatrix cvFoldErrors(
     const Rcpp::NumericVector &response,
     const bool direct) {
 
-  SequenceTree steps(tree, pruneAlpha, stepAlpha, direct);
+  const std::unique_ptr<SequenceTree> steps = makeSequenceTree(tree, pruneAlpha, stepAlpha, direct);
 
   if (response.length() != leafRow.length()) {
     Rcpp::stop("response and leafRow must have one element per left-out row.");
@@ -392,7 +335,7 @@ Rcpp::NumericMatrix cvFoldErrors(
 
   const R_xlen_t nRows = leafRow.length();
   for (R_xlen_t i = 0; i < nRows; i++) {
-    if (leafRow[i] == NA_INTEGER || leafRow[i] < 1 || leafRow[i] > steps.nNodes) {
+    if (leafRow[i] == NA_INTEGER || leafRow[i] < 1 || leafRow[i] > steps->nNodes) {
       Rcpp::stop("leafRow must hold rows of the node table.");
     }
   }
@@ -403,12 +346,12 @@ Rcpp::NumericMatrix cvFoldErrors(
   for (R_xlen_t s = 0; s < nSteps; s++) {
     Rcpp::checkUserInterrupt();
 
-    steps.cutBack(at[s]);
+    steps->cutBack(at[s]);
 
     for (R_xlen_t i = 0; i < nRows; i++) {
-      const int leaf = steps.leafOf[leafRow[i] - 1];
+      const int leaf = steps->leafOf[leafRow[i] - 1];
       if (leaf < 0) Rcpp::stop("leafRow must hold rows of leaves of the grown tree.");
-      errors(i, s) = steps.errorOf(response[i], leaf, 1.0);
+      errors(i, s) = steps->errorOf(response[i], leaf, 1.0);
     }
   }
 

@@ -17,7 +17,7 @@
 // version that needs one round. The second always runs the direct version, on
 // fitted values or on quantiles. ictLabels(), ictValues() and ictQuantiles()
 // run the same rounds on an IctState that the caller built, which the
-// cross-validation of cross_validation.h uses for every pruned tree of a
+// SequenceTree of sequence_tree.h uses for every pruned tree of a
 // fold. The implementation is in ict.cpp.
 
 #ifndef ICT_H
