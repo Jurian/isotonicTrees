@@ -30,7 +30,7 @@ namespace {
  */
 struct Part {
   std::vector<size_t> elements;                   // The elements of the part
-  std::vector<std::pair<size_t, size_t>> pairs;   // The pairs with both elements in the part
+  PositionPairs pairs;   // The pairs with both elements in the part
   size_t first;                                   // The position of the lowest value of the range
   size_t last;                                    // The position of the highest value of the range
 };
@@ -64,7 +64,7 @@ double pinballLoss(const std::vector<double> &sorted, const double value, const 
 
 std::vector<double> solveIsotonicQuantiles(
     const std::vector<std::vector<double>> &observations,
-    const std::vector<std::pair<size_t, size_t>> &pairs,
+    const PositionPairs &pairs,
     const int percent) {
 
   const size_t n = observations.size();
@@ -102,7 +102,7 @@ std::vector<double> solveIsotonicQuantiles(
 
   std::vector<size_t> positionOf(n, 0);
   std::vector<double> surplus;
-  std::vector<std::pair<size_t, size_t>> localPairs;
+  PositionPairs localPairs;
 
   while (!pending.empty()) {
     Rcpp::checkUserInterrupt();
@@ -197,7 +197,7 @@ Rcpp::NumericVector isotonicQuantiles(const Rcpp::List &observations, const Rcpp
   }
 
   if (pairs.ncol() != 2) Rcpp::stop("pairs must be a matrix with two columns.");
-  std::vector<std::pair<size_t, size_t>> constraints;
+  PositionPairs constraints;
   for (int p = 0; p < pairs.nrow(); p++) {
     const int a = pairs(p, 0), b = pairs(p, 1);
     if (a == NA_INTEGER || b == NA_INTEGER || a < 1 || b < 1 || a > static_cast<int>(n) || b > static_cast<int>(n)) {

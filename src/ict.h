@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 #include <Rcpp.h>
+#include "order_pairs.h"
 
 /**
  * @brief The state of a tree during the rounds of ICT, per row of the node table.
@@ -68,7 +69,7 @@ struct IctState {
    * The pairs are sorted and every pair occurs once, as sortPairs() of
    * node_table.h leaves them, so they reach the solver in a fixed sequence.
    */
-  std::vector<std::pair<int, int>> pairs;
+  RowPairs pairs;
 
   /**
    * @brief The number of relabelling rounds so far.

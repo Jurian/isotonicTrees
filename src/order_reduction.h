@@ -14,6 +14,7 @@
 #include <functional>
 #include <utility>
 #include <vector>
+#include "order_pairs.h"
 
 /**
  * @brief Remove the pairs of an order that follow from two other pairs.
@@ -43,9 +44,9 @@
  * @return The pairs that do not follow from two other pairs, in the order in
  *   which they were given. A pair of an element with itself is left out.
  */
-std::vector<std::pair<size_t, size_t>> reducePairs(
+PositionPairs reducePairs(
     size_t nElements,
-    const std::vector<std::pair<size_t, size_t>> &pairs);
+    const PositionPairs &pairs);
 
 /**
  * @brief Compute the pairs of an order that do not follow from two other pairs.
@@ -62,7 +63,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
  * @return The pairs (a, b) of positions, counted from 0, in which a precedes
  *   b and no element lies between the two, sorted by a and then by b.
  */
-std::vector<std::pair<size_t, size_t>> reducedOrder(
+PositionPairs reducedOrder(
     size_t nElements,
     const std::function<bool(size_t, size_t)> &precedes);
 

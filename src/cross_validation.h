@@ -19,6 +19,7 @@
 #include <functional>
 #include <Rcpp.h>
 #include "ict.h"
+#include "order_pairs.h"
 
 /**
  * @brief A grown tree with its pruning sequence, which is cut back and made monotone per complexity.
@@ -155,7 +156,7 @@ private:
   /**
    * @brief The order on the leaves of the grown tree, as pairs of rows.
    */
-  std::vector<std::pair<int, int>> grownPairs;
+  RowPairs grownPairs;
 
   /**
    * @brief The row of the parent of every row, and -1 for the root.
@@ -366,7 +367,7 @@ private:
       const bool incremental,
       const std::vector<double> &earlier,
       const std::function<double(int)> &own,
-      const std::function<std::vector<double>(const std::vector<int>&, const std::vector<std::pair<int, int>>&)> &solve) const;
+      const std::function<std::vector<double>(const std::vector<int>&, const RowPairs&)> &solve) const;
 };
 
 /**

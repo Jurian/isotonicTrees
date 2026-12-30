@@ -159,6 +159,7 @@ public:
  * @param verbose Whether the splits and leaves are printed while the tree is grown.
  * @param maxDepth The largest depth of a node, with the root at depth 0: a whole number of at least 0, or `NULL` or infinity for no limit.
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, from 0 to 1.
+ * @param oblique Whether oblique splits are tried, as for readSettings() (training_data.h).
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List classificationTree(
@@ -168,7 +169,8 @@ Rcpp::List classificationTree(
     const double minLeafSize,
     const bool verbose,
     const Rcpp::RObject &maxDepth,
-    const double minImprovement
+    const double minImprovement,
+    const Rcpp::RObject &oblique
 );
 
 /**

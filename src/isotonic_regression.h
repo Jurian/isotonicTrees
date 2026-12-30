@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <utility>
 #include <vector>
+#include "order_pairs.h"
 
 /**
  * @brief Compute the isotonic regression of a set of values on a partial order.
@@ -39,7 +40,7 @@
 std::vector<double> solveIsotonicRegression(
     const std::vector<double> &values,
     const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &pairs);
+    const PositionPairs &pairs);
 
 /**
  * @brief Find the elements whose isotonic regression lies at or above a level.
@@ -71,6 +72,6 @@ std::vector<double> solveIsotonicRegression(
  */
 std::vector<bool> isotonicLevelSet(
     const std::vector<double> &surplus,
-    const std::vector<std::pair<size_t, size_t>> &pairs);
+    const PositionPairs &pairs);
 
 #endif // ISOTONIC_REGRESSION_H

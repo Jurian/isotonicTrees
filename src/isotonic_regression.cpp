@@ -96,28 +96,11 @@ public:
     return total;
   }
 
-  // The nodes that can still be reached from the source after a maximum flow.
-  // They form the source side of a minimum cut. The result is valid until the
-  // network is used again.
-  const std::vector<char> &reachable(size_t source, double tolerance) {
-    this->listEdges();
-    this->reached.assign(this->nNodes, 0);
-    this->queue.clear();
-    this->reached[source] = 1;
-    this->queue.push_back(source);
-
-    for (size_t head = 0; head < this->queue.size(); head++) {
-      const size_t node = this->queue[head];
-      for (size_t k = this->first[node]; k < this->first[node + 1]; k++) {
-        const size_t edge = this->edges[k];
-        if (this->residual[edge] > tolerance && !this->reached[this->target[edge]]) {
-          this->reached[this->target[edge]] = 1;
-          this->queue.push_back(this->target[edge]);
-        }
-      }
-    }
-
-    return this->reached;
+  // Whether a node can still be reached from the source after maxFlow(). These
+  // nodes form the source side of a minimum cut. The last search for levels in
+  // maxFlow() did not reach the sink, so it gave a level to exactly these nodes.
+  bool isReachable(size_t node) const {
+    return this->level[node] >= 0;
   }
 
   // The nodes from which the sink can still be reached after a maximum flow.
@@ -158,7 +141,7 @@ private:
   std::vector<size_t> nextEdge;    // The first edge of every node that is still worth trying
   std::vector<size_t> queue;       // The nodes of a breadth-first search, in the order they were found
   std::vector<size_t> path;        // The edges of the path that is being built
-  std::vector<char> reached;       // The result of reachable() or reaching()
+  std::vector<char> reached;       // The result of reaching()
   bool listed = false;             // Whether `first` and `edges` describe the current edges
 
   // Lists the edges that leave every node, in the order in which they were added
@@ -294,7 +277,7 @@ std::vector<size_t> linkedGroups(
 std::vector<double> solveIsotonicRegression(
     const std::vector<double> &values,
     const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &pairs) {
+    const PositionPairs &pairs) {
 
   const size_t n = values.size();
   std::vector<double> fitted(n, 0.0);
@@ -418,11 +401,10 @@ std::vector<double> solveIsotonicRegression(
     // Rounding makes a surplus of zero come out as a tiny number
     const double tolerance = 1e-12 * totalSurplus;
     const double flow = network.maxFlow(source, sink, tolerance);
-    const std::vector<char> &inUpper = network.reachable(source, tolerance);
 
     size_t upperSize = 0;
     for (size_t j = 0; j < size; j++) {
-      if (inUpper[j]) upperSize++;
+      if (network.isReachable(j)) upperSize++;
     }
 
     // No part of the block can rise above the mean: the block is finished
@@ -438,7 +420,7 @@ std::vector<double> solveIsotonicRegression(
     const size_t upperBlock = nBlocks++;
     for (size_t j = 0; j < size; j++) {
       const size_t i = block[j];
-      if (inUpper[j]) {
+      if (network.isReachable(j)) {
         blockOf[i] = upperBlock;
         upper.push_back(i);
       } else {
@@ -455,7 +437,7 @@ std::vector<double> solveIsotonicRegression(
 
 std::vector<bool> isotonicLevelSet(
     const std::vector<double> &surplus,
-    const std::vector<std::pair<size_t, size_t>> &pairs) {
+    const PositionPairs &pairs) {
 
   const size_t n = surplus.size();
   const size_t source = n, sink = n + 1;
@@ -485,9 +467,9 @@ std::vector<bool> isotonicLevelSet(
 }
 
 // Read the pairs from R, where the positions are counted from 1
-static std::vector<std::pair<size_t, size_t>> readPairs(const Rcpp::RObject &pairs, const size_t n) {
+static PositionPairs readPairs(const Rcpp::RObject &pairs, const size_t n) {
 
-  std::vector<std::pair<size_t, size_t>> result;
+  PositionPairs result;
   if (pairs.isNULL()) return result;
 
   // Read as real numbers, so that a position that is not whole is noticed

@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <utility>
 #include <vector>
+#include "order_pairs.h"
 
 /**
  * @brief Compute the isotonic quantiles of groups of observations on a partial order.
@@ -51,7 +52,7 @@
  */
 std::vector<double> solveIsotonicQuantiles(
     const std::vector<std::vector<double>> &observations,
-    const std::vector<std::pair<size_t, size_t>> &pairs,
+    const PositionPairs &pairs,
     const int percent);
 
 /**

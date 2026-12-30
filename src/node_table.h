@@ -9,8 +9,10 @@
 // NodeRows finds the row of a node number. readChildren(), readRoot(),
 // readLeaves() and readOrder() give the children, the root, the leaves and the
 // order on the leaves as rows. LeafPositions translates pairs of rows into
-// pairs of positions among a set of leaves, which is what the solvers expect.
-// The implementation is in node_table.cpp.
+// pairs of positions among a set of leaves, which is what the solvers expect,
+// readLeafPairs() reads the order in that form, and placeInRows() puts what a
+// solver found for the leaves back in their rows. The implementation is in
+// node_table.cpp.
 
 #ifndef NODE_TABLE_H
 #define NODE_TABLE_H
@@ -19,6 +21,7 @@
 #include <utility>
 #include <vector>
 #include <Rcpp.h>
+#include "order_pairs.h"
 
 /**
  * @brief Finds the row of the node table that holds a node number.
@@ -106,7 +109,7 @@ std::vector<int> readLeaves(const Rcpp::List &nodes);
  * @param nodeRows The rows of the node numbers of its node table.
  * @return The pairs of the order as rows, in the sequence in which the tree object holds them.
  */
-std::vector<std::pair<int, int>> readOrder(const Rcpp::List &tree, const NodeRows &nodeRows);
+RowPairs readOrder(const Rcpp::List &tree, const NodeRows &nodeRows);
 
 /**
  * @brief Sort the pairs of an order and keep every pair once.
@@ -117,7 +120,7 @@ std::vector<std::pair<int, int>> readOrder(const Rcpp::List &tree, const NodeRow
  *
  * @param pairs The pairs, which are sorted in place.
  */
-void sortPairs(std::vector<std::pair<int, int>> &pairs);
+void sortPairs(RowPairs &pairs);
 
 /**
  * @brief Translates rows of the node table into positions among a set of leaves.
@@ -141,7 +144,7 @@ public:
    * @param order The pairs as rows of the node table.
    * @return The pairs as positions among the leaves, in the same sequence.
    */
-  std::vector<std::pair<size_t, size_t>> pairsOf(const std::vector<std::pair<int, int>> &order) const;
+  PositionPairs pairsOf(const RowPairs &order) const;
 
 private:
   /**
@@ -149,5 +152,28 @@ private:
    */
   std::vector<int> positionOf;
 };
+
+/**
+ * @brief Read the order on the leaves as the solvers expect it. Stops as readOrder() and LeafPositions::pairsOf() do.
+ *
+ * @param tree A tree object, with the elements `nodes` and `leafOrder`.
+ * @param leafRows The rows of its leaves, as readLeaves() gives them.
+ * @return The pairs as positions among the leaves, in the sequence in which the tree object holds them.
+ */
+PositionPairs readLeafPairs(const Rcpp::List &tree, const std::vector<int> &leafRows);
+
+/**
+ * @brief Put one value per leaf in the rows of the leaves.
+ *
+ * @param target A vector with one element per row of the node table. The other rows are left as they are.
+ * @param leafRows The rows of the leaves.
+ * @param values The value of every leaf, in the order of `leafRows`.
+ */
+template <typename Target, typename Values>
+void placeInRows(Target &target, const std::vector<int> &leafRows, const Values &values) {
+  for (size_t l = 0; l < leafRows.size(); l++) {
+    target[leafRows[l]] = values[l];
+  }
+}
 
 #endif // NODE_TABLE_H

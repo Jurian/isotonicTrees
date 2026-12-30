@@ -278,6 +278,7 @@ public:
  * @param minImprovement The smallest improvement of a split as a share of the cost of the root, from 0 to 1.
  * @param quantiles `NULL` for a tree of means, or the levels of the quantiles that the nodes report, which must pass quantilesPercents() (quantile_tree.h).
  * @param criterion The split criterion, which must pass pinballCriterion() (quantile_tree.h).
+ * @param oblique Whether oblique splits are tried, as for readSettings() (training_data.h).
  * @return A list of class `isotonicTree`.
  */
 Rcpp::List regressionTree(
@@ -289,7 +290,8 @@ Rcpp::List regressionTree(
     const Rcpp::RObject &maxDepth,
     const double minImprovement,
     const Rcpp::RObject &quantiles,
-    const std::string &criterion
+    const std::string &criterion,
+    const Rcpp::RObject &oblique
 );
 
 /**

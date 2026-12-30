@@ -99,7 +99,7 @@ std::vector<int> currentLeaves(const IctState &state) {
 static void runRounds(
     IctState &state,
     const std::function<bool(int, int)> &violates,
-    const std::function<void(const std::vector<int>&, const std::vector<std::pair<size_t, size_t>>&)> &relabel,
+    const std::function<void(const std::vector<int>&, const PositionPairs&)> &relabel,
     const std::function<bool(int, int)> &sameLabel,
     const std::function<void(int)> &labelMerged) {
 
@@ -162,7 +162,7 @@ static void runRounds(
     // Every merged leaf is replaced in the order by the leaf it ended up in,
     // which can lie several merges above it
     if (anyPruned) {
-      std::vector<std::pair<int, int>> renamed;
+      RowPairs renamed;
       renamed.reserve(state.pairs.size());
       for (const std::pair<int, int> &pair : state.pairs) {
         int a = pair.first;
@@ -224,7 +224,7 @@ std::vector<int> ictLabels(
   runRounds(
     state,
     [&](const int a, const int b) { return labelOf[a] > labelOf[b]; },
-    [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+    [&](const std::vector<int> &leafRows, const PositionPairs &leafPairs) {
       // The caller may have relabelled the leaves that the first round finds
       if (relabelled != nullptr && state.rounds == 1) {
         for (const int k : leafRows) {
@@ -233,10 +233,7 @@ std::vector<int> ictLabels(
         return;
       }
 
-      const std::vector<int> newLabels = monotoneLabels(leafClassCounts(counts, leafRows), leafPairs);
-      for (size_t l = 0; l < leafRows.size(); l++) {
-        labelOf[leafRows[l]] = newLabels[l];
-      }
+      placeInRows(labelOf, leafRows, monotoneLabels(leafClassCounts(counts, leafRows), leafPairs));
     },
     [&](const int l, const int r) { return labelOf[l] == labelOf[r]; },
     [&](const int k) {
@@ -276,7 +273,7 @@ std::vector<double> ictValues(
   runRounds(
     state,
     [&](const int a, const int b) { return valueOf[a] > valueOf[b]; },
-    [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+    [&](const std::vector<int> &leafRows, const PositionPairs &leafPairs) {
       // The caller may have relabelled the leaves that the first round finds
       if (relabelled != nullptr && state.rounds == 1) {
         for (const int k : leafRows) {
@@ -285,10 +282,7 @@ std::vector<double> ictValues(
         return;
       }
 
-      const std::vector<double> newValues = leafMonotoneValues(mean, size, leafRows, leafPairs);
-      for (size_t l = 0; l < leafRows.size(); l++) {
-        valueOf[leafRows[l]] = newValues[l];
-      }
+      placeInRows(valueOf, leafRows, leafMonotoneValues(mean, size, leafRows, leafPairs));
     },
     [&](const int l, const int r) {
       const double difference = valueOf[l] - valueOf[r];
@@ -330,7 +324,7 @@ std::vector<std::vector<double>> ictQuantiles(
       }
       return false;
     },
-    [&](const std::vector<int> &leafRows, const std::vector<std::pair<size_t, size_t>> &leafPairs) {
+    [&](const std::vector<int> &leafRows, const PositionPairs &leafPairs) {
       // The caller may have relabelled the leaves that the first round finds
       if (relabelled != nullptr && state.rounds == 1) {
         for (size_t j = 0; j < nLevels; j++) {
@@ -343,9 +337,7 @@ std::vector<std::vector<double>> ictQuantiles(
 
       const std::vector<std::vector<double>> newValues = leafMonotoneQuantiles(observations, leafRows, leafPairs, percents);
       for (size_t j = 0; j < nLevels; j++) {
-        for (size_t l = 0; l < leafRows.size(); l++) {
-          valueOf[j][leafRows[l]] = newValues[j][l];
-        }
+        placeInRows(valueOf[j], leafRows, newValues[j]);
       }
     },
     [&](const int l, const int r) {

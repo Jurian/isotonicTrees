@@ -78,13 +78,13 @@ std::vector<int> readLeaves(const Rcpp::List &nodes) {
   return leafRows;
 }
 
-std::vector<std::pair<int, int>> readOrder(const Rcpp::List &tree, const NodeRows &nodeRows) {
+RowPairs readOrder(const Rcpp::List &tree, const NodeRows &nodeRows) {
 
   const Rcpp::List order = tree["leafOrder"];
   const Rcpp::IntegerVector lower = order["lower"];
   const Rcpp::IntegerVector upper = order["upper"];
 
-  std::vector<std::pair<int, int>> pairs;
+  RowPairs pairs;
   pairs.reserve(lower.length());
   for (R_xlen_t p = 0; p < lower.length(); p++) {
     const int a = nodeRows.rowOf(lower[p]);
@@ -97,7 +97,13 @@ std::vector<std::pair<int, int>> readOrder(const Rcpp::List &tree, const NodeRow
   return pairs;
 }
 
-void sortPairs(std::vector<std::pair<int, int>> &pairs) {
+PositionPairs readLeafPairs(const Rcpp::List &tree, const std::vector<int> &leafRows) {
+  const Rcpp::List nodes = tree["nodes"];
+  const int nNodes = Rf_length(nodes["leaf"]);
+  return LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
+}
+
+void sortPairs(RowPairs &pairs) {
   std::sort(pairs.begin(), pairs.end());
   pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
 }
@@ -108,9 +114,9 @@ LeafPositions::LeafPositions(const std::vector<int> &leafRows, const int nNodes)
   }
 }
 
-std::vector<std::pair<size_t, size_t>> LeafPositions::pairsOf(const std::vector<std::pair<int, int>> &order) const {
+PositionPairs LeafPositions::pairsOf(const RowPairs &order) const {
 
-  std::vector<std::pair<size_t, size_t>> pairs;
+  PositionPairs pairs;
   pairs.reserve(order.size());
   for (const std::pair<int, int> &pair : order) {
     const int a = this->positionOf[pair.first];

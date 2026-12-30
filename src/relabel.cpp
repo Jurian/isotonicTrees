@@ -71,7 +71,7 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
 
 std::vector<std::vector<bool>> monotoneThresholds(
     const std::vector<std::vector<double>> &counts,
-    const std::vector<std::pair<size_t, size_t>> &order,
+    const PositionPairs &order,
     const std::vector<bool> &needed) {
 
   const size_t nLeaves = counts.size();
@@ -95,7 +95,7 @@ std::vector<std::vector<bool>> monotoneThresholds(
   // The share of the later leaf is at most that of the earlier leaf, so
   // every pair of the order is reversed. Pairs that follow from two other
   // pairs are left out.
-  std::vector<std::pair<size_t, size_t>> pairs;
+  PositionPairs pairs;
   pairs.reserve(order.size());
   for (const std::pair<size_t, size_t> &pair : order) {
     pairs.emplace_back(pair.second, pair.first);
@@ -126,7 +126,7 @@ std::vector<std::vector<bool>> monotoneThresholds(
 
 std::vector<int> monotoneLabels(
     const std::vector<std::vector<double>> &counts,
-    const std::vector<std::pair<size_t, size_t>> &order) {
+    const PositionPairs &order) {
 
   // The last threshold is not needed: its cumulative share is 1 in every leaf
   const size_t nClasses = counts.empty() ? 0 : counts[0].size();
@@ -155,7 +155,7 @@ std::vector<double> leafMonotoneValues(
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
     const std::vector<int> &rows,
-    const std::vector<std::pair<size_t, size_t>> &order) {
+    const PositionPairs &order) {
 
   std::vector<double> leafMeans(rows.size()), leafSizes(rows.size());
   for (size_t l = 0; l < rows.size(); l++) {
@@ -168,7 +168,7 @@ std::vector<double> leafMonotoneValues(
 std::vector<std::vector<double>> leafMonotoneQuantiles(
     std::vector<std::vector<double>> &observations,
     const std::vector<int> &rows,
-    const std::vector<std::pair<size_t, size_t>> &order,
+    const PositionPairs &order,
     const std::vector<int> &percents) {
 
   // The responses are lent to the solver and taken back
@@ -187,28 +187,20 @@ std::vector<std::vector<double>> leafMonotoneQuantiles(
   }
   return fitted;
 }
+
 // [[Rcpp::export]]
 Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree) {
 
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::CharacterVector classes = tree["classes"];
   const Rcpp::IntegerVector label = nodes["label"];
-  const int nNodes = label.length();
   const std::vector<int> leafRows = readLeaves(nodes);
-  // The order on the leaves, as positions among the leaves
-  const std::vector<std::pair<size_t, size_t>> leafPairs =
-    LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
 
-  const std::vector<int> newLabel = monotoneLabels(leafClassCounts(readClassCounts(nodes, classes), leafRows), leafPairs);
-
-  // Internal nodes keep their label
-  Rcpp::IntegerVector result(nNodes);
-  for (int k = 0; k < nNodes; k++) {
-    result[k] = label[k];
-  }
-  for (size_t l = 0; l < leafRows.size(); l++) {
-    result[leafRows[l]] = newLabel[l];
-  }
+  // Internal nodes keep their label. The result holds plain codes, without the
+  // attributes of the factor.
+  Rcpp::IntegerVector result(label.begin(), label.end());
+  placeInRows(result, leafRows, monotoneLabels(
+    leafClassCounts(readClassCounts(nodes, classes), leafRows), readLeafPairs(tree, leafRows)));
 
   return result;
 }
@@ -216,7 +208,7 @@ Rcpp::IntegerVector relabelLabels(const Rcpp::List &tree) {
 std::vector<double> monotoneValues(
     const std::vector<double> &values,
     const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &order) {
+    const PositionPairs &order) {
 
   const size_t nLeaves = values.size();
   if (nLeaves == 0) return std::vector<double>();
@@ -230,7 +222,7 @@ std::vector<double> monotoneValues(
   // The fitted value of an earlier leaf is at most that of a later leaf, so
   // the pairs of the order are the constraints of the solver as they are.
   // Pairs that follow from two other pairs are left out.
-  const std::vector<std::pair<size_t, size_t>> pairs = reducePairs(nLeaves, order);
+  const PositionPairs pairs = reducePairs(nLeaves, order);
 
   std::vector<double> fitted = solveIsotonicRegression(values, weights, pairs);
 
@@ -270,7 +262,6 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree) {
   const Rcpp::List nodes = tree["nodes"];
   const Rcpp::NumericVector size = Rcpp::as<Rcpp::NumericVector>(nodes["n"]);
   const Rcpp::NumericVector value = nodes["value"];
-  const int nNodes = value.length();
 
   const std::vector<int> leafRows = readLeaves(nodes);
   for (const int k : leafRows) {
@@ -278,17 +269,10 @@ Rcpp::NumericVector relabelValues(const Rcpp::List &tree) {
       Rcpp::stop("The node table holds a value that is missing or not finite.");
     }
   }
-  // The order on the leaves, as positions among the leaves
-  const std::vector<std::pair<size_t, size_t>> leafPairs =
-    LeafPositions(leafRows, nNodes).pairsOf(readOrder(tree, NodeRows(nodes)));
-
-  const std::vector<double> newValue = leafMonotoneValues(value, size, leafRows, leafPairs);
 
   // Internal nodes keep their value
   Rcpp::NumericVector result = Rcpp::clone(value);
-  for (size_t l = 0; l < leafRows.size(); l++) {
-    result[leafRows[l]] = newValue[l];
-  }
+  placeInRows(result, leafRows, leafMonotoneValues(value, size, leafRows, readLeafPairs(tree, leafRows)));
 
   return result;
 }
@@ -302,23 +286,17 @@ Rcpp::List relabelQuantiles(const Rcpp::List &tree) {
   const Rcpp::List nodes = tree["nodes"];
   std::vector<std::vector<double>> values = readQuantileColumns(nodes, percents);
 
-  // The leaves, in the order of the node table, and the order on them, whose
-  // pairs reach the solver sorted as in the rounds of ICT
+  // The sequence of the pairs does not matter, since the solver is exact and
+  // its solution is unique
   const std::vector<int> leafRows = readLeaves(nodes);
-  std::vector<std::pair<int, int>> order = readOrder(tree, NodeRows(nodes));
-  sortPairs(order);
-  const std::vector<std::pair<size_t, size_t>> leafPairs =
-    LeafPositions(leafRows, static_cast<int>(values[0].size())).pairsOf(order);
-
   std::vector<std::vector<double>> observations = leafObservations(tree);
-  const std::vector<std::vector<double>> fitted = leafMonotoneQuantiles(observations, leafRows, leafPairs, percents);
+  const std::vector<std::vector<double>> fitted =
+    leafMonotoneQuantiles(observations, leafRows, readLeafPairs(tree, leafRows), percents);
 
   // Every level is fitted on its own. Internal nodes keep their values.
   Rcpp::List result;
   for (size_t j = 0; j < percents.size(); j++) {
-    for (size_t l = 0; l < leafRows.size(); l++) {
-      values[j][leafRows[l]] = fitted[j][l];
-    }
+    placeInRows(values[j], leafRows, fitted[j]);
     result[quantileColumn(percents[j])] = Rcpp::NumericVector(values[j].begin(), values[j].end());
   }
   return result;

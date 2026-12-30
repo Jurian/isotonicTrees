@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 #include <Rcpp.h>
+#include "order_pairs.h"
 
 /**
  * @brief The smallest median of a class distribution.
@@ -64,7 +65,7 @@ std::vector<Rcpp::NumericVector> readClassCounts(const Rcpp::List &nodes, const 
  */
 std::vector<std::vector<bool>> monotoneThresholds(
     const std::vector<std::vector<double>> &counts,
-    const std::vector<std::pair<size_t, size_t>> &order,
+    const PositionPairs &order,
     const std::vector<bool> &needed);
 
 /**
@@ -116,7 +117,7 @@ std::vector<std::vector<double>> leafClassCounts(const std::vector<Rcpp::Numeric
  */
 std::vector<int> monotoneLabels(
     const std::vector<std::vector<double>> &counts,
-    const std::vector<std::pair<size_t, size_t>> &order);
+    const PositionPairs &order);
 
 /**
  * @brief Compute the monotone fitted values of a set of leaves of a regression tree.
@@ -146,7 +147,7 @@ std::vector<int> monotoneLabels(
 std::vector<double> monotoneValues(
     const std::vector<double> &values,
     const std::vector<double> &weights,
-    const std::vector<std::pair<size_t, size_t>> &order);
+    const PositionPairs &order);
 
 /**
  * @brief Compute the monotone fitted values of some leaves of a node table with monotoneValues().
@@ -161,7 +162,7 @@ std::vector<double> leafMonotoneValues(
     const Rcpp::NumericVector &mean,
     const Rcpp::NumericVector &size,
     const std::vector<int> &rows,
-    const std::vector<std::pair<size_t, size_t>> &order);
+    const PositionPairs &order);
 
 /**
  * @brief Compute the monotone quantiles of some leaves of a node table with solveIsotonicQuantiles().
@@ -176,7 +177,7 @@ std::vector<double> leafMonotoneValues(
 std::vector<std::vector<double>> leafMonotoneQuantiles(
     std::vector<std::vector<double>> &observations,
     const std::vector<int> &rows,
-    const std::vector<std::pair<size_t, size_t>> &order,
+    const PositionPairs &order,
     const std::vector<int> &percents);
 
 /**

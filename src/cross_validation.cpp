@@ -290,7 +290,7 @@ void SequenceTree::updateFit(const IctState &state, const bool incremental) {
   std::vector<double> newFit = this->carryFit(
     state, leaves, incremental, this->fit,
     [this](const int k) { return static_cast<double>(this->mean[k]); },
-    [this](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
+    [this](const std::vector<int> &rows, const RowPairs &pairs) {
       return leafMonotoneValues(this->mean, this->size, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs));
     });
 
@@ -310,7 +310,7 @@ void SequenceTree::updateQuantileFit(const IctState &state, const bool increment
     std::vector<double> newFit = this->carryFit(
       state, leaves, incremental, this->quantileFit[j],
       [this, j](const int k) { return this->grownQuantiles[j][k]; },
-      [this, percent, &observations](const std::vector<int> &rows, const std::vector<std::pair<int, int>> &pairs) {
+      [this, percent, &observations](const std::vector<int> &rows, const RowPairs &pairs) {
         return leafMonotoneQuantiles(observations, rows, LeafPositions(rows, this->nNodes).pairsOf(pairs), {percent})[0];
       });
     this->quantileFit[j].swap(newFit);
@@ -325,7 +325,7 @@ std::vector<double> SequenceTree::carryFit(
     const bool incremental,
     const std::vector<double> &earlier,
     const std::function<double(int)> &own,
-    const std::function<std::vector<double>(const std::vector<int>&, const std::vector<std::pair<int, int>>&)> &solve) const {
+    const std::function<std::vector<double>(const std::vector<int>&, const RowPairs&)> &solve) const {
 
   std::vector<double> newFit(this->nNodes, 0.0);
 
@@ -339,10 +339,7 @@ std::vector<double> SequenceTree::carryFit(
     }
 
     if (violating) {
-      const std::vector<double> solved = solve(leaves, state.pairs);
-      for (size_t l = 0; l < leaves.size(); l++) {
-        newFit[leaves[l]] = solved[l];
-      }
+      placeInRows(newFit, leaves, solve(leaves, state.pairs));
     } else {
       for (const int k : leaves) {
         newFit[k] = own(k);
@@ -409,17 +406,14 @@ std::vector<double> SequenceTree::carryFit(
 
     // A leaf between two leaves of a range in the order lies in that range
     // as well, so the pairs within a range carry all of its constraints
-    std::vector<std::vector<std::pair<int, int>>> pairsOf(joined.size());
+    std::vector<RowPairs> pairsOf(joined.size());
     for (const std::pair<int, int> &pair : state.pairs) {
       const int range = rangeOf[pair.first];
       if (range >= 0 && range == rangeOf[pair.second]) pairsOf[range].push_back(pair);
     }
 
     for (size_t j = 0; j < joined.size(); j++) {
-      const std::vector<double> solved = solve(rows[j], pairsOf[j]);
-      for (size_t l = 0; l < rows[j].size(); l++) {
-        newFit[rows[j][l]] = solved[l];
-      }
+      placeInRows(newFit, rows[j], solve(rows[j], pairsOf[j]));
     }
   }
 
@@ -462,10 +456,7 @@ void SequenceTree::updateReach(const IctState &state, const bool incremental) {
     const std::vector<std::vector<bool>> computed = monotoneThresholds(
       leafClassCounts(this->counts, leaves), LeafPositions(leaves, this->nNodes).pairsOf(state.pairs), needed);
     for (size_t c = 0; c < nThresholds; c++) {
-      if (!needed[c]) continue;
-      for (size_t l = 0; l < leaves.size(); l++) {
-        newReach[c][leaves[l]] = computed[c][l] ? 1 : 0;
-      }
+      if (needed[c]) placeInRows(newReach[c], leaves, computed[c]);
     }
   }
 

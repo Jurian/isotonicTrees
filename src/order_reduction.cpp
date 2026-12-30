@@ -50,6 +50,26 @@ public:
     this->bits[row * this->words + column / 64] |= static_cast<uint64_t>(1) << (column % 64);
   }
 
+  // Calls visit(column) for every bit that is set in some words of a row, in
+  // increasing order of the columns
+  template <typename Visit>
+  void forEachInWords(size_t row, size_t fromWord, size_t toWord, const Visit &visit) const {
+    const uint64_t* word = this->row(row);
+    for (size_t w = fromWord; w < toWord; w++) {
+      if (word[w] == 0) continue;
+
+      for (size_t bit = 0; bit < 64; bit++) {
+        if ((word[w] >> bit) & 1) visit(w * 64 + bit);
+      }
+    }
+  }
+
+  // Calls visit(column) for every bit that is set in a row
+  template <typename Visit>
+  void forEachInRow(size_t row, const Visit &visit) const {
+    this->forEachInWords(row, 0, this->words, visit);
+  }
+
   // The words of a row, 64 elements per word
   const uint64_t* row(size_t row) const {
     return &this->bits[row * this->words];
@@ -69,15 +89,7 @@ public:
       const size_t to = from + blockWords < this->words ? from + blockWords : this->words;
 
       for (size_t a = 0; a < this->nElements; a++) {
-        const uint64_t* row = other.row(a);
-
-        for (size_t w = from; w < to; w++) {
-          if (row[w] == 0) continue;
-
-          for (size_t bit = 0; bit < 64; bit++) {
-            if ((row[w] >> bit) & 1) this->set(w * 64 + bit, a);
-          }
-        }
+        other.forEachInWords(a, from, to, [&](const size_t c) { this->set(c, a); });
       }
     }
   }
@@ -118,18 +130,10 @@ bool hasCycle(const BitTable &after, std::vector<size_t> &waiting) {
     ready.pop_back();
     removed++;
 
-    const uint64_t* row = after.row(element);
-    for (size_t w = 0; w < after.words; w++) {
-      if (row[w] == 0) continue;
-
-      for (size_t bit = 0; bit < 64; bit++) {
-        if ((row[w] >> bit) & 1) {
-          const size_t later = w * 64 + bit;
-          waiting[later]--;
-          if (waiting[later] == 0) ready.push_back(later);
-        }
-      }
-    }
+    after.forEachInRow(element, [&](const size_t later) {
+      waiting[later]--;
+      if (waiting[later] == 0) ready.push_back(later);
+    });
   }
 
   return removed < nElements;
@@ -162,11 +166,11 @@ bool follows(const BitTable &after, const BitTable &before, size_t first, size_t
 
 } // namespace
 
-std::vector<std::pair<size_t, size_t>> reducedOrder(
+PositionPairs reducedOrder(
     const size_t nElements,
     const std::function<bool(size_t, size_t)> &precedes) {
 
-  std::vector<std::pair<size_t, size_t>> pairs;
+  PositionPairs pairs;
 
   try {
     BitTable after(nElements), before(nElements);
@@ -194,17 +198,9 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
     for (size_t a = 0; a < nElements; a++) {
       Rcpp::checkUserInterrupt();
 
-      const uint64_t* row = after.row(a);
-      for (size_t w = 0; w < after.words; w++) {
-        if (row[w] == 0) continue;
-
-        for (size_t bit = 0; bit < 64; bit++) {
-          const size_t c = w * 64 + bit;
-          if (((row[w] >> bit) & 1) && (cyclic || !follows(after, before, a, c, forward))) {
-            pairs.emplace_back(a, c);
-          }
-        }
-      }
+      after.forEachInRow(a, [&](const size_t c) {
+        if (cyclic || !follows(after, before, a, c, forward)) pairs.emplace_back(a, c);
+      });
     }
 
   } catch (const std::bad_alloc&) {
@@ -222,9 +218,9 @@ std::vector<std::pair<size_t, size_t>> reducedOrder(
   return pairs;
 }
 
-std::vector<std::pair<size_t, size_t>> reducePairs(
+PositionPairs reducePairs(
     const size_t nElements,
-    const std::vector<std::pair<size_t, size_t>> &pairs) {
+    const PositionPairs &pairs) {
 
   if (pairs.size() <= 2 * nElements) return pairs;
 
@@ -247,7 +243,7 @@ std::vector<std::pair<size_t, size_t>> reducePairs(
 
     if (hasCycle(after, waiting)) return pairs;
 
-    std::vector<std::pair<size_t, size_t>> reduced;
+    PositionPairs reduced;
     for (size_t p = 0; p < pairs.size(); p++) {
       if ((p & 1048575) == 0) Rcpp::checkUserInterrupt();
 
@@ -273,7 +269,7 @@ Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix 
     Rcpp::stop("pairs must be a matrix with two columns.");
   }
 
-  std::vector<std::pair<size_t, size_t>> given;
+  PositionPairs given;
   given.reserve(pairs.nrow());
   for (int p = 0; p < pairs.nrow(); p++) {
     if (pairs(p, 0) < 1 || pairs(p, 0) > nElements || pairs(p, 1) < 1 || pairs(p, 1) > nElements) {
@@ -282,7 +278,7 @@ Rcpp::IntegerMatrix reducedPairs(const int nElements, const Rcpp::IntegerMatrix 
     given.emplace_back(pairs(p, 0) - 1, pairs(p, 1) - 1);
   }
 
-  const std::vector<std::pair<size_t, size_t>> reduced = reducePairs(static_cast<size_t>(nElements), given);
+  const PositionPairs reduced = reducePairs(static_cast<size_t>(nElements), given);
 
   Rcpp::IntegerMatrix result(reduced.size(), 2);
   for (size_t p = 0; p < reduced.size(); p++) {

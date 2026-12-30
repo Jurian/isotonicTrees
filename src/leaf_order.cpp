@@ -230,7 +230,7 @@ private:
 Rcpp::List leafOrderFrame(const Rcpp::List &nodes, const Rcpp::List &features, const Rcpp::LogicalVector &monotoneCols) {
 
   const LeafRegions regions(nodes, features, monotoneCols);
-  const std::vector<std::pair<size_t, size_t>> pairs =
+  const PositionPairs pairs =
     reducedOrder(regions.size(), [&](const size_t a, const size_t b) { return regions.precedes(a, b); });
 
   Rcpp::IntegerVector lower(pairs.size()), upper(pairs.size());
